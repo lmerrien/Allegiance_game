@@ -7,12 +7,12 @@ if (!url || !key) { console.error('Définis SUPABASE_URL et SUPABASE_SERVICE_KEY
 (async () => {
   const s = new SupabaseStore(url, key), id = 'selftest', ok = (n, c) => { console.log((c ? 'OK   ' : 'ÉCHEC ') + n); if (!c) process.exitCode = 1; };
   try {
-    await s.putGame({ id, turn: 1, state: { hello: 'monde' }, report: [], deadline: null });
+    await s.putGame({ id, turn: 1, state: { hello: 'monde', led: { players: { A: {}, C: {} } } }, report: [], deadline: null });
     const g = await s.getGame(id); ok('games: écriture + lecture', g && g.state.hello === 'monde');
     await s.putSeats(id, { A: { token_hash: 'abc', name: null } }); const se = await s.getSeats(id); ok('seats: écriture + lecture', se.A && se.A.token_hash === 'abc');
     await s.putOrders(id, 1, 'A', [{ op: 'move' }]); await s.putOrders(id, 1, 'A', [{ op: 'move' }, { op: 'claim' }]);
     const o = await s.getOrders(id, 1); ok('orders: écriture, remplacement, lecture', o.A && o.A.length === 2);
-    const m = await s.getGameMeta(id); ok('getGameMeta (clés extraites du jsonb)', m && m.turn === 1 && typeof m.keys === 'string');
+    const m = await s.getGameMeta(id); ok('getGameMeta (clés extraites du jsonb)', m && m.turn === 1 && m.keys === 'AC');
     const sw1 = await s.updateGameIfTurn(id, 1, { turn: 2, state: { led: { players: { A: {}, B: {} } } }, report: [], deadline: null }), sw2 = await s.updateGameIfTurn(id, 1, { turn: 2, state: {}, report: [], deadline: null });
     ok('updateGameIfTurn: un seul résolveur gagne', sw1 === true && sw2 === false);
     const m2 = await s.getGameMeta(id); ok('getGameMeta après mise à jour', m2 && m2.turn === 2 && m2.keys === 'AB');
