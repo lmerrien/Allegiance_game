@@ -3,11 +3,13 @@
 const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { route, resolveTurn, store, GAME_ID, TURN_HOURS } = require('./lib/router');
 const PORT = +process.env.PORT || 8080, PUB = path.join(__dirname, 'public');
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp' };
 
 function readBody(req, max = 200e3) { return new Promise((res, rej) => { let b = '', n = 0; req.on('data', c => { n += c.length; if (n > max) { rej(new Error('trop gros')); req.destroy(); } else b += c; }); req.on('end', () => { try { res(b ? JSON.parse(b) : {}); } catch (e) { rej(new Error('JSON invalide')); } }); }); }
 function send(req, res, code, obj, type = 'application/json') {
-  const buf = Buffer.from(typeof obj === 'string' || Buffer.isBuffer(obj) ? obj : JSON.stringify(obj)), h = { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-cache' };
+  const buf = Buffer.from(typeof obj === 'string' || Buffer.isBuffer(obj) ? obj : JSON.stringify(obj));
+  if (type === 'image/webp') { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'public, max-age=31536000, immutable' }); return res.end(buf); }
+  const h = { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-cache' };
   if (/gzip/.test(req.headers['accept-encoding'] || '') && buf.length > 1024) { h['Content-Encoding'] = 'gzip'; res.writeHead(code, h); res.end(zlib.gzipSync(buf)); } else { res.writeHead(code, h); res.end(buf); }
 }
 

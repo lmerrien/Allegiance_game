@@ -39,3 +39,10 @@ Ordres: `move{army,x,y}` (d), `claim{army,r}`, `build{army,kind}`, `raise{buildi
 - Montagnes et rivières: les rivières sont des obstacles de grille (gués ouverts); les montagnes ne sont **pas** dans le moteur (dessin seulement).
 - Terres de départ synthétiques (disque de 5,9 d); pas de brouillard de guerre, pas de Realtime (le client interroge `/api/meta` toutes les 10 s).
 - Résolution SQL des ordres, RLS par joueur et auth anonyme Supabase: phase 2 (doc 15).
+
+## Rendu de la carte (v8, handoffs 23–25)
+- Fond: pyramide de tuiles WebP cuite hors ligne (`tools/bake_map.py` + `tools/render-bake.js.tpl`, niveaux 5/10/20/40/80 px/d) dans `public/map/{niveau}/{col}_{ligne}.webp` + `manifest.json` (champ `version` = clé de cache `?v=`). Régénérer: `python3 tools/bake_map.py data/world-v8-300.json tools/render-bake.js.tpl out/` (Playwright + Pillow), puis copier dans `public/map/`.
+- Client (`public/index.html`): choix du niveau ≥ zoom (tolérance 1,15), tuiles visibles seulement, repli sur un niveau plus grossier, zoom max 80 px/d.
+- Pièces (`public/pieces.js`): châteaux (1,5 d) et armées (1 d) en sprites SVG prérendus par teinte et palier de zoom, redimensionnés avec le zoom.
+- Table et accessoires (`public/table-props.js`): bois, feuille à bord frangé, 7 accessoires cliquables (rangée fixe).
+- Les tuiles sont servies en `immutable` (`server.js`, `vercel.json`).

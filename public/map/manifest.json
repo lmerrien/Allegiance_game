@@ -1,0 +1,37 @@
+{
+ "world": "seed50-v8-300",
+ "size_d": 300,
+ "tile": 512,
+ "levels": [
+  {
+   "px_per_d": 5,
+   "px": 1500,
+   "cols": 3
+  },
+  {
+   "px_per_d": 10,
+   "px": 3000,
+   "cols": 6
+  },
+  {
+   "px_per_d": 20,
+   "px": 6000,
+   "cols": 12
+  },
+  {
+   "px_per_d": 40,
+   "px": 12000,
+   "cols": 24
+  },
+  {
+   "px_per_d": 80,
+   "px": 24000,
+   "cols": 47
+  }
+ ],
+ "format": "webp",
+ "path": "{level}/{col}_{row}.webp",
+ "origin": "world (0,0) top-left, y down",
+ "content": "sheet only: no table, deckled edge, pins, lighting, shadows, pieces",
+ "version": "20261130-v8"
+}
