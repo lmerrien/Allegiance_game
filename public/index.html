@@ -33,6 +33,26 @@
  .doc .row{display:flex;justify-content:space-between;border-bottom:1px dotted #b8a77a;padding:3px 0}
  .doc .soon{margin-top:18px;font-style:italic;color:#8c7a50}
  .chip{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:1px solid #0004}
+
+ #splash{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:#2A1C10;transition:opacity .9s ease}
+ #splash.out{opacity:0;pointer-events:none}
+ #splashBg{position:absolute;inset:0;width:100%;height:100%}
+ #splashPanel{position:relative;filter:drop-shadow(8px 10px 14px rgba(0,0,0,.55))}
+ #splashSheet{position:absolute;left:0;top:0;width:100%;height:100%}
+ #splashBody{position:relative;min-height:inherit;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:34px 44px 30px;color:#3b2a14;text-align:center}
+ #title{display:flex;align-items:center;justify-content:center;gap:2px;margin:0}
+ #title svg{flex:none;overflow:visible}
+ #title .rest{font:400 clamp(44px,8vw,92px)/1 'Uncial Antiqua','IM Fell English',serif;color:#2b1a0b;letter-spacing:2px;margin-left:-4px;margin-top:26px;text-shadow:0 1px 0 #f6e8c2,0 2px 3px rgba(80,50,10,.35)}
+ #splashSub{font:italic 500 clamp(17px,2.4vw,24px) 'Cormorant Garamond','IM Fell English',serif;color:#5a4220;margin:6px 0 4px}
+ #splashRule{display:block;margin:10px auto 22px;width:min(420px,70%);height:14px}
+ #enter{font:400 clamp(17px,2.2vw,22px) 'Uncial Antiqua','IM Fell English',serif;color:#f6e8c2;background:radial-gradient(circle at 35% 30%,#c4402c,#8d2315 62%,#5f140b);border:0;border-radius:50%/60%;padding:16px 38px;cursor:pointer;letter-spacing:1px;box-shadow:0 5px 0 #4d0f07,0 9px 14px rgba(0,0,0,.5),inset 0 2px 3px rgba(255,200,170,.35);transition:transform .12s}
+ #enter:hover{transform:translateY(-2px)} #enter:active{transform:translateY(3px);box-shadow:0 2px 0 #4d0f07,0 4px 8px rgba(0,0,0,.5)} #enter[disabled]{opacity:.6;cursor:wait}
+ #splashFoot{font:italic 14px 'IM Fell English',serif;color:#7a6338;margin-top:16px}
+ #resolve{position:absolute;z-index:6;right:78px;top:22px;display:none;align-items:center;gap:10px;font:400 15px 'Uncial Antiqua','IM Fell English',serif;color:#f6e8c2;background:radial-gradient(circle at 35% 30%,#c4402c,#8d2315 62%,#5f140b);border:0;border-radius:50%/65%;padding:9px 22px 9px 14px;cursor:pointer;box-shadow:0 3px 0 #4d0f07,0 6px 10px rgba(0,0,0,.5),inset 0 1px 2px rgba(255,200,170,.35)}
+ #resolve:hover{filter:brightness(1.1)} #resolve:active{transform:translateY(2px);box-shadow:0 1px 0 #4d0f07} #resolve[disabled]{opacity:.75;cursor:wait}
+ #resolve svg{width:22px;height:22px;flex:none} #resolve.busy svg{animation:spin 1.6s linear infinite}
+ #resetBtn{position:absolute;z-index:6;left:78px;top:26px;display:none;font:italic 13px 'IM Fell English',serif;color:#3b2f1a;background:rgba(235,221,181,.8);border:0;padding:3px 10px;cursor:pointer;box-shadow:0 2px 4px rgba(0,0,0,.4)}
+ @keyframes spin{to{transform:rotate(360deg)}}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="propdefs"></defs></svg>
 <svg id="table" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -42,6 +62,14 @@
 <div id="tag">chargement…</div>
 <div id="tray"><span id="selTxt"></span><button id="bClaim">Réclamer (2 d)</button><button id="bCancel">Annuler l'ordre</button><button id="bUnsel">Fermer</button></div>
 <div id="toast"></div>
+<button id="resolve" title="Clore le tour: les autres royaumes jouent au hasard"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="#6f1a0e" stroke="#f6e8c2" stroke-width="1.2"/><path d="M12 5v7l4.5 2.8" fill="none" stroke="#f6e8c2" stroke-width="2" stroke-linecap="round"/></svg><span id="resolveTxt">Clore le tour</span></button>
+<button id="resetBtn" title="Recommencer la démo">⟲ recommencer</button>
+<div id="splash"><svg id="splashBg" xmlns="http://www.w3.org/2000/svg"></svg><div id="splashPanel"><svg id="splashSheet" xmlns="http://www.w3.org/2000/svg"></svg><div id="splashBody">
+ <h1 id="title" aria-label="Allégeance"></h1>
+ <div id="splashSub">Cinquante seigneurs, une seule couronne</div>
+ <svg id="splashRule" viewBox="0 0 420 14"><path d="M0 7H170M250 7H420" stroke="#8a6a2a" stroke-width="1.2"/><path d="M210 1l7 6-7 6-7-6z" fill="#b8321f" stroke="#7a5a1e"/><circle cx="185" cy="7" r="2.6" fill="#b88a2a"/><circle cx="235" cy="7" r="2.6" fill="#b88a2a"/></svg>
+ <button id="enter">Entrer dans le royaume</button>
+ <div id="splashFoot">Une partie déjà bien avancée vous attend.</div></div></div></div>
 <div class="doc l" id="dBook"><button class="x" data-close>✕</button><h2>Registre des vassaux</h2><div class="sub">liege, vassaux, tribut</div><div id="bookBody"></div></div>
 <div class="doc l" id="dChest"><button class="x" data-close>✕</button><h2>Trésor</h2><div class="sub" id="chestSub"></div><div id="chestBody"></div></div>
 <div class="doc r" id="dMail"><button class="x" data-close>✕</button><h2>Dépêches</h2><div class="sub">lettres et propositions</div><div class="soon">Aucune dépêche pour l'instant. Les lettres, les serments et les dons arriveront ici.</div></div>
@@ -52,6 +80,7 @@
 'use strict';
 var Q=new URLSearchParams(location.search), SEAT=Q.get('seat')||'', TOKEN=Q.get('token')||'';
 var D=34, S, meta, KEYS='', orders=[], sel=null, view={s:4,x:0,y:0}, shown=0, WD=300, MAN=null;
+var DEMO=false, resolveBusy=false, anim=1, animT0=0;
 var DPR=Math.min(2,window.devicePixelRatio||1), CW=800, CH=600;
 var c=document.getElementById('c'), ctx=c.getContext('2d'), mapEl=document.getElementById('sheet');
 function $(id){ return document.getElementById(id); }
@@ -61,14 +90,16 @@ function esc(t){ return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
 var toastT; function say(t,bad){ var m=$('toast'); m.textContent=t; m.className=bad?'err':''; m.style.display='block'; clearTimeout(toastT); toastT=setTimeout(function(){ m.style.display='none'; },bad?6000:4000); }
 
 // ---------- chargement ----------
-async function load(){
+async function load(keepView){
   meta=await (await fetch('/api/meta')).json();
   if(!meta.exists){ $('tag').textContent='Aucune partie créée'; return; }
   KEYS=meta.realms;
   if(!MAN) await loadManifest();
-  var r=await (await fetch('/api/state')).json(); S=r; shown=r.turn;
+  var r=await (await fetch('/api/state')).json(), old={}; if(S&&keepView) S.state.discs.forEach(function(d){ old[d.name]=[d.x,d.y]; });
+  S=r; shown=r.turn;
+  if(keepView){ var mv=0; S.state.discs.forEach(function(d){ var o=old[d.name]; if(o){ d.px=o[0]; d.py=o[1]; if(o[0]!==d.x||o[1]!==d.y) mv++; } }); if(mv){ anim=0; animT0=performance.now(); requestAnimationFrame(animStep); } }
   if(SEAT&&TOKEN){ var o=await fetch('/api/orders?seat='+SEAT+'&token='+TOKEN); if(o.ok){ var j=await o.json(); if(!orders.length) orders=j.orders; } else say('Jeton invalide pour le siège '+SEAT,true); }
-  bakeRealms(); tagUpdate(); badge(); docs(); fit(true);
+  bakeRealms(); tagUpdate(); badge(); docs(); if(keepView){ draw(); } else fit(true);
 }
 function tagUpdate(){ if(!S) return; var left=''; if(S.deadline){ var ms=Date.parse(S.deadline)-Date.now(); if(ms>0){ var h=Math.floor(ms/36e5), m=Math.floor(ms%36e5/6e4); left=' · '+h+' h '+(m<10?'0':'')+m+' restantes'; } else left=' · clôture imminente'; }
   $('tag').innerHTML='Tour <b>'+S.turn+'</b>'+left+(SEAT?' · siège <b>'+esc(SEAT)+'</b>':' · spectateur'); }
@@ -154,7 +185,7 @@ function X(x){ return (x-view.x)*view.s; } function Y(y){ return (y-view.y)*view
 // ---------- pièces: châteaux et armées, à l'échelle réelle (château 1,5 d, armée 1 d) ----------
 var stacks=[];
 function armyStacks(){ var g={}, st=S.state.structures;
-  S.state.discs.forEach(function(a){ var mx=a.x/D, my=a.y/D, inb=null; for(var i=0;i<st.length;i++) if(Math.hypot(st[i].x/D-mx,st[i].y/D-my)<.7){ inb=st[i]; break; }
+  S.state.discs.forEach(function(a){ var e=anim<1&&a.px!=null?1-Math.pow(1-anim,3):1, mx=(a.px!=null?a.px+(a.x-a.px)*e:a.x)/D, my=(a.py!=null?a.py+(a.y-a.py)*e:a.y)/D, inb=null; for(var i=0;i<st.length;i++) if(Math.hypot(st[i].x/D-mx,st[i].y/D-my)<.7){ inb=st[i]; break; }
     var k=inb?'c|'+inb.id+'|'+a.owner:a.owner+'|'+Math.round(mx*10)+'|'+Math.round(my*10); (g[k]||(g[k]={list:[],owner:a.owner,inb:inb,mx:mx,my:my})).list.push(a); });
   return Object.keys(g).map(function(k){ var s=g[k]; if(s.inb){ var mine=s.inb.owner===s.owner; s.mx=s.inb.x/D+(mine?.625:-.625); s.my=s.inb.y/D+.475; }   // pion posé sur le château, décalé (doc 24 §4)
     return s; }); }
@@ -212,9 +243,9 @@ c.onwheel=function(e){ e.preventDefault(); var p=pos(e), f=e.deltaY<0?1.2:1/1.2;
 $('bClaim').onclick=function(){ if(sel) put({op:'claim',army:sel,r:2}); };
 $('bCancel').onclick=function(){ orders=orders.filter(function(o){return o.army!==sel;}); badge(); draw(); };
 $('bUnsel').onclick=function(){ selectArmy(null); };
-async function sealOrders(){ if(!SEAT) return say('Pas de siège : ajoute ?seat=X&token=… à l\'adresse.',true);
+async function sealOrders(quiet){ if(!SEAT) return say('Pas de siège : ajoute ?seat=X&token=… à l\'adresse.',true);
   var r=await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seat:SEAT,token:TOKEN,turn:shown,orders:orders})}); var j=await r.json();
-  say(r.ok?'Ordres scellés ('+j.count+') pour le tour '+j.turn+'. Modifiables jusqu\'à la clôture.':(j.error||'erreur'),!r.ok); }
+  if(!quiet||!r.ok) say(r.ok?'Ordres scellés ('+j.count+') pour le tour '+j.turn+'. Modifiables jusqu\'à la clôture.':(j.error||'erreur'),!r.ok); return r.ok; }
 function openDoc(id){ ['dBook','dChest','dMail','dChron'].forEach(function(d){ $(d).style.display=d===id&&$(d).style.display!=='block'?'block':'none'; }); }
 document.querySelectorAll('[data-close]').forEach(function(b){ b.onclick=function(){ b.parentNode.style.display='none'; }; });
 function docs(){ if(!S) return; var p=SEAT&&S.state.led&&S.state.led.players[SEAT];
@@ -279,7 +310,7 @@ function layout(){
   $('mapnote').style.bottom=(Hs+sy+4)+'px';
   buildStrip();
 }
-var PROP_ACT={book:function(){ openDoc('dBook'); },chest:function(){ openDoc('dChest'); },pile:function(){ openDoc('dMail'); },chron:function(){ openDoc('dChron'); },scroll:function(){ sealOrders(); },magn:function(){ say('La loupe viendra à une prochaine étape.'); }};
+var PROP_ACT={book:function(){ openDoc('dBook'); },chest:function(){ openDoc('dChest'); },pile:function(){ openDoc('dMail'); },chron:function(){ openDoc('dChron'); },scroll:function(){ sealOrders(false); },magn:function(){ say('La loupe viendra à une prochaine étape.'); }};
 var PROP_TITLE={book:'Vassaux et titres',chest:'Trésor',pile:'Dépêches',chron:'Chronique',scroll:'Sceller les ordres',magn:'Loupe'};
 function buildStrip(){ // rangée d'accessoires fixe (hors zoom): même disposition que la planche de référence (1000 px de large), mise à l'échelle de la fenêtre
   var TP=window.TableProps, k=LAY.k, sc=TP.SCALE*k, x0=(LAY.W-TP.REF_W*k)/2, st=$('strip'), html='';
@@ -292,8 +323,75 @@ function buildStrip(){ // rangée d'accessoires fixe (hors zoom): même disposit
 }
 $('propdefs').innerHTML=window.TableProps.defs;
 window.onresize=function(){ layout(); fit(false); };
-layout(); fit(true);
-load();
+function animStep(now){ anim=Math.min(1,(now-animT0)/1500); draw(); if(anim<1) requestAnimationFrame(animStep); }
+
+// ---------- écran-titre (lettrine enluminée) ----------
+function buildSplash(){
+  var W=window.innerWidth, H=window.innerHeight, pw=Math.min(860,W-24), bg=$('splashBg'), pan=$('splashPanel');
+  bg.setAttribute('viewBox','0 0 '+W+' '+H); bg.innerHTML=$('table').innerHTML.split('<g transform')[0];            // même bois que la table
+  $('title').innerHTML=illuminatedA()+'<span class="rest">llégeance</span>'; pan.style.width=pw+'px';
+  var ph=Math.max(Math.min(520,H-24),pan.offsetHeight+24), d=deckle(pw,ph); pan.style.minHeight=ph+'px';
+  var sh=$('splashSheet'); sh.setAttribute('viewBox','0 0 '+pw+' '+ph); sh.setAttribute('preserveAspectRatio','none');
+  sh.innerHTML='<defs><filter id="pg" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.02 0.03" numOctaves="3" seed="3"/><feColorMatrix values="0 0 0 0 .55  0 0 0 0 .40  0 0 0 0 .18  .9 0 0 0 -.25"/></filter><radialGradient id="pv" cx=".5" cy=".5" r=".75"><stop offset="0" stop-color="#F3E6BE"/><stop offset=".7" stop-color="#E9D6A0"/><stop offset="1" stop-color="#B98E4B"/></radialGradient><clipPath id="pc"><path d="'+d+'"/></clipPath></defs><path d="'+d+'" fill="url(#pv)"/><g clip-path="url(#pc)"><rect width="'+pw+'" height="'+ph+'" filter="url(#pg)" opacity=".5"/><path d="'+d+'" fill="none" stroke="#5A3A12" stroke-width="22" opacity=".28"/><path d="'+d+'" fill="none" stroke="#2E1C08" stroke-width="2" opacity=".5"/></g>';
+  pan.style.clipPath="path('"+d+"')";
+}
+function illuminatedA(){ // lettrine: cadre d'or, fond lapis semé de losanges, A vermillon filet d'or, vrilles et feuilles
+  var leaf=function(x,y,r,s,c){ return '<g transform="translate('+x+' '+y+') rotate('+r+') scale('+s+')"><path d="M0 0C6-9 18-9 26 0C18 9 6 9 0 0z" fill="'+(c||'#3E7A3A')+'" stroke="#1d3d1b" stroke-width=".8"/><path d="M2 0H22" stroke="#cfe3a0" stroke-width=".8" opacity=".7"/></g>'; };
+  var vine='<g fill="none" stroke="#7A5A1E" stroke-width="3" stroke-linecap="round">'
+   +'<path d="M146 34C186 10 214 36 196 60C184 76 164 66 172 52C177 44 188 48 185 56"/>'
+   +'<path d="M146 112C182 128 208 108 196 90"/>'
+   +'<path d="M24 150C10 176 34 196 58 186C74 178 70 160 56 164"/>'
+   +'<path d="M64 154C74 180 104 190 126 176C140 166 134 148 120 152"/></g>'
+   +'<g fill="none" stroke="#D9A83C" stroke-width="1.3" stroke-linecap="round"><path d="M146 34C186 10 214 36 196 60C184 76 164 66 172 52C177 44 188 48 185 56"/><path d="M146 112C182 128 208 108 196 90"/><path d="M24 150C10 176 34 196 58 186C74 178 70 160 56 164"/><path d="M64 154C74 180 104 190 126 176C140 166 134 148 120 152"/></g>'
+   +leaf(160,24,-30,.8)+leaf(188,24,15,.7,'#B8321F')+leaf(200,46,70,.7)+leaf(178,70,150,.7,'#2F5E8E')+leaf(176,122,10,.8)+leaf(198,110,-60,.7,'#B8321F')
+   +leaf(14,170,100,.8)+leaf(46,192,20,.7,'#B8321F')+leaf(86,186,-10,.8)+leaf(122,184,-50,.7,'#2F5E8E')+leaf(136,158,-100,.6)
+   +'<circle cx="196" cy="60" r="3.4" fill="#D9A83C" stroke="#7A5A1E" stroke-width=".8"/><circle cx="196" cy="90" r="3.4" fill="#D9A83C" stroke="#7A5A1E" stroke-width=".8"/><circle cx="58" cy="186" r="3.4" fill="#D9A83C" stroke="#7A5A1E" stroke-width=".8"/>';
+  return '<svg width="228" height="214" viewBox="-4 -4 228 214" aria-hidden="true"><defs>'
+   +'<linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBE59A"/><stop offset=".35" stop-color="#D9A83C"/><stop offset=".7" stop-color="#9A6E22"/><stop offset="1" stop-color="#E6C25A"/></linearGradient>'
+   +'<pattern id="lat" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="16" height="16" fill="#1E3A6E"/><rect x="7" y="7" width="3" height="3" fill="#D9A83C" opacity=".55"/><path d="M0 0H16M0 0V16" stroke="#2F5E8E" stroke-width=".8"/></pattern></defs>'
+   +vine+'<g><rect x="0" y="0" width="150" height="150" rx="5" fill="url(#gold)" stroke="#5E4012" stroke-width="1.6"/><rect x="9" y="9" width="132" height="132" rx="2" fill="url(#lat)" stroke="#5E4012" stroke-width="1.2"/>'
+   +'<rect x="9" y="9" width="132" height="132" rx="2" fill="none" stroke="#FBE59A" stroke-width=".8" opacity=".7"/>'
+   +'<g font-family="Uncial Antiqua,IM Fell English,serif" font-size="134" text-anchor="middle"><text x="75" y="120" fill="none" stroke="#2a0a05" stroke-width="9" stroke-linejoin="round">A</text><text x="75" y="120" fill="none" stroke="url(#gold)" stroke-width="5.5" stroke-linejoin="round">A</text><text x="75" y="120" fill="#B8321F">A</text><text x="75" y="120" fill="none" stroke="#FFB59A" stroke-width=".8" opacity=".6" transform="translate(-1.4 -1.4)">A</text></g>'
+   +'<g fill="#D9A83C" stroke="#5E4012" stroke-width=".8"><circle cx="4.5" cy="4.5" r="2.6"/><circle cx="145.5" cy="4.5" r="2.6"/><circle cx="4.5" cy="145.5" r="2.6"/><circle cx="145.5" cy="145.5" r="2.6"/></g></g></svg>'; }
+
+function intro(){ // du monde entier jusqu'au château du joueur
+  var me=S&&S.state.structures.filter(function(q){return q.owner===SEAT;})[0], w=CW, h=CH;
+  var cx=me?me.x/D:WD/2, cy=me?me.y/D:WD/2, s1=Math.max(26,Math.min(w,h)/26);
+  view.s=1e-6; clampView(); var s0=view.s, c0x=view.x+w/view.s/2, c0y=view.y+h/view.s/2, t0=performance.now(), T=3600;
+  (function step(now){ var u=Math.min(1,(now-t0)/T), e=u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2, s=Math.exp(Math.log(s0)+(Math.log(s1)-Math.log(s0))*e);
+    var x=c0x+(cx-c0x)*e, y=c0y+(cy-c0y)*e; view.s=s; view.x=x-w/2/s; view.y=y-h/2/s; clampView(); draw(); if(u<1) requestAnimationFrame(step); })(t0);
+}
+async function enterRealm(){
+  var b=$('enter'); b.disabled=true; b.textContent='…';
+  try{ var r=await fetch('/api/demo/start',{method:'POST'}); var j=await r.json(); if(!r.ok) throw new Error(j.error||'erreur'); SEAT=j.seat; TOKEN=j.token; }
+  catch(e){ b.disabled=false; b.textContent='Entrer dans le royaume'; return say('Démo indisponible: '+e.message,true); }
+  await load(); $('splash').classList.add('out'); setTimeout(function(){ $('splash').style.display='none'; },1000); demoUI(); intro();
+}
+function demoUI(){ $('resolve').style.display='flex'; $('resetBtn').style.display='block'; $('bClaim').style.display='none'; $('mapnote').textContent='molette : zoom · glisser : déplacer · clic sur une armée puis sur la carte : ordre de déplacement'; }
+async function resolveDemo(){
+  if(resolveBusy||!SEAT) return; resolveBusy=true; var btn=$('resolve'); btn.disabled=true; btn.classList.add('busy'); $('resolveTxt').textContent='Les seigneurs marchent…';
+  try{
+    if(orders.length) await sealOrders(true);
+    var r=await fetch('/api/demo/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:TOKEN})}), j=await r.json();
+    if(!r.ok) throw new Error(j.error||'erreur');
+    orders=[]; selectArmy(null); await load(true); say('Tour '+S.turn+' — tous les royaumes ont bougé.');
+  }catch(e){ say('Clôture impossible: '+e.message,true); }
+  finally{ resolveBusy=false; btn.disabled=false; btn.classList.remove('busy'); $('resolveTxt').textContent='Clore le tour'; }
+}
+async function resetDemo(){
+  if(resolveBusy||!confirm('Recommencer la démo depuis le début ?')) return; resolveBusy=true;
+  try{ var r=await fetch('/api/demo/reset',{method:'POST'}), j=await r.json(); if(!r.ok) throw new Error(j.error); SEAT=j.seat; TOKEN=j.token; orders=[]; selectArmy(null); S=null; await load(); intro(); }
+  catch(e){ say('Impossible: '+e.message,true); } finally{ resolveBusy=false; }
+}
+$('resolve').onclick=resolveDemo; $('resetBtn').onclick=resetDemo; $('enter').onclick=enterRealm;
+
+layout(); fit(false);
+(async function boot(){
+  var dm=null; try{ dm=await (await fetch('/api/demo')).json(); }catch(e){}
+  DEMO=!!(dm&&dm.demo);
+  if(DEMO&&!(SEAT&&TOKEN)){ $('splash').style.display='flex'; buildSplash(); load(); }   // la carte se charge derrière le rideau
+  else { await load(); if(DEMO) demoUI(); }
+})();
 setInterval(tagUpdate,30000);
-setInterval(async function(){ try{ var m=await (await fetch('/api/meta')).json(); if(m.turn&&m.turn!==shown&&!m.resolving){ orders=[]; selectArmy(null); await load(); say('Nouveau tour '+m.turn+' — carte mise à jour.'); } }catch(e){} },10000);
+setInterval(async function(){ try{ var m=await (await fetch('/api/meta')).json(); if(m.turn&&m.turn!==shown&&!m.resolving&&!resolveBusy){ orders=[]; selectArmy(null); await load(); say('Nouveau tour '+m.turn+' — carte mise à jour.'); } }catch(e){} },10000);
 </script></body></html>
