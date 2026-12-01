@@ -48,8 +48,8 @@ Ordres: `move{army,x,y}` (d), `claim{army,r}`, `build{army,kind}`, `raise{buildi
 - Les tuiles sont servies en `immutable` (`server.js`, `vercel.json`).
 
 ## Mode démo (présentation à un tiers)
-Variables: `DEMO=1` (+ `DEMO_SEAT=A`, siège jouable). Pas de connexion: l'écran-titre (lettrine enluminée) appelle `POST /api/demo/start`, qui charge `data/demo-state.json` (partie au tour 12, 52 royaumes, terres étendues) si aucune partie n'existe, puis remet un jeton au siège de la démo. Un zoom d'ouverture mène du monde entier au château du joueur.
+Variables: `DEMO=1` (+ `DEMO_SEAT=U`, siège jouable: royaume côtier entouré de voisins). Pas de connexion: l'écran-titre (lettrine enluminée) appelle `POST /api/demo/start`, qui charge `data/demo-state.json` (partie au tour 12, 52 royaumes, terres étendues jusqu’à remplir l’aire de jeu, terres libres au-delà) si aucune partie n'existe, puis remet un jeton au siège de la démo. Un zoom d'ouverture mène du monde entier au château du joueur.
 - Bouton **Clore le tour** (coin haut-droit): envoie les ordres de déplacement du joueur, `POST /api/demo/resolve` donne un pas aléatoire (≤ 2,5 d) à ~75 % des armées des 51 autres royaumes, résout (~35–40 s) et anime les déplacements. Revendications et constructions sont masquées.
 - **⟲ recommencer** (haut-gauche): `POST /api/demo/reset` recharge l'état de départ.
-- Régénérer l'état: `node tools/gen_demo_state.js 11 /tmp/s.json` (robots sur le vrai moteur, ~6 min) puis `node tools/grow_demo_land.js /tmp/s.json data/demo-state.json` (agrandit les terres libres).
+- Régénérer l'état: `node tools/gen_demo_state.js 11 /tmp/s.json` (robots sur le vrai moteur, ~6 min) puis `node tools/grow_demo_land.js /tmp/s.json data/demo-state.json 5.5` (remplit l’aire de jeu par croissance bruitée; le 3e argument est la portée en d au-delà des terres de départ).
 - Vercel: ajouter `DEMO=1`; les routes `/api/demo/*` n'existent pas sans cette variable. Ne pas laisser `DEMO=1` sur une vraie partie (le reset l'écraserait).
