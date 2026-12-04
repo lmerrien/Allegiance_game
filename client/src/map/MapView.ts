@@ -1,0 +1,398 @@
+// La carte vivante, sans framework: tuiles, territoires, pièces, ordres de marche, gestes tactiles.
+// Unités: le moteur compte en px moteur (D = 34 par d); la carte et les ordres en d; l'écran en px CSS (view.s = px par d).
+//
+// Gestes (Pointer Events, doigt ou souris):
+//   un doigt sur la carte: déplacer la vue · deux doigts: zoomer · molette: zoomer
+//   toucher une de ses armées: elle se soulève, cercle de portée (3 d) · la tirer: flèche de marche, croix à la destination
+//   lâcher: l'ordre est posé · toucher la croix d'un ordre: annulé (l'armée tient) · tirer la croix: nouvelle destination
+// Dessin d'un ordre (comme le Sandbox 2): trait plein à la couleur du royaume jusqu'à la portée du tour (3 d), pointe là où
+// l'armée s'arrêtera ce tour; tirets au-delà jusqu'à la croix; un trait en travers des tirets à chaque tour supplémentaire.
+
+import { TileStore } from './tiles';
+import { unrle, realmRings, ringsToPath, landCounts } from './realms';
+import type { GameState, Order } from '../lib/api';
+
+declare const Pieces: any;                          // public/pieces.js (script classique)
+
+export const D = 34;                                // px moteur par d
+export const TURN_D = 3;                            // marche d'un tour, en d
+const SHEET_C = '#C6D5D3', INK = '#2E2112', PANEL = '#F4EAD0';
+const FINGER_LIFT = 46;                             // la croix flotte au-dessus du doigt (px CSS)
+const HIT = 24;                                     // rayon de toucher minimal (≈ cible de 48 px)
+
+export const hueDeg = (i: number) => (i * 137.508) % 360;
+export const hue = (i: number, a = 1) => `hsla(${hueDeg(i).toFixed(1)},58%,47%,${a})`;
+
+interface Stack { list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number }
+type Mode = 'none' | 'pan' | 'pinch' | 'army' | 'cross';
+
+export interface MapOptions {
+  seat: string;
+  maxScale?: number;                                // px CSS par d au plus près (téléphone: 40)
+  maxTiles?: number;
+  onOrders?: (orders: Order[]) => void;             // la liste d'ordres a changé (à enregistrer)
+  onSelect?: (army: string | null) => void;
+  onTouchMap?: () => void;                          // premier geste sur la carte (pour ranger le tiroir)
+}
+
+export class MapView {
+  view = { s: 26, x: 0, y: 0 };
+  S: GameState | null = null;
+  keys = '';
+  orders: Order[] = [];
+  sel: string | null = null;
+  landByRealm: number[] = [];                       // cellules (1/64 d²) par royaume, indice = rang dans keys + 1
+
+  private ctx: CanvasRenderingContext2D;
+  private dpr = Math.min(2, window.devicePixelRatio || 1);
+  private cw = 1; private ch = 1;
+  private tiles: TileStore;
+  private realmPaths: Path2D[] = [];
+  private stacks: Stack[] = [];
+  private raf = 0;
+  private anim = 1; private animT0 = 0;
+  private ro: ResizeObserver;
+  private WD = 300;
+  private maxScale: number;
+  // geste en cours
+  private pts = new Map<number, { x: number; y: number }>();
+  private mode: Mode = 'none';
+  private g0: any = null;
+  private preview: { army: string; x: number; y: number } | null = null;
+  private introRaf = 0;
+
+  constructor(private canvas: HTMLCanvasElement, private opt: MapOptions) {
+    this.ctx = canvas.getContext('2d')!;
+    this.maxScale = opt.maxScale ?? 80;
+    this.tiles = new TileStore(() => this.schedule(), opt.maxTiles ?? 120, 1);
+    Pieces.onReady = () => this.schedule();
+    canvas.style.touchAction = 'none';
+    canvas.addEventListener('pointerdown', this.down);
+    canvas.addEventListener('pointermove', this.move);
+    canvas.addEventListener('pointerup', this.up);
+    canvas.addEventListener('pointercancel', this.cancel);
+    canvas.addEventListener('wheel', this.wheel, { passive: false });
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(canvas);
+    this.resize();
+  }
+
+  destroy() {
+    this.ro.disconnect();
+    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.introRaf);
+    const c = this.canvas;
+    c.removeEventListener('pointerdown', this.down); c.removeEventListener('pointermove', this.move);
+    c.removeEventListener('pointerup', this.up); c.removeEventListener('pointercancel', this.cancel);
+    c.removeEventListener('wheel', this.wheel);
+  }
+
+  async loadTiles() { await this.tiles.load(); this.WD = this.tiles.man!.size_d; this.schedule(); }
+
+  /** Nouvel état de partie. animate: les armées glissent de leur ancienne position à la nouvelle. */
+  setState(S: GameState, keys: string, animate = false) {
+    const old = new Map<string, [number, number]>();
+    if (animate && this.S) for (const d of this.S.state.discs) old.set(d.name, [d.x, d.y]);
+    this.S = S; this.keys = keys;
+    if (animate) {
+      let moved = 0;
+      for (const d of S.state.discs) { const o = old.get(d.name); if (o) { d.px = o[0]; d.py = o[1]; if (o[0] !== d.x || o[1] !== d.y) moved++; } }
+      if (moved) { this.anim = 0; this.animT0 = performance.now(); this.animate(); }
+    }
+    const GW = this.WD * 8, land = unrle(S.state.land, GW * GW), rings = realmRings(land, GW, GW, keys.length);
+    this.landByRealm = landCounts(land, keys.length);
+    this.realmPaths = [];
+    for (let v = 1; v < rings.length; v++) this.realmPaths[v] = ringsToPath(rings[v] || []);
+    if (this.sel && !S.state.discs.some((d: any) => d.name === this.sel)) this.select(null);
+    this.schedule();
+  }
+
+  setOrders(orders: Order[]) { this.orders = orders; this.schedule(); }
+
+  /** Centre la vue sur le château du joueur (ou le centre du monde) à l'échelle s. */
+  centreOnSeat(s = 26) {
+    const c = this.homeCentre();
+    this.view.s = s; this.view.x = c[0] - this.cw / 2 / s; this.view.y = c[1] - this.ch / 2 / s; this.clamp(); this.schedule();
+  }
+
+  /** Zoom d'ouverture: du monde entier jusqu'au château du joueur. */
+  intro(T = 3600, s1 = 26) {
+    const c = this.homeCentre();
+    this.view.s = 1e-6; this.clamp();
+    const s0 = this.view.s, c0x = this.view.x + this.cw / this.view.s / 2, c0y = this.view.y + this.ch / this.view.s / 2, t0 = performance.now();
+    const step = (now: number) => {
+      const u = Math.min(1, (now - t0) / T), e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+      const s = Math.exp(Math.log(s0) + (Math.log(s1) - Math.log(s0)) * e);
+      const x = c0x + (c[0] - c0x) * e, y = c0y + (c[1] - c0y) * e;
+      this.view.s = s; this.view.x = x - this.cw / 2 / s; this.view.y = y - this.ch / 2 / s; this.clamp(); this.draw();
+      if (u < 1 && this.mode === 'none') this.introRaf = requestAnimationFrame(step);
+    };
+    this.introRaf = requestAnimationFrame(step);
+  }
+
+  select(name: string | null) { this.sel = name; this.opt.onSelect?.(name); this.schedule(); }
+
+  // ---------- vue ----------
+  private homeCentre(): [number, number] {
+    const me = this.S?.state.structures.find((s: any) => s.owner === this.opt.seat);
+    return me ? [me.x / D, me.y / D] : [this.WD / 2, this.WD / 2];
+  }
+  private resize() {
+    const r = this.canvas.getBoundingClientRect();
+    this.cw = Math.max(1, r.width); this.ch = Math.max(1, r.height);
+    this.canvas.width = Math.round(this.cw * this.dpr); this.canvas.height = Math.round(this.ch * this.dpr);
+    this.clamp(); this.draw();
+  }
+  private clamp() {
+    const v = this.view, W = this.WD, smin = Math.max(Math.max(this.cw, this.ch) / 260, this.cw / W, this.ch / W);
+    v.s = Math.max(smin, Math.min(this.maxScale, v.s));
+    v.x = Math.max(0, Math.min(W - this.cw / v.s, v.x)); v.y = Math.max(0, Math.min(W - this.ch / v.s, v.y));
+  }
+  private X = (x: number) => (x - this.view.x) * this.view.s;
+  private Y = (y: number) => (y - this.view.y) * this.view.s;
+  private toWorld = (px: number, py: number): [number, number] => [px / this.view.s + this.view.x, py / this.view.s + this.view.y];
+  private local(e: PointerEvent | WheelEvent) { const r = this.canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+
+  schedule = () => { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); }); };
+  private animate() {
+    const step = (now: number) => { this.anim = Math.min(1, (now - this.animT0) / 1500); this.draw(); if (this.anim < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+
+  // ---------- ordres ----------
+  private disc(name: string) { return this.S?.state.discs.find((d: any) => d.name === name); }
+  /** Destination en vigueur pour une armée (en d), ou null si elle tient. Un ordre du tour l'emporte sur la marche en cours. */
+  destination(name: string): [number, number] | null {
+    const a = this.disc(name); if (!a) return null;
+    const o = this.orders.find((q) => q.op === 'move' && q.army === name);
+    if (o) return Math.hypot(o.x! - a.x / D, o.y! - a.y / D) < 0.1 ? null : [o.x!, o.y!];
+    return a.goto ? [a.goto.x / D, a.goto.y / D] : null;
+  }
+  private setMove(name: string, x: number, y: number) {
+    const a = this.disc(name); if (!a) return;
+    x = Math.max(0.5, Math.min(this.WD - 0.5, x)); y = Math.max(0.5, Math.min(this.WD - 0.5, y));
+    const rest = this.orders.filter((q) => !(q.op === 'move' && q.army === name));
+    this.orders = [...rest, { op: 'move', army: name, x: +x.toFixed(2), y: +y.toFixed(2) }];
+    this.opt.onOrders?.(this.orders); this.schedule();
+  }
+  /** Annule la marche: retire l'ordre du tour; si l'armée marchait déjà (tour précédent), ordre de tenir sur place. */
+  cancelMove(name: string) {
+    const a = this.disc(name); if (!a) return;
+    const rest = this.orders.filter((q) => !(q.op === 'move' && q.army === name));
+    this.orders = a.goto ? [...rest, { op: 'move', army: name, x: +(a.x / D).toFixed(2), y: +(a.y / D).toFixed(2) }] : rest;
+    this.opt.onOrders?.(this.orders); this.schedule();
+  }
+
+  // ---------- gestes ----------
+  private ownStackAt(p: { x: number; y: number }): Stack | null {
+    let best: Stack | null = null, bd = 1e9;
+    for (const g of this.stacks) {
+      if (g.owner !== this.opt.seat) continue;
+      const d = Math.hypot(g.x - p.x, g.y - p.y);
+      if (d < Math.max(HIT, g.r + 6) && d < bd) { best = g; bd = d; }
+    }
+    return best;
+  }
+  private crossAt(p: { x: number; y: number }): string | null {
+    if (!this.S) return null;
+    let best: string | null = null, bd = HIT;
+    for (const a of this.S.state.discs) {
+      if (a.owner !== this.opt.seat) continue;
+      const t = this.destination(a.name); if (!t) continue;
+      const d = Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y);
+      if (d < bd) { best = a.name; bd = d; }
+    }
+    return best;
+  }
+  private down = (e: PointerEvent) => {
+    if (!this.S) return;
+    cancelAnimationFrame(this.introRaf);
+    this.canvas.setPointerCapture(e.pointerId);
+    const p = this.local(e); this.pts.set(e.pointerId, p);
+    this.opt.onTouchMap?.();
+    if (this.pts.size === 2) {                       // deuxième doigt: zoom, on oublie l'ordre en cours de tracé
+      this.preview = null;
+      const [a, b] = [...this.pts.values()];
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      this.mode = 'pinch'; this.g0 = { dist: Math.hypot(a.x - b.x, a.y - b.y), w: this.toWorld(mid.x, mid.y), s: this.view.s };
+      this.schedule(); return;
+    }
+    if (this.pts.size > 2) return;
+    const cross = this.crossAt(p), st = cross ? null : this.ownStackAt(p);
+    if (cross) { this.mode = 'cross'; this.g0 = { p, army: cross, moved: false }; this.select(cross); }
+    else if (st) {
+      const cur = st.list.findIndex((a) => a.name === this.sel);
+      const army = cur >= 0 ? st.list[cur].name : st.list[0].name;
+      this.mode = 'army'; this.g0 = { p, army, moved: false, wasSel: cur >= 0, stack: st }; this.select(army);
+    } else { this.mode = 'pan'; this.g0 = { p, vx: this.view.x, vy: this.view.y, moved: false }; }
+  };
+  private move = (e: PointerEvent) => {
+    if (!this.pts.has(e.pointerId)) return;
+    const p = this.local(e); this.pts.set(e.pointerId, p);
+    const g = this.g0; if (!g) return;
+    if (this.mode === 'pinch' && this.pts.size >= 2) {
+      const [a, b] = [...this.pts.values()];
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, dist = Math.hypot(a.x - b.x, a.y - b.y);
+      this.view.s = g.s * dist / Math.max(1, g.dist); this.clamp();
+      this.view.x = g.w[0] - mid.x / this.view.s; this.view.y = g.w[1] - mid.y / this.view.s; this.clamp(); this.schedule();
+      return;
+    }
+    if (Math.hypot(p.x - g.p.x, p.y - g.p.y) > 8) g.moved = true;
+    if (!g.moved) return;
+    if (this.mode === 'pan') {
+      this.view.x = g.vx - (p.x - g.p.x) / this.view.s; this.view.y = g.vy - (p.y - g.p.y) / this.view.s; this.clamp(); this.schedule();
+    } else if (this.mode === 'army' || this.mode === 'cross') {
+      const w = this.toWorld(p.x, p.y - FINGER_LIFT);
+      this.preview = { army: g.army, x: w[0], y: w[1] }; this.schedule();
+    }
+  };
+  private up = (e: PointerEvent) => {
+    if (!this.pts.has(e.pointerId)) return;
+    this.pts.delete(e.pointerId);
+    const g = this.g0, mode = this.mode;
+    if (mode === 'pinch') { if (!this.pts.size) { this.mode = 'none'; this.g0 = null; } return; }
+    this.mode = 'none'; this.g0 = null;
+    if (!g) return;
+    if (mode === 'army') {
+      if (g.moved && this.preview) {
+        const a = this.disc(g.army), pv = this.preview;
+        if (a && Math.hypot(pv.x - a.x / D, pv.y - a.y / D) > 0.3) this.setMove(g.army, pv.x, pv.y);
+      } else if (g.wasSel && g.stack.list.length > 1) {          // toucher à nouveau une pile: armée suivante
+        const i = g.stack.list.findIndex((a: any) => a.name === g.army);
+        this.select(g.stack.list[(i + 1) % g.stack.list.length].name);
+      }
+    } else if (mode === 'cross') {
+      if (g.moved && this.preview) this.setMove(g.army, this.preview.x, this.preview.y);
+      else this.cancelMove(g.army);
+    } else if (mode === 'pan' && !g.moved) this.select(null);
+    this.preview = null; this.schedule();
+  };
+  private cancel = (e: PointerEvent) => {
+    this.pts.delete(e.pointerId);
+    if (!this.pts.size) { this.mode = 'none'; this.g0 = null; this.preview = null; this.schedule(); }
+  };
+  private wheel = (e: WheelEvent) => {
+    e.preventDefault(); cancelAnimationFrame(this.introRaf);
+    const p = this.local(e), w = this.toWorld(p.x, p.y), f = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+    this.view.s *= f; this.clamp(); this.view.x = w[0] - p.x / this.view.s; this.view.y = w[1] - p.y / this.view.s; this.clamp(); this.schedule();
+  };
+
+  // ---------- dessin ----------
+  draw() {
+    const ctx = this.ctx, dpr = this.dpr;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = SHEET_C; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    this.tiles.draw(ctx, this.view, this.cw, this.ch, dpr);
+    if (!this.S) return;
+    this.drawRealms();
+    this.stacks = this.computeStacks();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.drawReach();
+    this.drawOrders();
+    this.drawPieces();
+  }
+
+  private drawRealms() {
+    const ctx = this.ctx, s = this.view.s, sd = s * this.dpr;
+    ctx.setTransform(sd, 0, 0, sd, -this.view.x * sd, -this.view.y * sd);
+    ctx.save(); ctx.shadowColor = 'rgba(42,30,16,.40)'; ctx.shadowBlur = 5.2 * this.dpr; ctx.shadowOffsetY = 2.5 * this.dpr;
+    ctx.globalAlpha = s > 20 ? 0.16 : 0.34;
+    for (let v = 1; v < this.realmPaths.length; v++) { ctx.fillStyle = hue(v - 1); ctx.fill(this.realmPaths[v], 'evenodd'); }
+    ctx.restore();
+    ctx.lineJoin = 'round'; ctx.lineWidth = 1.6 / s;
+    for (let v = 1; v < this.realmPaths.length; v++) { ctx.strokeStyle = hue(v - 1); ctx.stroke(this.realmPaths[v]); }
+  }
+
+  private computeStacks(): Stack[] {
+    const st = this.S!.state.structures, g: Record<string, Stack> = {}, s = this.view.s;
+    const e = this.anim < 1 ? 1 - Math.pow(1 - this.anim, 3) : 1;
+    for (const a of this.S!.state.discs) {
+      const mx = (a.px != null ? a.px + (a.x - a.px) * e : a.x) / D, my = (a.py != null ? a.py + (a.y - a.py) * e : a.y) / D;
+      let inb = null; for (const b of st) if (Math.hypot(b.x / D - mx, b.y / D - my) < 0.7) { inb = b; break; }
+      const k = inb ? 'c|' + inb.id + '|' + a.owner : a.owner + '|' + Math.round(mx * 10) + '|' + Math.round(my * 10);
+      (g[k] ||= { list: [], owner: a.owner, inb, mx, my, x: 0, y: 0, r: 0, i: this.keys.indexOf(a.owner) }).list.push(a);
+    }
+    return Object.values(g).map((q) => {
+      if (q.inb) { const mine = q.inb.owner === q.owner; q.mx = q.inb.x / D + (mine ? 0.625 : -0.625); q.my = q.inb.y / D + 0.475; }
+      const lift = (Pieces.UNIT_LIFT || 0) * s;
+      q.x = this.X(q.mx); q.y = this.Y(q.my) - lift; q.r = Math.max(5, 0.5 * s);
+      return q;
+    });
+  }
+
+  private drawReach() {
+    if (!this.sel) return;
+    const g = this.stacks.find((q) => q.list.some((a) => a.name === this.sel)); if (!g) return;
+    const ctx = this.ctx, i = this.keys.indexOf(g.owner);
+    ctx.beginPath(); ctx.arc(g.x, g.y, TURN_D * this.view.s, 0, 6.2832);
+    ctx.fillStyle = 'rgba(255,236,170,.14)'; ctx.fill();
+    ctx.setLineDash([3, 5]); ctx.lineWidth = 1.3; ctx.strokeStyle = hue(i, 0.6); ctx.stroke(); ctx.setLineDash([]);
+  }
+
+  private drawOrders() {
+    if (!this.S) return;
+    const mine = this.S.state.discs.filter((a: any) => a.owner === this.opt.seat);
+    for (const a of mine) {
+      const isPrev = this.preview && this.preview.army === a.name;
+      const t = isPrev ? [this.preview!.x, this.preview!.y] : this.destination(a.name);
+      if (!t) continue;
+      const g = this.stacks.find((q) => q.list.indexOf(a) >= 0); if (!g) continue;
+      this.arrow(g.x, g.y, this.X(t[0]), this.Y(t[1]), this.keys.indexOf(a.owner), a.name === this.sel || !!isPrev);
+    }
+  }
+
+  /** Flèche de marche, à la manière du Sandbox 2. */
+  private arrow(x0: number, y0: number, x1: number, y1: number, i: number, strong: boolean) {
+    const ctx = this.ctx, L = Math.hypot(x1 - x0, y1 - y0); if (L < 2) return;
+    const ux = (x1 - x0) / L, uy = (y1 - y0) / L, reach = TURN_D * this.view.s, w = strong ? 3 : 2;
+    ctx.save(); ctx.globalAlpha = strong ? 0.95 : 0.42; ctx.strokeStyle = hue(i); ctx.fillStyle = hue(i); ctx.lineCap = 'round';
+    ctx.lineWidth = w - 0.4; ctx.setLineDash([4, 5]);
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]);
+    const k = 6; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(x1 - k, y1 - k); ctx.lineTo(x1 + k, y1 + k); ctx.moveTo(x1 + k, y1 - k); ctx.lineTo(x1 - k, y1 + k); ctx.stroke();
+    const e = Math.min(L, reach), ex = x0 + ux * e, ey = y0 + uy * e;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ex, ey); ctx.stroke();
+    const an = Math.atan2(uy, ux), h = 11;
+    ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex - h * Math.cos(an - 0.4), ey - h * Math.sin(an - 0.4));
+    ctx.lineTo(ex - h * Math.cos(an + 0.4), ey - h * Math.sin(an + 0.4)); ctx.closePath(); ctx.fill();
+    for (let n = 2; n * reach < L - 4; n++) {        // fin de chaque tour supplémentaire
+      const tx = x0 + ux * n * reach, ty = y0 + uy * n * reach;
+      ctx.beginPath(); ctx.moveTo(tx - uy * 6, ty + ux * 6); ctx.lineTo(tx + uy * 6, ty - ux * 6); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawPieces() {
+    const ctx = this.ctx, s = this.view.s, sd = s * this.dpr, dpr = this.dpr;
+    const items: { k: string; i: number; mx: number; my: number; o: number; g?: Stack }[] = [];
+    for (const b of this.S!.state.structures) items.push({ k: 'castle', i: this.keys.indexOf(b.owner), mx: b.x / D, my: b.y / D, o: 0 });
+    for (const g of this.stacks) items.push({ k: 'unit', i: g.i, mx: g.mx, my: g.my, o: 1, g });
+    items.sort((a, b) => a.o - b.o || a.my - b.my);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (const it of items) {
+      let px = (it.mx - this.view.x) * s, py = (it.my - this.view.y) * s; const m = 2 * s + 40;
+      if (px < -m || py < -m || px > this.cw + m || py > this.ch + m) continue;
+      const lifted = !!it.g && it.g.list.some((a) => a.name === this.sel);
+      if (lifted) {                                  // pièce soulevée: ombre portée plus large, pièce un peu plus haut
+        ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.35)'; ctx.filter = 'blur(3px)';
+        ctx.beginPath(); ctx.ellipse((px + 4) * dpr, (py + 2) * dpr, 0.55 * sd, 0.3 * sd, 0, 0, 6.2832); ctx.fill(); ctx.restore();
+        px -= 2; py -= 5;
+      }
+      const sp = Pieces.get(it.k, hueDeg(Math.max(0, it.i)), sd);
+      if (sp) ctx.drawImage(sp.cv, px * dpr - sp.ox * sp.f, py * dpr - sp.oy * sp.f, sp.cv.width * sp.f, sp.cv.height * sp.f);
+      else {
+        const lift = (it.k === 'castle' ? Pieces.CASTLE_LIFT : Pieces.UNIT_LIFT) * s, r = (it.k === 'castle' ? 0.75 : 0.5) * sd;
+        ctx.beginPath(); ctx.arc(px * dpr, (py - lift) * dpr, r, 0, 6.3); ctx.fillStyle = hue(Math.max(0, it.i)); ctx.fill();
+      }
+      if (lifted && it.g) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.beginPath(); ctx.arc(it.g.x - 2, it.g.y - 5, it.g.r + 4, 0, 6.2832); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+      }
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const g of this.stacks) if (g.list.length > 1) {
+      const bx = g.x + g.r * 0.8, by = g.y - g.r * 0.8;
+      ctx.beginPath(); ctx.arc(bx, by, 8, 0, 6.3); ctx.fillStyle = PANEL; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = INK; ctx.font = '600 11px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText(String(g.list.length), bx, by + 4);
+    }
+  }
+}

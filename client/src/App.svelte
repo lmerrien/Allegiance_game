@@ -4,17 +4,23 @@
   // en attendant que la carte, les pièces et le tiroir (version téléphone) soient portés ici.
   import { onMount } from 'svelte';
   import Splash from './components/Splash.svelte';
+  import PhoneTable from './components/PhoneTable.svelte';
   import { api } from './lib/api';
-  import type { Layout } from './lib/device';
+  import { currentLayout, type Layout } from './lib/device';
 
   let ready = $state(false);
+  let phone = $state<{ seat: string; token: string; intro: boolean } | null>(null);
 
   const toTable = (query: string) => location.replace('/table.html' + query);
 
   onMount(async () => {
     const q = new URLSearchParams(location.search);
     // Lien de joueur d'une vraie partie (?seat=…&token=…): directement à la table.
-    if (q.get('seat') && q.get('token')) return toTable(location.search);
+    if (q.get('seat') && q.get('token')) {
+      const layout = (q.get('layout') as Layout | null) ?? currentLayout();
+      if (layout === 'phone') { phone = { seat: q.get('seat')!, token: q.get('token')!, intro: !!q.get('intro') }; return; }
+      return toTable(location.search);
+    }
     let demo = false;
     try { demo = (await api.demo.info()).demo; } catch { /* serveur injoignable: on montre quand même l'écran-titre */ demo = true; }
     if (!demo) return toTable(location.search);     // pas de démo: la table en spectateur
@@ -22,10 +28,16 @@
   });
 
   function enter(seat: string, token: string, layout: Layout) {
+    if (layout === 'phone') {                         // la table du téléphone vit dans cette page; l'adresse permet de recharger
+      history.replaceState(null, '', '?' + new URLSearchParams({ seat, token, layout }).toString());
+      ready = false; phone = { seat, token, intro: true }; return;
+    }
     toTable('?' + new URLSearchParams({ seat, token, intro: '1', layout }).toString());
   }
 </script>
 
-{#if ready}
+{#if phone}
+  <PhoneTable seat={phone.seat} token={phone.token} intro={phone.intro} />
+{:else if ready}
   <Splash onEnter={enter} />
 {/if}
