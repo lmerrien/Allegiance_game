@@ -4,8 +4,16 @@ Service Node sans dépendance (Node ≥ 18) qui fait tourner le moteur du Sandbo
 Le moteur est celui du Sandbox, **non modifié sur disque** (`vendor/sandbox2.html`); `lib/engine.js` l'adapte à la volée
 (taille du plateau, 52 clés, point d'entrée `apply/turn/dump`) et l'exécute dans un contexte `vm` avec un faux DOM.
 
+## Client (Svelte + Vite, dossier `client/`)
+Refonte en cours (doc 28): l'écran-titre est en Svelte (`client/src/`), la table reste l'ancienne page `public/table.html`
+le temps de porter la carte, les pièces et la version téléphone.
+    npm install          # une fois (outils de build seulement; le serveur reste sans dépendance)
+    npm run build        # construit dist/ = client Svelte + tout public/ (tuiles, table.html…)
+    npm run dev          # développement: Vite sur :5173, /api relayé vers node server.js (:8080)
+`server.js` sert `dist/` s'il existe, sinon `public/` (et `/` ouvre alors `table.html`).
+
 ## Lancer en local (gratuit, stockage fichier dans `var/`)
-    ADMIN_KEY=secret node server.js
+    npm run build && ADMIN_KEY=secret node server.js
     curl -X POST -H "X-Admin-Key: secret" -d '{"realms":52}' localhost:8080/api/admin/new   # affiche les 52 jetons UNE fois
     # joueur A: http://localhost:8080/?seat=A&token=<jeton>
     curl -X POST -H "X-Admin-Key: secret" localhost:8080/api/admin/resolve                    # clôture le tour (~10-15 s)
@@ -17,8 +25,8 @@ Le moteur est celui du Sandbox, **non modifié sur disque** (`vendor/sandbox2.ht
 4. Optionnel: `TURN_HOURS=24` clôture automatiquement le tour à l'échéance.
 
 ## Déploiement sur Vercel (gratuit, plan Hobby)
-Le dossier `api/` + `vercel.json` font tourner la même logique (`lib/router.js`) en fonction serverless; `public/` est servi en statique.
-1. Sur vercel.com: *Add New → Project*, importe ce dépôt GitHub (aucune commande de build).
+Le dossier `api/` + `vercel.json` font tourner la même logique (`lib/router.js`) en fonction serverless; `dist/` (construit par `npm run build`) est servi en statique.
+1. Sur vercel.com: *Add New → Project*, importe ce dépôt GitHub (`vercel.json` fixe la commande de build `npm run build` et le dossier `dist`).
 2. *Settings → Environment Variables*: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `ADMIN_KEY` (+ `CRON_SECRET` et `TURN_HOURS=24` si tu veux la clôture automatique).
 3. Déploie, puis crée la partie avec `POST https://<ton-projet>.vercel.app/api/admin/new` (mêmes commandes `curl` qu'en local, en changeant l'adresse).
 Notes: la résolution (~20 s) tient dans les 300 s du plan Hobby (Fluid compute). Le cron Hobby ne tourne qu'une fois par jour (`vercel.json`, 10 h UTC). Le drapeau `resolving` est par instance: la mise à jour conditionnelle `updateGameIfTurn` empêche qu'un tour soit résolu deux fois. Plan Hobby = usage personnel non commercial.
@@ -42,7 +50,7 @@ Ordres: `move{army,x,y}` (d), `claim{army,r}`, `build{army,kind}`, `raise{buildi
 
 ## Rendu de la carte (v8, handoffs 23–25)
 - Fond: pyramide de tuiles WebP cuite hors ligne (`tools/bake_map.py` + `tools/render-bake.js.tpl`, niveaux 5/10/20/40/80 px/d) dans `public/map/{niveau}/{col}_{ligne}.webp` + `manifest.json` (champ `version` = clé de cache `?v=`). Régénérer: `python3 tools/bake_map.py data/world-v8-300.json tools/render-bake.js.tpl out/` (Playwright + Pillow), puis copier dans `public/map/`.
-- Client (`public/index.html`): choix du niveau ≥ zoom (tolérance 1,15), tuiles visibles seulement, repli sur un niveau plus grossier, zoom max 80 px/d.
+- Client (`public/table.html`, ancienne page): choix du niveau ≥ zoom (tolérance 1,15), tuiles visibles seulement, repli sur un niveau plus grossier, zoom max 80 px/d.
 - Pièces (`public/pieces.js`): châteaux (1,5 d) et armées (1 d) en sprites SVG prérendus par teinte et palier de zoom, redimensionnés avec le zoom.
 - Table et accessoires (`public/table-props.js`): bois, feuille à bord frangé, 7 accessoires cliquables (rangée fixe).
 - Les tuiles sont servies en `immutable` (`server.js`, `vercel.json`).

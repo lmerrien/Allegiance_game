@@ -390,7 +390,8 @@ layout(); fit(false);
   var dm=null; try{ dm=await (await fetch('/api/demo')).json(); }catch(e){}
   DEMO=!!(dm&&dm.demo);
   if(DEMO&&!(SEAT&&TOKEN)){ $('splash').style.display='flex'; buildSplash(); load(); }   // la carte se charge derrière le rideau
-  else { await load(); if(DEMO) demoUI(); }
+  else { await load(); if(DEMO) demoUI();
+    if(Q.get('intro')){ intro(); Q.delete('intro'); history.replaceState(null,'',location.pathname+'?'+Q.toString()); } }   // arrivée depuis l'écran-titre (client Svelte)
 })();
 setInterval(tagUpdate,30000);
 setInterval(async function(){ try{ var m=await (await fetch('/api/meta')).json(); if(m.turn&&m.turn!==shown&&!m.resolving&&!resolveBusy){ orders=[]; selectArmy(null); await load(); say('Nouveau tour '+m.turn+' — carte mise à jour.'); } }catch(e){} },10000);

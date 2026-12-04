@@ -2,8 +2,11 @@
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { route, resolveTurn, store, GAME_ID, TURN_HOURS } = require('./lib/router');
-const PORT = +process.env.PORT || 8080, PUB = path.join(__dirname, 'public');
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp' };
+const PORT = +process.env.PORT || 8080;
+// Fichiers servis: dist/ (client Svelte construit par « npm run build », qui contient aussi public/), sinon public/ seul.
+const DIST = path.join(__dirname, 'dist'), PUB = fs.existsSync(path.join(DIST, 'index.html')) ? DIST : path.join(__dirname, 'public');
+const HOME = fs.existsSync(path.join(PUB, 'index.html')) ? 'index.html' : 'table.html';
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 
 function readBody(req, max = 200e3) { return new Promise((res, rej) => { let b = '', n = 0; req.on('data', c => { n += c.length; if (n > max) { rej(new Error('trop gros')); req.destroy(); } else b += c; }); req.on('end', () => { try { res(b ? JSON.parse(b) : {}); } catch (e) { rej(new Error('JSON invalide')); } }); }); }
 function send(req, res, code, obj, type = 'application/json') {
@@ -21,7 +24,7 @@ http.createServer(async (req, res) => {
       const r = await route({ method: req.method, pathname: p, query: Object.fromEntries(u.searchParams), body, headers: req.headers });
       return r ? send(req, res, r.code, r.body) : send(req, res, 404, { error: 'introuvable' });
     }
-    const f = path.normalize(path.join(PUB, p === '/' ? 'index.html' : p)); if (!f.startsWith(PUB)) return send(req, res, 403, 'no', 'text/plain');
+    const f = path.normalize(path.join(PUB, p === '/' ? HOME : p)); if (!f.startsWith(PUB)) return send(req, res, 403, 'no', 'text/plain');
     if (fs.existsSync(f) && fs.statSync(f).isFile()) return send(req, res, 200, fs.readFileSync(f), MIME[path.extname(f)] || 'application/octet-stream');
     send(req, res, 404, { error: 'introuvable' });
   } catch (e) { console.error(e); send(req, res, 500, { error: String(e.message || e) }); }

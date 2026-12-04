@@ -1,0 +1,42 @@
+// Accès au serveur: une fonction par route de l'API (lib/router.js). Aucune logique de jeu ici.
+
+export interface Meta { game: string; exists: boolean; turn?: number; deadline?: string | null; resolving?: boolean; realms?: string }
+export interface DemoInfo { demo: boolean; seat: string | null }
+export interface Seat { seat: string; token: string; turn?: number }
+/** Un ordre tel que le serveur le range (lib/router.js): op = 'move' | 'claim' | … */
+export interface Order { op: string; army?: string; building?: unknown; x?: number; y?: number; r?: number; kind?: string; color?: unknown; on?: unknown }
+export interface GameState { turn: number; deadline: string | null; report: string[] | null; state: any }
+
+export class ApiError extends Error {
+  constructor(message: string, public status: number) { super(message); }
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch('/api/' + path, {
+    cache: 'no-store',
+    ...init,
+    headers: init?.body ? { 'Content-Type': 'application/json', ...(init.headers || {}) } : init?.headers,
+  });
+  let body: any = null;
+  try { body = await res.json(); } catch { /* réponse vide */ }
+  if (!res.ok) throw new ApiError((body && body.error) || res.statusText || 'erreur', res.status);
+  return body as T;
+}
+const post = <T>(path: string, data?: unknown) =>
+  call<T>(path, { method: 'POST', body: data === undefined ? undefined : JSON.stringify(data) });
+const qs = (o: Record<string, string>) => '?' + new URLSearchParams(o).toString();
+
+export const api = {
+  meta: () => call<Meta>('meta'),
+  world: () => call<any>('world'),
+  state: () => call<GameState>('state'),
+  orders: (seat: string, token: string) => call<{ turn: number; orders: Order[] }>('orders' + qs({ seat, token })),
+  sendOrders: (seat: string, token: string, orders: Order[], turn?: number) =>
+    post<{ ok: boolean; turn: number; count: number }>('orders', { seat, token, orders, turn }),
+  demo: {
+    info: () => call<DemoInfo>('demo'),
+    start: () => post<Seat>('demo/start'),
+    reset: () => post<Seat>('demo/reset'),
+    resolve: (token: string) => post<any>('demo/resolve', { token }),
+  },
+};
