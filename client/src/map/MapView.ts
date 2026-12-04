@@ -2,9 +2,9 @@
 // Unités: le moteur compte en px moteur (D = 34 par d); la carte et les ordres en d; l'écran en px CSS (view.s = px par d).
 //
 // Gestes (Pointer Events, doigt ou souris):
-//   un doigt sur la carte: déplacer la vue · deux doigts: zoomer · molette: zoomer
-//   toucher une de ses armées: elle se soulève, cercle de portée (3 d) · la tirer: flèche de marche, croix à la destination
-//   lâcher: l'ordre est posé · toucher la croix d'un ordre: annulé (l'armée tient) · tirer la croix: nouvelle destination
+//   un doigt qui glisse: déplacer la vue · deux doigts: zoomer · molette: zoomer
+//   toucher une de ses armées: la choisir · la retoucher: la lâcher (une pile de plusieurs: chaque toucher passe à la suivante, puis lâche)
+//   armée choisie: toucher la carte = ordre de marche vers ce point · toucher la croix de sa destination = ordre annulé
 // Dessin d'un ordre (comme le Sandbox 2): trait plein à la couleur du royaume jusqu'à la portée du tour (3 d), pointe là où
 // l'armée s'arrêtera ce tour; tirets au-delà jusqu'à la croix; un trait en travers des tirets à chaque tour supplémentaire.
 
@@ -196,7 +196,7 @@ export class MapView {
     if (!this.S) return null;
     let best: string | null = null, bd = HIT;
     for (const a of this.S.state.discs) {
-      if (a.owner !== this.opt.seat) continue;
+      if (a.owner !== this.opt.seat || a.name !== this.sel) continue;
       const t = this.destination(a.name); if (!t) continue;
       const d = Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y);
       if (d < bd) { best = a.name; bd = d; }
@@ -217,13 +217,7 @@ export class MapView {
       this.schedule(); return;
     }
     if (this.pts.size > 2) return;
-    const cross = this.crossAt(p), st = cross ? null : this.ownStackAt(p);
-    if (cross) { this.mode = 'cross'; this.g0 = { p, army: cross, moved: false }; this.select(cross); }
-    else if (st) {
-      const cur = st.list.findIndex((a) => a.name === this.sel);
-      const army = cur >= 0 ? st.list[cur].name : st.list[0].name;
-      this.mode = 'army'; this.g0 = { p, army, moved: false, wasSel: cur >= 0, stack: st }; this.select(army);
-    } else { this.mode = 'pan'; this.g0 = { p, vx: this.view.x, vy: this.view.y, moved: false }; }
+    this.mode = 'pan'; this.g0 = { p, vx: this.view.x, vy: this.view.y, moved: false };
   };
   private move = (e: PointerEvent) => {
     if (!this.pts.has(e.pointerId)) return;
@@ -237,13 +231,8 @@ export class MapView {
       return;
     }
     if (Math.hypot(p.x - g.p.x, p.y - g.p.y) > 8) g.moved = true;
-    if (!g.moved) return;
-    if (this.mode === 'pan') {
-      this.view.x = g.vx - (p.x - g.p.x) / this.view.s; this.view.y = g.vy - (p.y - g.p.y) / this.view.s; this.clamp(); this.schedule();
-    } else if (this.mode === 'army' || this.mode === 'cross') {
-      const w = this.toWorld(p.x, p.y - FINGER_LIFT);
-      this.preview = { army: g.army, x: w[0], y: w[1] }; this.schedule();
-    }
+    if (!g.moved || this.mode !== 'pan') return;
+    this.view.x = g.vx - (p.x - g.p.x) / this.view.s; this.view.y = g.vy - (p.y - g.p.y) / this.view.s; this.clamp(); this.schedule();
   };
   private up = (e: PointerEvent) => {
     if (!this.pts.has(e.pointerId)) return;
@@ -251,21 +240,22 @@ export class MapView {
     const g = this.g0, mode = this.mode;
     if (mode === 'pinch') { if (!this.pts.size) { this.mode = 'none'; this.g0 = null; } return; }
     this.mode = 'none'; this.g0 = null;
-    if (!g) return;
-    if (mode === 'army') {
-      if (g.moved && this.preview) {
-        const a = this.disc(g.army), pv = this.preview;
-        if (a && Math.hypot(pv.x - a.x / D, pv.y - a.y / D) > 0.3) this.setMove(g.army, pv.x, pv.y);
-      } else if (g.wasSel && g.stack.list.length > 1) {          // toucher à nouveau une pile: armée suivante
-        const i = g.stack.list.findIndex((a: any) => a.name === g.army);
-        this.select(g.stack.list[(i + 1) % g.stack.list.length].name);
-      }
-    } else if (mode === 'cross') {
-      if (g.moved && this.preview) this.setMove(g.army, this.preview.x, this.preview.y);
-      else this.cancelMove(g.army);
-    } else if (mode === 'pan' && !g.moved) this.select(null);
-    this.preview = null; this.schedule();
+    if (!g || g.moved || mode !== 'pan') return;
+    this.tap(g.p);
   };
+  /** Un toucher sans glissement. */
+  private tap(p: { x: number; y: number }) {
+    if (this.sel && this.crossAt(p)) { this.cancelMove(this.sel); return; }
+    const st = this.ownStackAt(p);
+    if (st) {
+      const i = st.list.findIndex((a: any) => a.name === this.sel);
+      if (i < 0) this.select(st.list[0].name);
+      else if (i + 1 < st.list.length) this.select(st.list[i + 1].name);
+      else this.select(null);
+      return;
+    }
+    if (this.sel) { const w = this.toWorld(p.x, p.y); this.setMove(this.sel, w[0], w[1]); }
+  }
   private cancel = (e: PointerEvent) => {
     this.pts.delete(e.pointerId);
     if (!this.pts.size) { this.mode = 'none'; this.g0 = null; this.preview = null; this.schedule(); }

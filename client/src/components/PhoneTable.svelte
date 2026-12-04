@@ -109,7 +109,7 @@
       {#if sheet === 'scroll'}
         <h2>Actes du tour</h2>
         {#if moveOrders.length === 0 && orders.length === 0}
-          <p class="soon">Aucun ordre. Touche une de tes armées, puis tire-la sur la carte.</p>
+          <p class="soon">Aucun ordre. Touche une de tes armées, puis touche la carte pour la faire marcher.</p>
         {:else}
           <ul>
             {#each orders as o}
