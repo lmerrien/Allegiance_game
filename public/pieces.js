@@ -1,4 +1,4 @@
-// Pièces de jeu (spec doc 24): pion d'armée (1 d) et pion de château (1,5 d), vue oblique à 70°, lumière du sud-ouest, ombres vers le nord-est.
+// Pièces de jeu (spec doc 24; fantassin: doc 24b): pion d'armée (1 d) et pion de château (1,5 d), vue oblique à 70°, lumière du sud-ouest, ombres vers le nord-est.
 // Les pions sont dessinés en vrai (1 d = 200 px dans le dessin de référence), puis pré-rendus en sprites à quelques échelles (buckets) et
 // mis à l'échelle du zoom de la carte: window.Pieces.get(kind, hue, pxPerD) -> {cv, ox, oy, f} (ou null le temps que le sprite se prépare).
 // Repère du sprite: origine = centre du pion AU SOL (là où la pièce touche la carte); y vers le bas.
@@ -37,23 +37,79 @@
     return '<circle cx="0" cy="0" r="' + R + '"/><circle cx="' + f(dx) + '" cy="' + f(dy) + '" r="' + R + '"/><path d="M' + f(nx * R) + ' ' + f(ny * R) + 'L' + f(dx + nx * R) + ' ' + f(dy + ny * R) + 'L' + f(dx - nx * R) + ' ' + f(dy - ny * R) + 'L' + f(-nx * R) + ' ' + f(-ny * R) + 'Z"/>';
   }
 
-  function unitSVG(p, b, simple) {
+  // ---- le fantassin (doc 24b): hoplite de bois tourné (casque, bouclier rond, lance) debout sur le pion standard ----
+  var SX = 0.707, SY = -0.667, FS = 1.38, KV = 0.75;        // ombre vers le NE; échelle de la figure; échelle verticale de la figure seule
+  function hull(c1, r1, c2, r2) {
+    var dx = c2[0] - c1[0], dy = c2[1] - c1[1], L = Math.hypot(dx, dy), f = function (v) { return v.toFixed(2); };
+    if (L <= Math.abs(r1 - r2) + 1e-6) { var c = r1 >= r2 ? c1 : c2, r = Math.max(r1, r2);
+      return 'M' + f(c[0] - r) + ' ' + f(c[1]) + 'A' + f(r) + ' ' + f(r) + ' 0 1 0 ' + f(c[0] + r) + ' ' + f(c[1]) + 'A' + f(r) + ' ' + f(r) + ' 0 1 0 ' + f(c[0] - r) + ' ' + f(c[1]) + 'Z'; }
+    var th = Math.atan2(dy, dx), ph = Math.acos((r1 - r2) / L), a1 = th + ph, a2 = th - ph;
+    var pt = function (c, r, a) { return [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]; };
+    var P1 = pt(c1, r1, a1), Q1 = pt(c2, r2, a1), P2 = pt(c1, r1, a2), Q2 = pt(c2, r2, a2), L2 = ph > Math.PI / 2 ? 1 : 0, L1 = 1 - L2;
+    return 'M' + f(P1[0]) + ' ' + f(P1[1]) + 'L' + f(Q1[0]) + ' ' + f(Q1[1]) + 'A' + f(r2) + ' ' + f(r2) + ' 0 ' + L2 + ' 0 ' + f(Q2[0]) + ' ' + f(Q2[1])
+      + 'L' + f(P2[0]) + ' ' + f(P2[1]) + 'A' + f(r1) + ' ' + f(r1) + ' 0 ' + L1 + ' 0 ' + f(P1[0]) + ' ' + f(P1[1]) + 'Z';
+  }
+  function woodDefs(h) {
+    return '<linearGradient id="wbody" x1="0.1" y1="0.9" x2="0.9" y2="0.1"><stop offset="0" stop-color="#EBC48C"/><stop offset=".5" stop-color="#C8935A"/><stop offset="1" stop-color="#8E5E30"/></linearGradient>'
+      + '<radialGradient id="wtop" cx="0.35" cy="0.68" r="0.8"><stop offset="0" stop-color="#F3D2A0"/><stop offset=".6" stop-color="#D4A064"/><stop offset="1" stop-color="#A06A38"/></radialGradient>'
+      + '<radialGradient id="whead" cx="0.33" cy="0.7" r="0.85"><stop offset="0" stop-color="#F0CD98"/><stop offset=".55" stop-color="#C08A52"/><stop offset="1" stop-color="#7C4F26"/></radialGradient>'
+      + '<radialGradient id="whelm" cx="0.33" cy="0.7" r="0.9"><stop offset="0" stop-color="#D2A672"/><stop offset=".55" stop-color="#9A6A36"/><stop offset="1" stop-color="#5E3A1A"/></radialGradient>'
+      + '<linearGradient id="whelmd" x1="0.1" y1="0.9" x2="0.9" y2="0.1"><stop offset="0" stop-color="#B98550"/><stop offset="1" stop-color="#6A4220"/></linearGradient>'
+      + '<radialGradient id="shf" cx="0.33" cy="0.7" r="0.9"><stop offset="0" stop-color="' + hsl(h, .72, .76) + '"/><stop offset=".6" stop-color="' + hsl(h, .55, .6) + '"/><stop offset="1" stop-color="' + hsl(h, .5, .42) + '"/></radialGradient>';
+  }
+  function figure(h, simple) {      // coordonnées (x,y,z) relatives au centre du dessus du pion; z vers le haut
+    var f1 = function (v) { return v.toFixed(1); }, F = FS;
+    var S = function (x, y, z) { return [F * x, F * y - KV * F * z]; }, SH = function (x, y, z) { return [F * x + SX * F * z, F * y + SY * F * z]; };
+    var EDG = simple ? '' : ' stroke="#5E3A1A" stroke-opacity=".5" stroke-width=".9"';
+    var sh = '', o = '';
+    sh += '<path d="' + hull(SH(0, 0, 0), 34 * F, SH(0, 0, 62), 24 * F) + '"/><path d="' + hull(SH(0, 0, 62), 24 * F, SH(0, 0, 86), 17 * F) + '"/><path d="' + hull(SH(0, 0, 76), 15 * F, SH(0, 0, 86), 17 * F) + '"/>';
+    var a = SH(40, 26, 0), bb = SH(40, 26, 118);
+    sh += '<path d="M' + f1(a[0]) + ' ' + f1(a[1]) + 'L' + f1(bb[0]) + ' ' + f1(bb[1]) + '" stroke="#14100A" stroke-width="' + f1(5 * F) + '" stroke-linecap="round" fill="none"/>';
+    var e = SH(-30, 17, 32), rr = 32 * F;
+    sh += '<circle r="1" transform="matrix(' + [rr, 0, SX * rr, SY * rr, e[0], e[1]].map(function (v) { return v.toFixed(2); }).join(' ') + ')"/>';
+    o += '<g clip-path="url(#tc)"><g opacity="0.36" filter="url(#b3)" fill="#14100A">' + sh + '</g><circle cx="3" cy="-3" r="' + f1(34 * F) + '" fill="#14100A" opacity="0.5" filter="url(#bc)"/></g>';
+    var x0 = S(40, 26, 0), x1 = S(40, 26, 118), w = F;
+    o += '<ellipse cx="' + f1(x0[0] + 2) + '" cy="' + f1(x0[1] + 1) + '" rx="7" ry="3.5" fill="#14100A" opacity=".55" filter="url(#bc)"/>';
+    var ln = function (dx, dy, wd, c) { return '<path d="M' + f1(x0[0] + dx) + ' ' + f1(x0[1] + dy) + 'L' + f1(x1[0] + dx) + ' ' + f1(x1[1]) + '" stroke="' + c + '" stroke-width="' + f1(wd * w) + '" stroke-linecap="round" fill="none"/>'; };
+    o += ln(0, 0, 6, '#6A4220') + ln(-.5, 0, 3.6, '#B98550') + ln(-1.6, -1, 1.3, '#EBC48C');
+    var hx = x1[0], hy = x1[1], hd = function (sg, c) {
+      return '<path d="M' + f1(hx) + ' ' + f1(hy - 22.2) + 'L' + f1(hx + sg * 16.5) + ' ' + f1(hy - .6) + 'L' + f1(hx + sg * 5.1) + ' ' + f1(hy - 4.2) + 'L' + f1(hx + sg * 5.1) + ' ' + f1(hy + 1.5) + 'L' + f1(hx) + ' ' + f1(hy + 1.5) + 'Z" fill="' + c + '" stroke="#5E3A1A" stroke-opacity=".55" stroke-width=".8" stroke-linejoin="round"/>'; };
+    o += hd(-1, '#EBC48C') + hd(1, '#B98550');
+    var c0 = S(0, 0, 0), c62 = S(0, 0, 62);
+    o += '<path d="' + hull(c0, 34 * F, c62, 24 * F) + '" fill="url(#wbody)"' + EDG + '/>';
+    o += '<circle cx="' + f1(c62[0]) + '" cy="' + f1(c62[1]) + '" r="' + f1(24 * F) + '" fill="url(#wtop)"' + EDG + '/>';
+    var g1 = S(25, 0, 52), g2 = S(38, 26, 52), hh = S(40, 26, 52);
+    o += '<path d="' + hull(g1, 7.5 * F, g2, 6 * F) + '" fill="url(#wbody)"' + EDG + '/>';
+    o += '<circle cx="' + f1(hh[0]) + '" cy="' + f1(hh[1]) + '" r="' + f1(6.5 * F) + '" fill="url(#whead)"' + EDG + '/>';
+    var hc = S(0, 0, 76), bm = S(0, 0, 74), d = S(0, 0, 86);
+    o += '<circle cx="' + f1(hc[0]) + '" cy="' + f1(hc[1]) + '" r="' + f1(15 * F) + '" fill="url(#whead)"' + EDG + '/>';
+    o += '<circle cx="' + f1(bm[0]) + '" cy="' + f1(bm[1]) + '" r="' + f1(21 * F) + '" fill="url(#whelmd)" stroke="#4A2C14" stroke-opacity=".6" stroke-width=".9"/>';
+    o += '<circle cx="' + f1(d[0]) + '" cy="' + f1(d[1]) + '" r="' + f1(17 * F) + '" fill="url(#whelm)" stroke="#4A2C14" stroke-opacity=".55" stroke-width=".9"/>';
+    o += '<path d="M' + f1(d[0]) + ' ' + f1(d[1] - 16 * F) + 'V' + f1(d[1] + 16 * F) + '" stroke="#5E3A1A" stroke-width="' + f1(2.2 * F) + '" opacity=".55" stroke-linecap="round"/>';
+    if (!simple) o += '<path d="M' + f1(d[0] - 1.8 * F) + ' ' + f1(d[1] - 13 * F) + 'V' + f1(d[1] + 10 * F) + '" stroke="#EBC48C" stroke-width="1.2" opacity=".6" stroke-linecap="round"/>';
+    var sc = S(-30, 17, 32), rx = 32 * F, ry = 32 * F * KV, el = function (cx, cy, x, y, extra) { return '<ellipse cx="' + f1(cx) + '" cy="' + f1(cy) + '" rx="' + f1(x) + '" ry="' + f1(y) + '" ' + extra + '/>'; };
+    o += el(sc[0] + 3, sc[1] - 4.5, rx, ry, 'fill="#6A4220"');
+    o += el(sc[0], sc[1], rx, ry, 'fill="url(#wbody)" stroke="#5E3A1A" stroke-opacity=".6" stroke-width=".9"');
+    o += el(sc[0], sc[1], rx * .8, ry * .8, 'fill="url(#shf)"');
+    o += el(sc[0], sc[1], rx * .8, ry * .8, 'fill="none" stroke="' + hsl(h, .5, .3) + '" stroke-width="1.3" opacity=".7"');
+    o += el(sc[0] - .5, sc[1] - .5, rx * .26, ry * .26, 'fill="url(#whead)" stroke="#5E3A1A" stroke-opacity=".6" stroke-width=".9"');
+    return o;
+  }
+
+  function unitSVG(p, b, simple, h) {
     var R = UNIT.R, wh = UNIT.T * K, ty = -wh;
-    var s = '<defs>' + defsCommon(p, simple) + '<path id="hm" d="' + HELM + '"/></defs>';
+    var s = '<defs>' + defsCommon(p, simple) + woodDefs(h) + '<clipPath id="tc"><circle r="94"/></clipPath></defs>';
     s += '<g opacity="0.34" filter="url(#bs)" fill="#14100A">' + capsule(R, UNIT.T) + '</g>';
     s += '<circle cx="4.5" cy="-4.5" r="' + R + '" fill="#14100A" opacity="0.6" filter="url(#bc)"/>';
     s += '<circle cx="0" cy="0" r="' + R + '" fill="' + p.base + '"/>';
     s += '<path d="M-' + R + ' ' + ty.toFixed(2) + ' V0 A' + R + ' ' + R + ' 0 0 0 ' + R + ' 0 V' + ty.toFixed(2) + ' A' + R + ' ' + R + ' 0 0 1 -' + R + ' ' + ty.toFixed(2) + 'Z" fill="url(#wl)"/>';
     s += '<g transform="translate(0 ' + ty.toFixed(2) + ')">';
     s += '<circle r="' + R + '" fill="url(#bev)"/><circle r="94" fill="' + p.top + '"/>';
-    if (!simple) s += '<clipPath id="tc"><circle r="94"/></clipPath><g clip-path="url(#tc)"><rect x="-110" y="-110" width="220" height="220" filter="url(#grain)" opacity="0.4" transform="rotate(-14)"/></g>';
-    if (!simple) s += '<use href="#hm" transform="translate(1.6 -1.6) scale(1.167)" fill="' + p.lip + '" opacity="0.7"/>';
-    s += '<use href="#hm" transform="scale(1.167)" fill="' + p.helm + '"/>';
+    if (!simple) s += '<g clip-path="url(#tc)"><rect x="-110" y="-110" width="220" height="220" filter="url(#grain)" opacity="0.4" transform="rotate(-14)"/></g>';
     if (!simple) s += '<circle r="94" fill="url(#spec)"/>';
-    s += '<circle r="82.6" fill="none" stroke="url(#gold)" stroke-width="4"/>';
-    if (!simple) s += '<circle r="84.4" fill="none" stroke="#FFF0B8" stroke-width="0.8" opacity="0.8"/><circle r="80.8" fill="none" stroke="#5E4012" stroke-width="0.8" opacity="0.8"/>';
+    s += figure(h, simple);
     s += '</g>';
-    return svgWrap([-128, -158, 292, 276], b, s);
+    return svgWrap([-128, -178, 292, 296], b, s);
   }
 
   function castleSVG(p, b, simple) {
@@ -98,14 +154,14 @@
       if (e) return null;                                   // déjà en préparation
       e = { cv: null, t: Date.now() }; cache.set(key, e);
       if (cache.size > MAXC) { var ks = Array.from(cache.keys()); for (var i = 0; i < ks.length / 2; i++) cache.delete(ks[i]); }
-      var simple = b <= SIMPLE_MAX, sp = kind === 'castle' ? castleSVG(palette(hue), b, simple) : unitSVG(palette(hue), b, simple);
+      var simple = b <= SIMPLE_MAX, sp = kind === 'castle' ? castleSVG(palette(hue), b, simple) : unitSVG(palette(hue), b, simple, hue);
       var img = new Image();
       img.onload = function () { var cv = document.createElement('canvas'); cv.width = sp.w; cv.height = sp.h; cv.getContext('2d').drawImage(img, 0, 0, sp.w, sp.h); e.cv = cv; e.ox = sp.ox; e.oy = sp.oy; if (Pieces.onReady) Pieces.onReady(); };
       img.onerror = function () { cache.delete(key); };
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sp.svg);
       return null;
     },
-    svg: function (kind, hue, b) { var simple = b <= SIMPLE_MAX; return (kind === 'castle' ? castleSVG(palette(hue), b, simple) : unitSVG(palette(hue), b, simple)).svg; }   // pour les tests
+    svg: function (kind, hue, b) { var simple = b <= SIMPLE_MAX; return (kind === 'castle' ? castleSVG(palette(hue), b, simple) : unitSVG(palette(hue), b, simple, hue)).svg; }   // pour les tests
   };
   window.Pieces = Pieces;
 })();
