@@ -245,8 +245,12 @@ export class MapView {
   };
   /** Un toucher sans glissement. */
   private tap(p: { x: number; y: number }) {
-    if (this.sel && this.crossAt(p)) { this.cancelMove(this.sel); return; }
     const st = this.ownStackAt(p);
+    if (this.sel && this.crossAt(p)) {
+      const t = this.destination(this.sel)!;                       // une armée posée sur la croix: on prend le plus proche des deux
+      const other = st && !st.list.some((a: any) => a.name === this.sel);
+      if (!other || Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y) <= Math.hypot(st!.x - p.x, st!.y - p.y)) { this.cancelMove(this.sel); return; }
+    }
     if (st) {
       const i = st.list.findIndex((a: any) => a.name === this.sel);
       if (i >= 0) {                                    // on retouche la pile de l'armée choisie: la suivante de la pile, puis on lâche
