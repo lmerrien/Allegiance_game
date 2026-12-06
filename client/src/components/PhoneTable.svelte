@@ -98,7 +98,7 @@
 
   <div class="tag">
     {#if myIndex >= 0}<i style="background:{hue(myIndex)}"></i>{/if}
-    <b>Tour {S?.turn ?? '…'}</b><span>siège {seat}{left ? ' · ' + left : ''}</span>
+    <b>Tour {S?.turn ?? '…'}</b>{#if left}<span>{left}</span>{/if}
     {#if saving}<em>♦</em>{/if}
   </div>
   <div class="btns">
@@ -164,7 +164,7 @@
 
 <style>
   .root { position: fixed; inset: 0; overflow: hidden; background: #2A1C10; color: #2E2112; }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .tag { position: absolute; left: 10px; top: calc(10px + env(safe-area-inset-top)); display: flex; gap: 8px; align-items: center; padding: 6px 12px;
     background: #F4EAD0ee; border: 1px solid #6B4A20; border-radius: 3px; font: 15px 'IM Fell English', serif; box-shadow: 0 2px 8px #0008; pointer-events: none; }
   .tag i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #0006; }

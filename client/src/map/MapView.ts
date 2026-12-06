@@ -58,6 +58,8 @@ export class MapView {
   private pts = new Map<number, { x: number; y: number }>();
   private mode: Mode = 'none';
   private g0: any = null;
+  private lp = 0;                                   // minuterie de l'appui long
+  private fan: { x: number; y: number; items: { name: string; x: number; y: number; i: number }[] } | null = null;   // éventail de choix d'une pile
   private preview: { army: string; x: number; y: number } | null = null;
   private introRaf = 0;
 
@@ -71,6 +73,7 @@ export class MapView {
     canvas.addEventListener('pointermove', this.move);
     canvas.addEventListener('pointerup', this.up);
     canvas.addEventListener('pointercancel', this.cancel);
+    canvas.addEventListener('contextmenu', this.ctxMenu);
     canvas.addEventListener('wheel', this.wheel, { passive: false });
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
@@ -78,11 +81,12 @@ export class MapView {
   }
 
   destroy() {
+    clearTimeout(this.lp);
     this.ro.disconnect();
     cancelAnimationFrame(this.raf); cancelAnimationFrame(this.introRaf);
     const c = this.canvas;
     c.removeEventListener('pointerdown', this.down); c.removeEventListener('pointermove', this.move);
-    c.removeEventListener('pointerup', this.up); c.removeEventListener('pointercancel', this.cancel);
+    c.removeEventListener('pointerup', this.up); c.removeEventListener('pointercancel', this.cancel); c.removeEventListener('contextmenu', this.ctxMenu);
     c.removeEventListener('wheel', this.wheel);
   }
 
@@ -210,14 +214,15 @@ export class MapView {
     const p = this.local(e); this.pts.set(e.pointerId, p);
     this.opt.onTouchMap?.();
     if (this.pts.size === 2) {                       // deuxième doigt: zoom, on oublie l'ordre en cours de tracé
-      this.preview = null;
+      this.preview = null; clearTimeout(this.lp); this.fan = null;
       const [a, b] = [...this.pts.values()];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       this.mode = 'pinch'; this.g0 = { dist: Math.hypot(a.x - b.x, a.y - b.y), w: this.toWorld(mid.x, mid.y), s: this.view.s };
       this.schedule(); return;
     }
     if (this.pts.size > 2) return;
-    this.mode = 'pan'; this.g0 = { p, vx: this.view.x, vy: this.view.y, moved: false };
+    this.mode = 'pan'; this.g0 = { p, vx: this.view.x, vy: this.view.y, moved: false, long: false };
+    clearTimeout(this.lp); this.lp = window.setTimeout(this.longPress, 480);
   };
   private move = (e: PointerEvent) => {
     if (!this.pts.has(e.pointerId)) return;
@@ -230,21 +235,47 @@ export class MapView {
       this.view.x = g.w[0] - mid.x / this.view.s; this.view.y = g.w[1] - mid.y / this.view.s; this.clamp(); this.schedule();
       return;
     }
-    if (Math.hypot(p.x - g.p.x, p.y - g.p.y) > 8) g.moved = true;
+    if (!g.moved && Math.hypot(p.x - g.p.x, p.y - g.p.y) > 8) { g.moved = true; clearTimeout(this.lp); if (this.fan) { this.fan = null; this.schedule(); } }
     if (!g.moved || this.mode !== 'pan') return;
     this.view.x = g.vx - (p.x - g.p.x) / this.view.s; this.view.y = g.vy - (p.y - g.p.y) / this.view.s; this.clamp(); this.schedule();
   };
   private up = (e: PointerEvent) => {
     if (!this.pts.has(e.pointerId)) return;
     this.pts.delete(e.pointerId);
-    const g = this.g0, mode = this.mode;
+    const g = this.g0, mode = this.mode; clearTimeout(this.lp);
     if (mode === 'pinch') { if (!this.pts.size) { this.mode = 'none'; this.g0 = null; } return; }
     this.mode = 'none'; this.g0 = null;
-    if (!g || g.moved || mode !== 'pan') return;
+    if (!g || g.moved || g.long || mode !== 'pan') return;
     this.tap(g.p);
   };
+  /** Appui long (le doigt reste immobile): sur une pile = éventail pour en choisir une armée; ailleurs = tout lâcher (équivalent du clic droit). */
+  private longPress = () => {
+    const g = this.g0; if (!g || g.moved || this.mode !== 'pan') return;
+    g.long = true;
+    const st = this.ownStackAt(g.p);
+    if (!this.fan && st && st.list.length >= 2) { this.openFan(st); navigator.vibrate?.(15); return; }
+    if (this.sel || this.fan || this.preview) { this.fan = null; this.preview = null; this.select(null); navigator.vibrate?.([10, 30, 10]); }
+    this.schedule();
+  };
+  /** Clic droit (ordinateur) et menu contextuel du long appui: tout lâcher. */
+  private ctxMenu = (e: Event) => { e.preventDefault(); this.fan = null; this.preview = null; this.select(null); };
+  private openFan(st: Stack) {
+    const n = st.list.length, step = Math.min(46, 160 / (n - 1)) * Math.PI / 180, R = 58 + 6 * n;
+    const dir = st.y - R - 40 < 60 ? 1 : -1;                  // près du haut de l'écran, l'éventail s'ouvre vers le bas
+    this.fan = { x: st.x, y: st.y, items: st.list.map((a: any, k: number) => {
+      const ang = dir * Math.PI / 2 + (k - (n - 1) / 2) * step;
+      return { name: a.name, x: st.x + R * Math.cos(ang), y: st.y + R * Math.sin(ang), i: st.i };
+    }) };
+    this.schedule();
+  }
+
   /** Un toucher sans glissement. */
   private tap(p: { x: number; y: number }) {
+    if (this.fan) {                                            // éventail ouvert: toucher une armée la choisit, ailleurs le referme
+      const hit = this.fan.items.find((it) => Math.hypot(it.x - p.x, it.y - p.y) < 30);
+      this.fan = null; if (hit) this.select(hit.name); else this.schedule();
+      return;
+    }
     const st = this.ownStackAt(p);
     if (this.sel && this.crossAt(p)) {
       const t = this.destination(this.sel)!;                       // une armée posée sur la croix: on prend le plus proche des deux
@@ -252,18 +283,15 @@ export class MapView {
       if (!other || Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y) <= Math.hypot(st!.x - p.x, st!.y - p.y)) { this.cancelMove(this.sel); return; }
     }
     if (st) {
-      const i = st.list.findIndex((a: any) => a.name === this.sel);
-      if (i >= 0) {                                    // on retouche la pile de l'armée choisie: la suivante de la pile, puis on lâche
-        if (i + 1 < st.list.length) this.select(st.list[i + 1].name); else this.select(null);
-        return;
-      }
-      if (!this.sel) { this.select(st.list[0].name); return; }   // rien de choisi: on choisit
+      if (st.list.some((a: any) => a.name === this.sel)) { this.select(null); return; }       // retoucher l'armée choisie: la lâcher
+      if (!this.sel) { this.select(st.list[0].name); return; }                                // rien de choisi: on choisit la première de la pile
       // une armée est déjà choisie: toucher une autre armée = ordre de marche vers elle (il faut d'abord lâcher la première)
     }
     if (this.sel) { const w = this.toWorld(p.x, p.y); this.setMove(this.sel, w[0], w[1]); }
   }
   private cancel = (e: PointerEvent) => {
     this.pts.delete(e.pointerId);
+    clearTimeout(this.lp);
     if (!this.pts.size) { this.mode = 'none'; this.g0 = null; this.preview = null; this.schedule(); }
   };
   private wheel = (e: WheelEvent) => {
@@ -285,6 +313,7 @@ export class MapView {
     this.drawTrails();
     this.drawOrders();
     this.drawPieces();
+    this.drawFan();
   }
 
   private drawRealms() {
@@ -373,6 +402,28 @@ export class MapView {
       ctx.beginPath(); ctx.moveTo(tx - uy * 6, ty + ux * 6); ctx.lineTo(tx + uy * 6, ty - ux * 6); ctx.stroke();
     }
     ctx.restore();
+  }
+
+  /** Éventail d'une pile: les armées s'écartent en arc au-dessus de la pile, chacune avec son nom; on en touche une. */
+  private drawFan() {
+    const f = this.fan; if (!f) return;
+    const ctx = this.ctx, dpr = this.dpr, sd = 40 * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = 'rgba(20,12,4,.42)'; ctx.fillRect(0, 0, this.cw, this.ch);
+    ctx.strokeStyle = 'rgba(244,234,208,.55)'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 4]);
+    for (const it of f.items) { ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(it.x, it.y); ctx.stroke(); }
+    ctx.setLineDash([]);
+    for (const it of f.items) {
+      const sp = Pieces.get('unit', hueDeg(Math.max(0, it.i)), sd), lift = (Pieces.UNIT_LIFT || 0) * 40;
+      ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.filter = 'blur(3px)'; ctx.beginPath(); ctx.ellipse(it.x + 4, it.y + 3, 22, 12, 0, 0, 6.3); ctx.fill(); ctx.restore();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (sp) ctx.drawImage(sp.cv, it.x * dpr - sp.ox * sp.f, it.y * dpr - sp.oy * sp.f, sp.cv.width * sp.f, sp.cv.height * sp.f);
+      else { ctx.beginPath(); ctx.arc(it.x * dpr, (it.y - lift) * dpr, 20 * dpr, 0, 6.3); ctx.fillStyle = hue(Math.max(0, it.i)); ctx.fill(); }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const w = 34, h = 17, tx = it.x, ty = it.y + 20;
+      ctx.fillStyle = PANEL; ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.rect(tx - w / 2, ty, w, h); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = INK; ctx.font = '600 12px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText(it.name, tx, ty + 12.5);
+    }
   }
 
   private drawPieces() {
