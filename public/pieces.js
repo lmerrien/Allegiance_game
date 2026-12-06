@@ -131,6 +131,70 @@
     return svgWrap([-200, -330, 700, 540], b, body);
   }
 
+
+  // ---- versions petit format (≤ 12 px/d, zoom par défaut de la carte): formes plus grosses, contours francs, ombre raccourcie ----
+  var SMALL_ZS = 0.55;                                  // l'ombre portée des figures n'est dessinée qu'à cette fraction de sa longueur
+  function unitSmallSVG(p, b, h) {
+    var R = UNIT.R, wh = UNIT.T * K, F = FS, ZS = SMALL_ZS, f1 = function (v) { return v.toFixed(1); };
+    var S = function (x, y, z) { return [F * x, F * y - KV * F * z]; }, SH = function (x, y, z) { return [F * x + SX * F * z * ZS, F * y + SY * F * z * ZS]; };
+    var OUT = ' stroke="#2E1B0C" stroke-opacity=".8" stroke-width="12"';
+    var sh = '<path d="' + hull(SH(0, 0, 0), 34 * F, SH(0, 0, 62), 24 * F) + '"/><path d="' + hull(SH(0, 0, 62), 24 * F, SH(0, 0, 86), 20 * F) + '"/>';
+    var a = SH(40, 26, 0), bb = SH(40, 26, 118);
+    sh += '<path d="M' + f1(a[0]) + ' ' + f1(a[1]) + 'L' + f1(bb[0]) + ' ' + f1(bb[1]) + '" stroke="#14100A" stroke-width="' + f1(9 * F) + '" stroke-linecap="round" fill="none"/>';
+    var e = SH(-30, 17, 32), rr = 38 * F;
+    sh += '<circle r="1" transform="matrix(' + [rr, 0, SX * rr, SY * rr, e[0], e[1]].map(function (v) { return v.toFixed(2); }).join(' ') + ')"/>';
+    var ty = -wh, o = '';
+    o += '<g transform="translate(0 ' + ty.toFixed(2) + ')"><g transform="translate(' + (UNIT.T * SX).toFixed(2) + ' ' + (wh + UNIT.T * SY).toFixed(2) + ')"><g opacity="0.34" filter="url(#bu)" fill="#14100A">' + sh + '</g></g></g>';
+    o += '<g opacity="0.34" filter="url(#bu)" fill="#14100A">' + capsule(R, UNIT.T) + '</g>';
+    o += '<circle cx="0" cy="0" r="' + R + '" fill="' + p.base + '"/>';
+    o += '<path d="M-' + R + ' ' + ty.toFixed(2) + ' V0 A' + R + ' ' + R + ' 0 0 0 ' + R + ' 0 V' + ty.toFixed(2) + ' A' + R + ' ' + R + ' 0 0 1 -' + R + ' ' + ty.toFixed(2) + 'Z" fill="url(#wl)"/>';
+    o += '<g transform="translate(0 ' + ty.toFixed(2) + ')"><circle r="' + R + '" fill="url(#bev)"/><circle r="92" fill="' + p.top + '"/>';
+    // figure: silhouette de bois cerclée de brun, bouclier peint plus grand, lance épaisse à fer clair
+    var x0 = S(40, 26, 0), x1 = S(40, 26, 118);
+    o += '<path d="M' + f1(x0[0]) + ' ' + f1(x0[1]) + 'L' + f1(x1[0]) + ' ' + f1(x1[1]) + '" stroke="#2E1B0C" stroke-width="' + f1(11 * F) + '" stroke-linecap="round"/>';
+    o += '<path d="M' + f1(x0[0]) + ' ' + f1(x0[1]) + 'L' + f1(x1[0]) + ' ' + f1(x1[1]) + '" stroke="#C8935A" stroke-width="' + f1(6.5 * F) + '" stroke-linecap="round"/>';
+    o += '<path d="M' + f1(x1[0]) + ' ' + f1(x1[1] - 34) + 'L' + f1(x1[0] - 20) + ' ' + f1(x1[1] + 2) + 'L' + f1(x1[0] + 20) + ' ' + f1(x1[1] + 2) + 'Z" fill="#F0CD98"' + OUT + ' stroke-linejoin="round"/>';
+    var c0 = S(0, 0, 0), c62 = S(0, 0, 62), g1 = S(25, 0, 52), g2 = S(38, 26, 52);
+    o += '<path d="' + hull(c0, 34 * F, c62, 24 * F) + '" fill="url(#wbody)"' + OUT + '/>';
+    o += '<path d="' + hull(g1, 8.5 * F, g2, 7 * F) + '" fill="url(#wbody)"' + OUT + '/>';
+    var hc = S(0, 0, 80), d = S(0, 0, 90);
+    o += '<circle cx="' + f1(hc[0]) + '" cy="' + f1(hc[1]) + '" r="' + f1(17 * F) + '" fill="url(#whead)"' + OUT + '/>';
+    o += '<circle cx="' + f1(d[0]) + '" cy="' + f1(d[1]) + '" r="' + f1(21 * F) + '" fill="url(#whelm)"' + OUT + '/>';
+    var sc = S(-30, 17, 32), rx = 38 * F, ry = 38 * F * KV;
+    o += '<ellipse cx="' + f1(sc[0]) + '" cy="' + f1(sc[1]) + '" rx="' + f1(rx) + '" ry="' + f1(ry) + '" fill="#C8935A"' + OUT + '/>';
+    o += '<ellipse cx="' + f1(sc[0]) + '" cy="' + f1(sc[1]) + '" rx="' + f1(rx * .78) + '" ry="' + f1(ry * .78) + '" fill="' + hsl(h, .75, .55) + '" stroke="' + hsl(h, .6, .22) + '" stroke-width="10"/>';
+    o += '</g>';
+    var defs = '<defs>' + defsCommon(p, true) + woodDefs(h) + '</defs>';
+    return svgWrap([-128, -178, 372, 296], b, defs + o);
+  }
+
+  function castleSmallSVG(p, b, h) {
+    var Z = function (z) { return -K * z; }, f1 = function (v) { return v.toFixed(1); };
+    var zs = function (x, y, z) { return [x + SX * z, y + SY * z]; };
+    var OUT = ' stroke="' + hsl(h, .55, .1) + '" stroke-opacity=".75" stroke-width="9"';
+    var wallTop = Z(155), floorY = Z(55), keepTop = Z(250), keepC = [0, Z(250)];
+    var sh = '<path d="' + hull([0, 0], 150, zs(0, 0, 155), 150) + '"/><path d="' + hull(zs(0, 0, 55), 56, zs(0, 0, 250), 56) + '"/>';
+    var m0 = zs(0, 0, 250), m1 = zs(0, 0, 250 + 104 * SMALL_ZS / K * K);
+    sh += '<path d="M' + f1(m0[0]) + ' ' + f1(m0[1]) + 'L' + f1(m1[0]) + ' ' + f1(m1[1]) + '" stroke="#14100A" stroke-width="14" stroke-linecap="round" fill="none"/>';
+    var o = '<g opacity="0.34" filter="url(#bs)" fill="#14100A">' + sh + '</g>';
+    o += '<circle cx="0" cy="0" r="150" fill="' + p.base + '"/>';
+    o += '<path d="M-150 ' + f1(wallTop) + ' V0 A150 150 0 0 0 150 0 V' + f1(wallTop) + ' A150 150 0 0 1 -150 ' + f1(wallTop) + 'Z" fill="url(#wl)"/>';
+    o += '<circle cx="0" cy="' + f1(wallTop) + '" r="150" fill="url(#bev)"/><circle cx="0" cy="' + f1(wallTop) + '" r="140" fill="' + p.top + '"/>';
+    for (var k = 0; k < 8; k++) {            // créneaux: 8 brèches à 22,5° + 45°·k
+      o += '<g transform="translate(0 ' + f1(wallTop) + ') rotate(' + (22.5 + 45 * k) + ')"><rect x="112" y="-27" width="40" height="54" fill="' + p.floorSh + '" opacity=".85"/></g>';
+    }
+    o += '<clipPath id="ch"><circle cx="0" cy="' + f1(wallTop) + '" r="114"/></clipPath>';
+    o += '<g clip-path="url(#ch)"><circle cx="0" cy="' + f1(wallTop) + '" r="114" fill="' + p.floorSh + '"/><circle cx="0" cy="' + f1(floorY) + '" r="114" fill="' + p.floor + '"/></g>';
+    o += '<circle cx="0" cy="' + f1(wallTop) + '" r="114" fill="none"' + OUT + '/>';
+    o += '<path d="' + hull([0, floorY], 56, keepC, 56) + '" fill="url(#wl)"' + OUT + '/>';
+    o += '<circle cx="0" cy="' + f1(keepTop) + '" r="56" fill="' + p.top + '"' + OUT + '/><circle cx="0" cy="' + f1(keepTop) + '" r="30" fill="' + p.floor + '"/>';
+    o += '<path d="M-32 150 V130 A32 32 0 0 1 32 130 V150Z" fill="#0B1428"' + OUT + '/>';
+    var mt = keepTop - 104;
+    o += '<path d="M0 ' + f1(keepTop) + 'V' + f1(mt) + '" stroke="#2A1D0E" stroke-width="15" stroke-linecap="round"/>';
+    o += '<path d="M8 ' + f1(mt - 4) + 'L130 ' + f1(mt + 12) + 'L104 ' + f1(mt + 30) + 'L130 ' + f1(mt + 48) + 'L8 ' + f1(mt + 56) + 'Z" fill="' + hsl(h, .5, .62) + '" stroke="' + hsl(h, .5, .26) + '" stroke-width="9" stroke-linejoin="round"/>';
+    return svgWrap([-200, -330, 700, 540], b, '<defs>' + defsCommon(p, true) + '</defs>' + o);
+  }
+
   var cache = new Map(), MAXC = 600;
   function bucketFor(sd) { for (var i = 0; i < BUCKETS.length; i++) if (BUCKETS[i] * 1.15 >= sd) return BUCKETS[i]; return BUCKETS[BUCKETS.length - 1]; }
   var Pieces = {
@@ -142,14 +206,14 @@
       if (e) return null;                                   // déjà en préparation
       e = { cv: null, t: Date.now() }; cache.set(key, e);
       if (cache.size > MAXC) { var ks = Array.from(cache.keys()); for (var i = 0; i < ks.length / 2; i++) cache.delete(ks[i]); }
-      var simple = b <= SIMPLE_MAX, sp = kind === 'castle' ? castleSVG(palette(hue), b, simple, hue) : unitSVG(palette(hue), b, simple, hue);
+      var simple = b <= SIMPLE_MAX, pl = palette(hue), sp = kind === 'castle' ? (simple ? castleSmallSVG(pl, b, hue) : castleSVG(pl, b, false, hue)) : (simple ? unitSmallSVG(pl, b, hue) : unitSVG(pl, b, false, hue));
       var img = new Image();
       img.onload = function () { var cv = document.createElement('canvas'); cv.width = sp.w; cv.height = sp.h; cv.getContext('2d').drawImage(img, 0, 0, sp.w, sp.h); e.cv = cv; e.ox = sp.ox; e.oy = sp.oy; if (Pieces.onReady) Pieces.onReady(); };
       img.onerror = function () { cache.delete(key); };
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sp.svg);
       return null;
     },
-    svg: function (kind, hue, b) { var simple = b <= SIMPLE_MAX; return (kind === 'castle' ? castleSVG(palette(hue), b, simple, hue) : unitSVG(palette(hue), b, simple, hue)).svg; }   // pour les tests
+    svg: function (kind, hue, b) { var simple = b <= SIMPLE_MAX, pl = palette(hue); return (kind === 'castle' ? (simple ? castleSmallSVG(pl, b, hue) : castleSVG(pl, b, false, hue)) : (simple ? unitSmallSVG(pl, b, hue) : unitSVG(pl, b, false, hue))).svg; }   // pour les tests
   };
   window.Pieces = Pieces;
 })();
