@@ -50,7 +50,7 @@ export class MapView {
   private realmPaths: Path2D[] = [];
   private stacks: Stack[] = [];
   private raf = 0;
-  private anim = 1; private animT0 = 0;
+  private anim = 1; private animT0 = 0; private animDur = 1500; private lastOld: Map<string, [number, number]> | null = null;
   private ro: ResizeObserver;
   private WD = 300;
   private maxScale: number;
@@ -96,7 +96,7 @@ export class MapView {
     if (animate) {
       let moved = 0;
       for (const d of S.state.discs) { const o = old.get(d.name); if (o) { d.px = o[0]; d.py = o[1]; if (o[0] !== d.x || o[1] !== d.y) moved++; } }
-      if (moved) { this.anim = 0; this.animT0 = performance.now(); this.animate(); }
+      if (moved) { this.lastOld = old; this.animDur = 1500; this.anim = 0; this.animT0 = performance.now(); this.animate(); }
     }
     const GW = this.WD * 8, land = unrle(S.state.land, GW * GW), rings = realmRings(land, GW, GW, keys.length);
     this.landByRealm = landCounts(land, keys.length);
@@ -104,6 +104,15 @@ export class MapView {
     for (let v = 1; v < rings.length; v++) this.realmPaths[v] = ringsToPath(rings[v] || []);
     if (this.sel && !S.state.discs.some((d: any) => d.name === this.sel)) this.select(null);
     this.schedule();
+  }
+
+  /** Y a-t-il un tour précédent à rejouer (il faut avoir vu un tour se résoudre depuis l'ouverture de la page)? */
+  get canReplay() { return !!this.lastOld; }
+  /** Rejoue, plus lentement, la marche des armées du dernier tour. */
+  replay() {
+    if (!this.lastOld || !this.S) return;
+    for (const d of this.S.state.discs) { const o = this.lastOld.get(d.name); if (o) { d.px = o[0]; d.py = o[1]; } }
+    this.select(null); this.animDur = 2800; this.anim = 0; this.animT0 = performance.now(); this.animate();
   }
 
   setOrders(orders: Order[]) { this.orders = orders; this.schedule(); }
@@ -154,7 +163,7 @@ export class MapView {
 
   schedule = () => { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); }); };
   private animate() {
-    const step = (now: number) => { this.anim = Math.min(1, (now - this.animT0) / 1500); this.draw(); if (this.anim < 1) requestAnimationFrame(step); };
+    const step = (now: number) => { this.anim = Math.min(1, (now - this.animT0) / this.animDur); this.draw(); if (this.anim < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   }
 
