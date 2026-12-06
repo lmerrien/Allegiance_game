@@ -101,7 +101,8 @@
     <b>Tour {S?.turn ?? '…'}</b><span>siège {seat}{left ? ' · ' + left : ''}</span>
     {#if saving}<em>♦</em>{/if}
   </div>
-  {#if status}<div class="status">{status}</div>{/if}
+  <button class="exec" disabled={busy || !S} onclick={endTurn}>{busy ? 'Les seigneurs marchent…' : 'Exécuter le tour'}</button>
+  {#if status && !busy}<div class="status">{status}</div>{/if}
 
   {#if sheet}
     <div class="sheet" role="dialog">
@@ -166,6 +167,9 @@
     background: #F4EAD0ee; border: 1px solid #6B4A20; border-radius: 3px; font: 15px 'IM Fell English', serif; box-shadow: 0 2px 8px #0008; pointer-events: none; }
   .tag i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #0006; }
   .tag span { opacity: .8; font-size: 13px; } .tag em { color: #8A6420; font-style: normal; }
+  .exec { position: absolute; right: 10px; top: calc(10px + env(safe-area-inset-top)); padding: 8px 12px; max-width: 46vw; font: 15px 'Uncial Antiqua', serif; line-height: 1.15; color: #F4EAD0;
+    background: #8E1A0E; border: 1px solid #4d0f07; border-radius: 3px; box-shadow: 0 3px 0 #4d0f07, 0 4px 10px #0008; }
+  .exec:active { transform: translateY(2px); box-shadow: 0 1px 0 #4d0f07; } .exec[disabled] { opacity: .75; }
   .status { position: absolute; left: 50%; top: calc(56px + env(safe-area-inset-top)); transform: translateX(-50%); background: #4d0f07ee; color: #F4EAD0; padding: 6px 12px; border-radius: 3px; font-size: 14px; }
 
   .drawer { position: absolute; left: 0; right: 0; bottom: 0; transform: translateY(calc(100% - 0px)); transition: transform .35s cubic-bezier(.3,.8,.3,1);
