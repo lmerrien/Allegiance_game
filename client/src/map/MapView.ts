@@ -14,6 +14,7 @@ import type { GameState, Order } from '../lib/api';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
 
+const CASTLE_UP = 0.22;   // hauteur (en d) du plancher de la cour au-dessus du sol
 export const D = 34;                                // px moteur par d
 export const TURN_D = 3;                            // marche d'un tour, en d
 const SHEET_C = '#C6D5D3', INK = '#2E2112', PANEL = '#F4EAD0';
@@ -23,7 +24,7 @@ const HIT = 24;                                     // rayon de toucher minimal 
 export const hueDeg = (i: number) => (i * 137.508) % 360;
 export const hue = (i: number, a = 1) => `hsla(${hueDeg(i).toFixed(1)},58%,47%,${a})`;
 
-interface Stack { list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number }
+interface Stack { list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number; up: number }
 type Mode = 'none' | 'pan' | 'pinch' | 'army' | 'cross';
 
 export interface MapOptions {
@@ -337,11 +338,17 @@ export class MapView {
       const mx = (a.px != null ? a.px + (a.x - a.px) * e : a.x) / D, my = (a.py != null ? a.py + (a.y - a.py) * e : a.y) / D;
       let inb = null; for (const b of st) if (Math.hypot(b.x / D - mx, b.y / D - my) < 0.7) { inb = b; break; }
       const k = inb ? 'c|' + inb.id + '|' + a.owner : a.owner + '|' + Math.round(mx * 10) + '|' + Math.round(my * 10);
-      (g[k] ||= { list: [], owner: a.owner, inb, mx, my, x: 0, y: 0, r: 0, i: this.keys.indexOf(a.owner) }).list.push(a);
+      (g[k] ||= { list: [], owner: a.owner, inb, mx, my, x: 0, y: 0, r: 0, i: this.keys.indexOf(a.owner), up: 0 }).list.push(a);
     }
     return Object.values(g).map((q) => {
-      if (q.inb) { const mine = q.inb.owner === q.owner; q.mx = q.inb.x / D + (mine ? 0.625 : -0.625); q.my = q.inb.y / D + 0.475; }
-      const lift = (Pieces.UNIT_LIFT || 0) * s;
+      let up = 0;
+      if (q.inb) {
+        const mine = q.inb.owner === q.owner;
+        if (mine) { q.mx = q.inb.x / D; q.my = q.inb.y / D; up = CASTLE_UP; }   // garnison: au centre exact du château, sur le plancher
+        else { q.mx = q.inb.x / D - 0.625; q.my = q.inb.y / D + 0.475; }
+      }
+      q.up = up;
+      const lift = ((Pieces.UNIT_LIFT || 0) + q.up) * s;
       q.x = this.X(q.mx); q.y = this.Y(q.my) - lift; q.r = Math.max(5, 0.5 * s);
       return q;
     });
@@ -441,7 +448,7 @@ export class MapView {
     items.sort((a, b) => a.o - b.o || a.my - b.my);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     for (const it of items) {
-      let px = (it.mx - this.view.x) * s, py = (it.my - this.view.y) * s; const m = 2 * s + 40;
+      let px = (it.mx - this.view.x) * s, py = (it.my - this.view.y - (it.g ? it.g.up : 0)) * s; const m = 2 * s + 40;
       if (px < -m || py < -m || px > this.cw + m || py > this.ch + m) continue;
       const lifted = !!it.g && it.g.list.some((a) => this.sel.has(a.name));
       if (lifted) {                                  // pièce soulevée: ombre portée plus large, pièce un peu plus haut
