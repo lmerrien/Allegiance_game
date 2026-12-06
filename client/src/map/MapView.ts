@@ -3,7 +3,7 @@
 //
 // Gestes (Pointer Events, doigt ou souris):
 //   un doigt qui glisse: déplacer la vue · deux doigts: zoomer · molette: zoomer
-//   toucher une de ses armées: la choisir · la retoucher: la lâcher (une pile de plusieurs: chaque toucher passe à la suivante, puis lâche)
+//   toucher une de ses armées: la choisir (seulement si aucune n'est choisie) · la retoucher: la lâcher (une pile de plusieurs: chaque toucher passe à la suivante, puis lâche)
 //   armée choisie: toucher la carte = ordre de marche vers ce point · toucher la croix de sa destination = ordre annulé
 // Dessin d'un ordre (comme le Sandbox 2): trait plein à la couleur du royaume jusqu'à la portée du tour (3 d), pointe là où
 // l'armée s'arrêtera ce tour; tirets au-delà jusqu'à la croix; un trait en travers des tirets à chaque tour supplémentaire.
@@ -249,10 +249,12 @@ export class MapView {
     const st = this.ownStackAt(p);
     if (st) {
       const i = st.list.findIndex((a: any) => a.name === this.sel);
-      if (i < 0) this.select(st.list[0].name);
-      else if (i + 1 < st.list.length) this.select(st.list[i + 1].name);
-      else this.select(null);
-      return;
+      if (i >= 0) {                                    // on retouche la pile de l'armée choisie: la suivante de la pile, puis on lâche
+        if (i + 1 < st.list.length) this.select(st.list[i + 1].name); else this.select(null);
+        return;
+      }
+      if (!this.sel) { this.select(st.list[0].name); return; }   // rien de choisi: on choisit
+      // une armée est déjà choisie: toucher une autre armée = ordre de marche vers elle (il faut d'abord lâcher la première)
     }
     if (this.sel) { const w = this.toWorld(p.x, p.y); this.setMove(this.sel, w[0], w[1]); }
   }
