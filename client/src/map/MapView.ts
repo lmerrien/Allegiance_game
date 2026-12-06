@@ -31,7 +31,7 @@ export interface MapOptions {
   maxScale?: number;                                // px CSS par d au plus près (téléphone: 40)
   maxTiles?: number;
   onOrders?: (orders: Order[]) => void;             // la liste d'ordres a changé (à enregistrer)
-  onSelect?: (army: string | null) => void;
+  onSelect?: (armies: string[]) => void;
   onTouchMap?: () => void;                          // premier geste sur la carte (pour ranger le tiroir)
 }
 
@@ -40,7 +40,7 @@ export class MapView {
   S: GameState | null = null;
   keys = '';
   orders: Order[] = [];
-  sel: string | null = null;
+  sel = new Set<string>();                          // armées choisies (toute une pile d'un toucher, ou une seule par l'éventail)
   landByRealm: number[] = [];                       // cellules (1/64 d²) par royaume, indice = rang dans keys + 1
 
   private ctx: CanvasRenderingContext2D;
@@ -106,7 +106,7 @@ export class MapView {
     this.landByRealm = landCounts(land, keys.length);
     this.realmPaths = [];
     for (let v = 1; v < rings.length; v++) this.realmPaths[v] = ringsToPath(rings[v] || []);
-    if (this.sel && !S.state.discs.some((d: any) => d.name === this.sel)) this.select(null);
+    for (const n of [...this.sel]) if (!S.state.discs.some((d: any) => d.name === n)) this.sel.delete(n);
     this.schedule();
   }
 
@@ -133,7 +133,7 @@ export class MapView {
     this.introRaf = requestAnimationFrame(step);
   }
 
-  select(name: string | null) { this.sel = name; this.opt.onSelect?.(name); this.schedule(); }
+  select(names: string | string[] | null) { this.sel = new Set(names == null ? [] : Array.isArray(names) ? names : [names]); this.opt.onSelect?.([...this.sel]); this.schedule(); }
 
   // ---------- vue ----------
   private homeCentre(): [number, number] {
@@ -196,17 +196,19 @@ export class MapView {
     }
     return best;
   }
-  private crossAt(p: { x: number; y: number }): string | null {
-    if (!this.S) return null;
-    let best: string | null = null, bd = HIT;
+  /** Armées choisies dont la croix de destination est sous le doigt (la plus proche d'abord). */
+  private crossAt(p: { x: number; y: number }): string[] {
+    if (!this.S) return [];
+    const hits: { n: string; d: number }[] = [];
     for (const a of this.S.state.discs) {
-      if (a.owner !== this.opt.seat || a.name !== this.sel) continue;
+      if (a.owner !== this.opt.seat || !this.sel.has(a.name)) continue;
       const t = this.destination(a.name); if (!t) continue;
       const d = Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y);
-      if (d < bd) { best = a.name; bd = d; }
+      if (d < HIT) hits.push({ n: a.name, d });
     }
-    return best;
+    return hits.sort((u, v) => u.d - v.d).map((h) => h.n);
   }
+
   private down = (e: PointerEvent) => {
     if (!this.S) return;
     cancelAnimationFrame(this.introRaf);
@@ -254,7 +256,7 @@ export class MapView {
     g.long = true;
     const st = this.ownStackAt(g.p);
     if (!this.fan && st && st.list.length >= 2) { this.openFan(st); navigator.vibrate?.(15); return; }
-    if (this.sel || this.fan || this.preview) { this.fan = null; this.preview = null; this.select(null); navigator.vibrate?.([10, 30, 10]); }
+    if (this.sel.size || this.fan || this.preview) { this.fan = null; this.preview = null; this.select(null); navigator.vibrate?.([10, 30, 10]); }
     this.schedule();
   };
   /** Clic droit (ordinateur) et menu contextuel du long appui: tout lâcher. */
@@ -273,22 +275,23 @@ export class MapView {
   private tap(p: { x: number; y: number }) {
     if (this.fan) {                                            // éventail ouvert: toucher une armée la choisit, ailleurs le referme
       const hit = this.fan.items.find((it) => Math.hypot(it.x - p.x, it.y - p.y) < 30);
-      this.fan = null; if (hit) this.select(hit.name); else this.schedule();
+      this.fan = null; if (hit) this.select([hit.name]); else this.schedule();
       return;
     }
-    const st = this.ownStackAt(p);
-    if (this.sel && this.crossAt(p)) {
-      const t = this.destination(this.sel)!;                       // une armée posée sur la croix: on prend le plus proche des deux
-      const other = st && !st.list.some((a: any) => a.name === this.sel);
-      if (!other || Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y) <= Math.hypot(st!.x - p.x, st!.y - p.y)) { this.cancelMove(this.sel); return; }
+    const st = this.ownStackAt(p), cross = this.crossAt(p);
+    if (cross.length) {
+      const t = this.destination(cross[0])!;                       // une armée posée sur la croix: on prend le plus proche des deux
+      const other = st && !st.list.some((a: any) => this.sel.has(a.name));
+      if (!other || Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y) <= Math.hypot(st!.x - p.x, st!.y - p.y)) { for (const n of cross) this.cancelMove(n); return; }
     }
     if (st) {
-      if (st.list.some((a: any) => a.name === this.sel)) { this.select(null); return; }       // retoucher l'armée choisie: la lâcher
-      if (!this.sel) { this.select(st.list[0].name); return; }                                // rien de choisi: on choisit la première de la pile
-      // une armée est déjà choisie: toucher une autre armée = ordre de marche vers elle (il faut d'abord lâcher la première)
+      if (st.list.some((a: any) => this.sel.has(a.name))) { this.select(null); return; }       // retoucher une pile choisie: la lâcher
+      if (!this.sel.size) { this.select(st.list.map((a: any) => a.name)); return; }           // rien de choisi: on choisit toute la pile
+      // des armées sont déjà choisies: toucher une autre armée = ordre de marche vers elle (il faut d'abord lâcher les premières)
     }
-    if (this.sel) { const w = this.toWorld(p.x, p.y); this.setMove(this.sel, w[0], w[1]); }
+    if (this.sel.size) { const w = this.toWorld(p.x, p.y); for (const n of this.sel) this.setMove(n, w[0], w[1]); }
   }
+
   private cancel = (e: PointerEvent) => {
     this.pts.delete(e.pointerId);
     clearTimeout(this.lp);
@@ -345,13 +348,17 @@ export class MapView {
   }
 
   private drawReach() {
-    if (!this.sel) return;
-    const g = this.stacks.find((q) => q.list.some((a) => a.name === this.sel)); if (!g) return;
-    const ctx = this.ctx, i = this.keys.indexOf(g.owner);
-    ctx.beginPath(); ctx.arc(g.x, g.y, TURN_D * this.view.s, 0, 6.2832);
-    ctx.fillStyle = 'rgba(255,236,170,.14)'; ctx.fill();
-    ctx.setLineDash([3, 5]); ctx.lineWidth = 1.3; ctx.strokeStyle = hue(i, 0.6); ctx.stroke(); ctx.setLineDash([]);
+    if (!this.sel.size) return;
+    const ctx = this.ctx;
+    for (const g of this.stacks) {
+      if (!g.list.some((a) => this.sel.has(a.name))) continue;
+      const i = this.keys.indexOf(g.owner);
+      ctx.beginPath(); ctx.arc(g.x, g.y, TURN_D * this.view.s, 0, 6.2832);
+      ctx.fillStyle = 'rgba(255,236,170,.14)'; ctx.fill();
+      ctx.setLineDash([3, 5]); ctx.lineWidth = 1.3; ctx.strokeStyle = hue(i, 0.6); ctx.stroke(); ctx.setLineDash([]);
+    }
   }
+
 
   /** La marche du dernier tour, pour toutes les armées: trait fin plein de la position de départ à la position d'arrivée. */
   private drawTrails() {
@@ -379,7 +386,7 @@ export class MapView {
       const t = isPrev ? [this.preview!.x, this.preview!.y] : this.destination(a.name);
       if (!t) continue;
       const g = this.stacks.find((q) => q.list.indexOf(a) >= 0); if (!g) continue;
-      this.arrow(g.x, g.y, this.X(t[0]), this.Y(t[1]), this.keys.indexOf(a.owner), a.name === this.sel || !!isPrev);
+      this.arrow(g.x, g.y, this.X(t[0]), this.Y(t[1]), this.keys.indexOf(a.owner), this.sel.has(a.name) || !!isPrev);
     }
   }
 
@@ -436,7 +443,7 @@ export class MapView {
     for (const it of items) {
       let px = (it.mx - this.view.x) * s, py = (it.my - this.view.y) * s; const m = 2 * s + 40;
       if (px < -m || py < -m || px > this.cw + m || py > this.ch + m) continue;
-      const lifted = !!it.g && it.g.list.some((a) => a.name === this.sel);
+      const lifted = !!it.g && it.g.list.some((a) => this.sel.has(a.name));
       if (lifted) {                                  // pièce soulevée: ombre portée plus large, pièce un peu plus haut
         ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.35)'; ctx.filter = 'blur(3px)';
         ctx.beginPath(); ctx.ellipse((px + 4) * dpr, (py + 2) * dpr, 0.55 * sd, 0.3 * sd, 0, 0, 6.2832); ctx.fill(); ctx.restore();
