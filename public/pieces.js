@@ -20,6 +20,7 @@
   function defsCommon(p, simple) {
     return '<filter id="bs" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>'
       + '<filter id="bc" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.2"/></filter>'
+      + '<filter id="bu" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4"/></filter>'
       + '<filter id="b3" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6"/></filter>'
       + (simple ? '' : '<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.0035 0.035" numOctaves="3" seed="7"/><feColorMatrix values="0 0 0 0 0.30  0 0 0 0 0.22  0 0 0 0 0.14  2.6 0 0 0 -1.05"/></filter>')
       + '<linearGradient id="bev" x1="0.1" y1="0.95" x2="0.9" y2="0.05"><stop offset="0" stop-color="' + p.bev[0] + '"/><stop offset=".3" stop-color="' + p.bev[1] + '"/><stop offset=".65" stop-color="' + p.bev[2] + '"/><stop offset="1" stop-color="' + p.bev[3] + '"/></linearGradient>'
@@ -72,9 +73,8 @@
     var hs = SH(40, 26, 52); sh += '<circle cx="' + f1(hs[0]) + '" cy="' + f1(hs[1]) + '" r="' + f1(6.5 * F) + '"/>';   // main
     var e = SH(-30, 17, 32), rr = 32 * F;
     sh += '<circle r="1" transform="matrix(' + [rr, 0, SX * rr, SY * rr, e[0], e[1]].map(function (v) { return v.toFixed(2); }).join(' ') + ')"/>';
-    o += '<g clip-path="url(#tc)"><g opacity="0.36" filter="url(#b3)" fill="#14100A">' + sh + '</g><circle cx="3" cy="-3" r="' + f1(34 * F) + '" fill="#14100A" opacity="0.5" filter="url(#bc)"/></g>';
+    o += '<g clip-path="url(#tc)"><g opacity="0.34" filter="url(#bu)" fill="#14100A">' + sh + '</g></g>';      // une seule densité d'ombre (24b, 6 déc.)
     var x0 = S(40, 26, 0), x1 = S(40, 26, 118), w = F;
-    o += '<ellipse cx="' + f1(x0[0] + 2) + '" cy="' + f1(x0[1] + 1) + '" rx="7" ry="3.5" fill="#14100A" opacity=".55" filter="url(#bc)"/>';
     var ln = function (dx, dy, wd, c) { return '<path d="M' + f1(x0[0] + dx) + ' ' + f1(x0[1] + dy) + 'L' + f1(x1[0] + dx) + ' ' + f1(x1[1]) + '" stroke="' + c + '" stroke-width="' + f1(wd * w) + '" stroke-linecap="round" fill="none"/>'; };
     o += ln(0, 0, 6, '#6A4220') + ln(-.5, 0, 3.6, '#B98550') + ln(-1.6, -1, 1.3, '#EBC48C');
     var hx = x1[0], hy = x1[1], hd = function (sg, c) {
@@ -106,8 +106,8 @@
     var fg = figure(h, simple);
     var s = '<defs>' + defsCommon(p, simple) + woodDefs(h) + '<clipPath id="tc"><circle r="94"/></clipPath></defs>';
     // les ombres de la figure continuent sur la table au-delà du pion: tout point est décalé de la hauteur du pion (t·0,707; 17,1 − t·0,667)
-    s += '<g transform="translate(0 ' + ty.toFixed(2) + ')"><g opacity="0.34" filter="url(#b3)" fill="#14100A"><g transform="translate(' + (UNIT.T * SX).toFixed(2) + ' ' + (wh + UNIT.T * SY).toFixed(2) + ')">' + fg.sh + '</g></g></g>';
-    s += '<g opacity="0.34" filter="url(#bs)" fill="#14100A">' + capsule(R, UNIT.T) + '</g>';
+    // un seul groupe (opacité .34, flou σ4): pion et figure s'unissent sans surdensité
+    s += '<g opacity="0.34" filter="url(#bu)" fill="#14100A">' + capsule(R, UNIT.T) + '<g transform="translate(0 ' + ty.toFixed(2) + ')"><g transform="translate(' + (UNIT.T * SX).toFixed(2) + ' ' + (wh + UNIT.T * SY).toFixed(2) + ')">' + fg.sh + '</g></g></g>';
     s += '<circle cx="4.5" cy="-4.5" r="' + R + '" fill="#14100A" opacity="0.6" filter="url(#bc)"/>';
     s += '<circle cx="0" cy="0" r="' + R + '" fill="' + p.base + '"/>';
     s += '<path d="M-' + R + ' ' + ty.toFixed(2) + ' V0 A' + R + ' ' + R + ' 0 0 0 ' + R + ' 0 V' + ty.toFixed(2) + ' A' + R + ' ' + R + ' 0 0 1 -' + R + ' ' + ty.toFixed(2) + 'Z" fill="url(#wl)"/>';
