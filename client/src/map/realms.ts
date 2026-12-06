@@ -70,3 +70,87 @@ export function landCounts(land: Int8Array, nR: number): number[] {
   for (let i = 0; i < land.length; i++) { const v = land[i]; if (v > 0) c[v]++; }
   return c;
 }
+
+// ---------- rendu « aquarelle » du Sandbox 2: lavis plus dense vers les bords, contours lissés, le tout rogné à la côte ----------
+
+/** Côte (anneaux [x,y] en d) en courbe lisse passant par les milieux des segments, comme smoothPoly du Sandbox 2. */
+export function coastPath(coast: number[][][]): Path2D {
+  const p = new Path2D();
+  for (const l of coast) {
+    const n = l.length; if (n < 3) continue;
+    const P = (i: number) => l[(i + n) % n];
+    const a0 = P(0), a1 = P(1);
+    p.moveTo((a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2);
+    for (let i = 1; i <= n; i++) { const a = P(i), b = P(i + 1); p.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
+    p.closePath();
+  }
+  return p;
+}
+
+/** Lavis: une image GW×GH, la couleur de chaque royaume plus dense près de ses bords (couleurs [r,g,b] par rang 1..nR). */
+export function realmWash(land: Int8Array, GW: number, rgb: number[][]): HTMLCanvasElement {
+  const cv = document.createElement('canvas'); cv.width = GW; cv.height = GW;
+  const cx = cv.getContext('2d')!, img = cx.createImageData(GW, GW), px = img.data, n = GW * GW, e = new Uint8Array(n);
+  for (let c = 0; c < n; c++) {
+    const v = land[c]; if (v <= 0) continue;
+    const x = c % GW, y = (c - x) / GW;
+    e[c] = (x === 0 || y === 0 || x === GW - 1 || y === GW - 1 || land[c - 1] !== v || land[c + 1] !== v || land[c - GW] !== v || land[c + GW] !== v) ? 1 : 9;
+  }
+  for (let pass = 2; pass <= 4; pass++) for (let c = GW; c < n - GW; c++) {
+    if (e[c] !== 9) continue;
+    if (e[c - 1] === pass - 1 || e[c + 1] === pass - 1 || e[c - GW] === pass - 1 || e[c + GW] === pass - 1) e[c] = pass;
+  }
+  const AL = [0, .56, .46, .38, .32];
+  for (let c = 0; c < n; c++) {
+    const v = land[c]; if (v <= 0) continue;
+    const col = rgb[v - 1] || [128, 128, 128], al = (e[c] <= 4 ? AL[e[c]] : .27);
+    px[4 * c] = col[0]; px[4 * c + 1] = col[1]; px[4 * c + 2] = col[2]; px[4 * c + 3] = Math.round(al * 255);
+  }
+  cx.putImageData(img, 0, 0);
+  return cv;
+}
+
+function blurBox(f: Float32Array, w: number, x0: number, x1: number, y0: number, y1: number) {
+  const t = new Float32Array(f.length);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * w + x; t[i] = (f[i - 1] + f[i] + f[i + 1]) / 3; }
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * w + x; f[i] = (t[i - w] + t[i] + t[i + w]) / 3; }
+}
+
+/** Contour lissé de chaque royaume (marching squares sur un masque adouci), en d. */
+export function borderPaths(land: Int8Array, GW: number, nR: number): Path2D[] {
+  const out: Path2D[] = [], bb: number[][] = [];
+  for (let v = 0; v <= nR; v++) bb.push([GW, -1, GW, -1]);
+  for (let c = 0; c < land.length; c++) {
+    const v = land[c]; if (v < 1) continue;
+    const x = c % GW, y = (c - x) / GW, b = bb[v];
+    if (x < b[0]) b[0] = x; if (x > b[1]) b[1] = x; if (y < b[2]) b[2] = y; if (y > b[3]) b[3] = y;
+  }
+  const f = new Float32Array(GW * GW), K = 1 / 8;
+  const lerp = (a: number, b: number) => (0.5 - a) / (b - a);
+  for (let v = 1; v <= nR; v++) {
+    const p = new Path2D(); out[v] = p;
+    let [x0, x1, y0, y1] = bb[v]; if (x1 < 0) continue;
+    x0 = Math.max(1, x0 - 4); y0 = Math.max(1, y0 - 4); x1 = Math.min(GW - 2, x1 + 4); y1 = Math.min(GW - 2, y1 + 4);
+    for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) f[y * GW + x] = land[y * GW + x] === v ? 1 : 0;
+    blurBox(f, GW, x0, x1, y0, y1); blurBox(f, GW, x0, x1, y0, y1);
+    const seg = (a: number[], b: number[]) => { p.moveTo(a[0] * K, a[1] * K); p.lineTo(b[0] * K, b[1] * K); };
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = y * GW + x, a = f[i], b = f[i + 1], d2 = f[i + GW + 1], e = f[i + GW];
+      const k = (a > .5 ? 8 : 0) | (b > .5 ? 4 : 0) | (d2 > .5 ? 2 : 0) | (e > .5 ? 1 : 0);
+      if (k === 0 || k === 15) continue;
+      const qx = x + .5, qy = y + .5;
+      const T = [qx + lerp(a, b), qy], R = [qx + 1, qy + lerp(b, d2)], B = [qx + lerp(e, d2), qy + 1], L = [qx, qy + lerp(a, e)];
+      switch (k) {
+        case 1: case 14: seg(L, B); break;
+        case 2: case 13: seg(B, R); break;
+        case 3: case 12: seg(L, R); break;
+        case 4: case 11: seg(T, R); break;
+        case 6: case 9: seg(T, B); break;
+        case 7: case 8: seg(L, T); break;
+        case 5: seg(L, T); seg(B, R); break;
+        case 10: seg(T, R); seg(L, B); break;
+      }
+    }
+  }
+  return out;
+}

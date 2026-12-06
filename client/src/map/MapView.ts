@@ -9,7 +9,8 @@
 // l'armée s'arrêtera ce tour; tirets au-delà jusqu'à la croix; un trait en travers des tirets à chaque tour supplémentaire.
 
 import { TileStore } from './tiles';
-import { unrle, realmRings, ringsToPath, landCounts } from './realms';
+import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
+import { api } from '../lib/api';
 import type { GameState, Order } from '../lib/api';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -22,6 +23,10 @@ const FINGER_LIFT = 46;                             // la croix flotte au-dessus
 const HIT = 24;                                     // rayon de toucher minimal (≈ cible de 48 px)
 
 export const hueDeg = (i: number) => (i * 137.508) % 360;
+function hslRgb(h: number, sat: number, l: number): number[] {
+  const a = sat * Math.min(l, 1 - l), f = (n: number) => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  return [f(0), f(8), f(4)].map((v) => Math.round(v * 255));
+}
 export const hue = (i: number, a = 1) => `hsla(${hueDeg(i).toFixed(1)},58%,47%,${a})`;
 
 interface Stack { list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number; up: number }
@@ -48,7 +53,9 @@ export class MapView {
   private dpr = Math.min(2, window.devicePixelRatio || 1);
   private cw = 1; private ch = 1;
   private tiles: TileStore;
-  private realmPaths: Path2D[] = [];
+  private borders: Path2D[] = [];                 // contours lissés par royaume (rang 1..)
+  private wash: HTMLCanvasElement | null = null;   // lavis des royaumes
+  private coast: Path2D | null = null;             // côte lisse: tout le territoire est rogné à la terre
   private stacks: Stack[] = [];
   private raf = 0;
   private anim = 1; private animT0 = 0; private animDur = 1500;
@@ -91,7 +98,10 @@ export class MapView {
     c.removeEventListener('wheel', this.wheel);
   }
 
-  async loadTiles() { await this.tiles.load(); this.WD = this.tiles.man!.size_d; this.schedule(); }
+  async loadTiles() {
+    await this.tiles.load(); this.WD = this.tiles.man!.size_d; this.schedule();
+    try { const w = await api.world(); if (w && w.coast) { this.coast = coastPath(w.coast); this.schedule(); } } catch { /* sans côte: pas de rognage */ }
+  }
 
   /** Nouvel état de partie. animate: les armées glissent de leur ancienne position à la nouvelle. */
   setState(S: GameState, keys: string, animate = false) {
@@ -103,10 +113,10 @@ export class MapView {
       for (const d of S.state.discs) { const o = old.get(d.name); if (o) { d.px = o[0]; d.py = o[1]; if (o[0] !== d.x || o[1] !== d.y) moved++; } }
       if (moved) { this.anim = 0; this.animT0 = performance.now(); this.animate(); }
     }
-    const GW = this.WD * 8, land = unrle(S.state.land, GW * GW), rings = realmRings(land, GW, GW, keys.length);
+    const GW = this.WD * 8, land = unrle(S.state.land, GW * GW);
     this.landByRealm = landCounts(land, keys.length);
-    this.realmPaths = [];
-    for (let v = 1; v < rings.length; v++) this.realmPaths[v] = ringsToPath(rings[v] || []);
+    const rgb = [...Array(keys.length).keys()].map((i) => hslRgb(hueDeg(i), .58, .47));
+    this.wash = realmWash(land, GW, rgb); this.borders = borderPaths(land, GW, keys.length);
     for (const n of [...this.sel]) if (!S.state.discs.some((d: any) => d.name === n)) this.sel.delete(n);
     this.schedule();
   }
@@ -323,12 +333,15 @@ export class MapView {
   private drawRealms() {
     const ctx = this.ctx, s = this.view.s, sd = s * this.dpr;
     ctx.setTransform(sd, 0, 0, sd, -this.view.x * sd, -this.view.y * sd);
-    ctx.save(); ctx.shadowColor = 'rgba(42,30,16,.40)'; ctx.shadowBlur = 5.2 * this.dpr; ctx.shadowOffsetY = 2.5 * this.dpr;
-    ctx.globalAlpha = s > 20 ? 0.16 : 0.34;
-    for (let v = 1; v < this.realmPaths.length; v++) { ctx.fillStyle = hue(v - 1); ctx.fill(this.realmPaths[v], 'evenodd'); }
+    ctx.save();
+    if (this.coast) ctx.clip(this.coast);            // jamais de territoire en mer
+    if (this.wash) { ctx.imageSmoothingEnabled = true; ctx.globalAlpha = s > 20 ? 0.62 : 1; ctx.drawImage(this.wash, 0, 0, this.WD, this.WD); ctx.globalAlpha = 1; }
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (let v = 1; v < this.borders.length; v++) {  // frontière à la couleur du royaume, avec un fin trait d'encre dedans (Sandbox 2)
+      ctx.strokeStyle = hue(v - 1, .92); ctx.lineWidth = Math.max(1.8, 0.07 * s) / s; ctx.stroke(this.borders[v]);
+      ctx.strokeStyle = 'rgba(46,33,18,.3)'; ctx.lineWidth = Math.max(0.6, 0.018 * s) / s; ctx.stroke(this.borders[v]);
+    }
     ctx.restore();
-    ctx.lineJoin = 'round'; ctx.lineWidth = 1.6 / s;
-    for (let v = 1; v < this.realmPaths.length; v++) { ctx.strokeStyle = hue(v - 1); ctx.stroke(this.realmPaths[v]); }
   }
 
   private computeStacks(): Stack[] {
