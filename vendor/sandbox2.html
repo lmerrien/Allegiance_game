@@ -390,6 +390,28 @@ function garrisonSnap(){
   });
 }
 
+// Stacking: armies of one colour are only ever stacked, never merged. An army that ends its turn within STACK_SNAP of a
+// same-coloured army that has already taken its place moves onto it, so "stacked" is never a matter of pixels.
+// Armies are taken in id order and each joins the lowest-id army it is near. The snap is declined if another colour
+// overlaps the spot (it never shoves anyone), and an army that is claiming or building stays where it is.
+var STACK_SNAP=0.2*D;
+function stackSnap(){
+  var order=discs.filter(function(d){ return d.alive; }).sort(function(a,b){ return a.id-b.id; }), placed=[];
+  order.forEach(function(d){
+    var busy=claims.some(function(cl){ return cl.armyId===d.id; }) || builds.some(function(b){ return b.armyId===d.id; });
+    if(!busy){
+      for(var i=0;i<placed.length;i++){
+        var o=placed[i], gap=Math.hypot(o.x-d.x, o.y-d.y);
+        if(gap<0.5 || gap>=STACK_SNAP || shown(o)!==shown(d)) continue;
+        var clash=discs.some(function(e){ return e!==o && e!==d && e.alive && shown(e)!==shown(d) && Math.hypot(e.x-o.x, e.y-o.y) < 2*R-0.5; });
+        if(clash) continue;
+        d.x=o.x; d.y=o.y; break;
+      }
+    }
+    placed.push(d);
+  });
+}
+
 function paintPoly(key,cx,cy,rad,n,rot){
   var v=colIdx(key), pts=[];
   for(var k=0;k<n;k++){ var a=(rot||0)+k*2*Math.PI/n; pts.push([cx+rad*Math.cos(a), cy+rad*Math.sin(a)]); }
@@ -1006,6 +1028,7 @@ function resolveBuilds(){
 
 function beginTurn(){
   computeParts();
+  discs.forEach(function(d){ d.fx=d.x; d.fy=d.y; });   // where each army stood when the turn began (drawn as last turn's move)
   discs.forEach(function(d){ d._contacted=false; });
   structures.forEach(function(st){ if(!isCastle(st)) return; st._pc=castleColor(st); st._breach=castleBreach(st,st._pc); });
   discs.forEach(function(d){ d._out={}; structures.forEach(function(st){ if(isCastle(st) && !overlapsFoot(d.x,d.y,st)) d._out[st.id]=1; }); });
@@ -1633,6 +1656,7 @@ function endTurn(){
   playing=false; t=0; turnNo++;
   discs=discs.filter(function(d){return d.alive});
   garrisonSnap();
+  stackSnap();
   resolveClaims();
   resolveBuilds();
   resolveRaises();
@@ -3360,7 +3384,7 @@ function dumpGame(){
   var rle=function(a){ var out=[], cur=a[0], n=0; for(var i=0;i<a.length;i++){ if(a[i]===cur) n++; else { out.push(cur,n); cur=a[i]; n=1; } } out.push(cur,n); return out; };
   return {turnNo:turnNo, nextId:nextId, structSeq:structSeq, claimSeq:claimSeq, buildSeq:buildSeq, foundSeq:foundSeq, destroys:destroys.slice(), founds:founds.map(function(f){ return {id:f.id,structId:f.structId,owner:f.owner,name:f.name,cells:Array.from(f.cells)}; }), raiseSeq:raiseSeq, raises:raises.map(function(r){ return {id:r.id,structId:r.structId,owner:r.owner,cost:r.cost}; }), builds:builds.map(function(b){ return {id:b.id,armyId:b.armyId,owner:b.owner,kind:b.kind,x:b.x,y:b.y,turns:b.turns,need:b.need,cost:b.cost,structId:b.structId}; }), land:rle(land), prov:rle(prov),
     structures:JSON.parse(JSON.stringify(structures)),
-    discs:discs.filter(function(a){return a.alive;}).map(function(a){ return {id:a.id,name:a.name,owner:a.owner,flag:a.flag,x:a.x,y:a.y,goto:a.goto||null,flagOrder:a.flagOrder||null,disband:!!a.disband,acq:a.acq||0,levy:a.levy||null,levyReq:a.levyReq||null}; }),
+    discs:discs.filter(function(a){return a.alive;}).map(function(a){ return {id:a.id,name:a.name,owner:a.owner,flag:a.flag,x:a.x,y:a.y,fx:a.fx,fy:a.fy,goto:a.goto||null,flagOrder:a.flagOrder||null,disband:!!a.disband,acq:a.acq||0,levy:a.levy||null,levyReq:a.levyReq||null}; }),
     claims:claims.map(function(cl){ return {id:cl.id, armyId:cl.armyId, forColor:cl.forColor, targetIdx:cl.targetIdx,
       cells:Array.from(cl.cells), turns:cl.turns, ax:cl.ax, ay:cl.ay, takes:cl.takes}; }),
     led:JSON.parse(JSON.stringify(LED)), reports:REPORTS};
@@ -3370,7 +3394,7 @@ function loadGame(o){
   var k=0, i, j; for(i=0;i<o.land.length;i+=2) for(j=0;j<o.land[i+1];j++) land[k++]=o.land[i];
   k=0; for(i=0;i<o.prov.length;i+=2) for(j=0;j<o.prov[i+1];j++) prov[k++]=o.prov[i];
   structures=JSON.parse(JSON.stringify(o.structures));
-  discs=o.discs.map(function(a){ return {id:a.id,name:a.name,owner:a.owner,flag:a.flag||null,x:a.x,y:a.y,ax:0,ay:0,ord:0,alive:true,goto:a.goto||null,flagOrder:a.flagOrder||null,disband:!!a.disband,acq:a.acq||0,levy:a.levy||null,levyReq:a.levyReq||null}; });
+  discs=o.discs.map(function(a){ return {id:a.id,name:a.name,owner:a.owner,flag:a.flag||null,x:a.x,y:a.y,fx:a.fx,fy:a.fy,ax:0,ay:0,ord:0,alive:true,goto:a.goto||null,flagOrder:a.flagOrder||null,disband:!!a.disband,acq:a.acq||0,levy:a.levy||null,levyReq:a.levyReq||null}; });
   discs.forEach(applyGoto);
   claims=o.claims.map(function(cl){ var c=new Set(cl.cells); cl.cells=c; cl.outline=cellOutline(c); return cl; });
   LED=JSON.parse(JSON.stringify(o.led)); REPORTS=(o.reports||[]).slice(); ensureNames();

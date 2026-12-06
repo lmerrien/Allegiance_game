@@ -50,7 +50,7 @@ export class MapView {
   private realmPaths: Path2D[] = [];
   private stacks: Stack[] = [];
   private raf = 0;
-  private anim = 1; private animT0 = 0; private animDur = 1500; private lastOld: Map<string, [number, number]> | null = null;
+  private anim = 1; private animT0 = 0; private animDur = 1500;
   private ro: ResizeObserver;
   private WD = 300;
   private maxScale: number;
@@ -96,7 +96,7 @@ export class MapView {
     if (animate) {
       let moved = 0;
       for (const d of S.state.discs) { const o = old.get(d.name); if (o) { d.px = o[0]; d.py = o[1]; if (o[0] !== d.x || o[1] !== d.y) moved++; } }
-      if (moved) { this.lastOld = old; this.animDur = 1500; this.anim = 0; this.animT0 = performance.now(); this.animate(); }
+      if (moved) { this.anim = 0; this.animT0 = performance.now(); this.animate(); }
     }
     const GW = this.WD * 8, land = unrle(S.state.land, GW * GW), rings = realmRings(land, GW, GW, keys.length);
     this.landByRealm = landCounts(land, keys.length);
@@ -104,15 +104,6 @@ export class MapView {
     for (let v = 1; v < rings.length; v++) this.realmPaths[v] = ringsToPath(rings[v] || []);
     if (this.sel && !S.state.discs.some((d: any) => d.name === this.sel)) this.select(null);
     this.schedule();
-  }
-
-  /** Y a-t-il un tour précédent à rejouer (il faut avoir vu un tour se résoudre depuis l'ouverture de la page)? */
-  get canReplay() { return !!this.lastOld; }
-  /** Rejoue, plus lentement, la marche des armées du dernier tour. */
-  replay() {
-    if (!this.lastOld || !this.S) return;
-    for (const d of this.S.state.discs) { const o = this.lastOld.get(d.name); if (o) { d.px = o[0]; d.py = o[1]; } }
-    this.select(null); this.animDur = 2800; this.anim = 0; this.animT0 = performance.now(); this.animate();
   }
 
   setOrders(orders: Order[]) { this.orders = orders; this.schedule(); }
@@ -291,6 +282,7 @@ export class MapView {
     this.stacks = this.computeStacks();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.drawReach();
+    this.drawTrails();
     this.drawOrders();
     this.drawPieces();
   }
@@ -330,6 +322,24 @@ export class MapView {
     ctx.beginPath(); ctx.arc(g.x, g.y, TURN_D * this.view.s, 0, 6.2832);
     ctx.fillStyle = 'rgba(255,236,170,.14)'; ctx.fill();
     ctx.setLineDash([3, 5]); ctx.lineWidth = 1.3; ctx.strokeStyle = hue(i, 0.6); ctx.stroke(); ctx.setLineDash([]);
+  }
+
+  /** La marche du dernier tour, pour toutes les armées: trait fin plein de la position de départ à la position d'arrivée. */
+  private drawTrails() {
+    if (!this.S) return;
+    const ctx = this.ctx, s = this.view.s, lift = (Pieces.UNIT_LIFT || 0) * s;
+    for (const a of this.S.state.discs) {
+      if (a.fx == null || a.fy == null) continue;
+      const L0 = Math.hypot(a.x - a.fx, a.y - a.fy) / D; if (L0 < 0.15) continue;
+      const x0 = this.X(a.fx / D), y0 = this.Y(a.fy / D) - lift, x1 = this.X(a.x / D), y1 = this.Y(a.y / D) - lift, L = Math.hypot(x1 - x0, y1 - y0);
+      const ux = (x1 - x0) / L, uy = (y1 - y0) / L, an = Math.atan2(uy, ux), c = hue(this.keys.indexOf(a.owner));
+      ctx.save(); ctx.globalAlpha = a.owner === this.opt.seat ? 0.75 : 0.6; ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineCap = 'round'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1 - ux * 4, y1 - uy * 4); ctx.stroke();      // départ: petit rond creux; arrivée: pointe
+      ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x0, y0, 3.5, 0, 6.3); ctx.stroke();
+      const h = 9; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - h * Math.cos(an - 0.45), y1 - h * Math.sin(an - 0.45));
+      ctx.lineTo(x1 - h * Math.cos(an + 0.45), y1 - h * Math.sin(an + 0.45)); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
   }
 
   private drawOrders() {

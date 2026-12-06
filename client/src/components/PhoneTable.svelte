@@ -27,7 +27,6 @@
   let saving = $state(false);
   let busy = $state(false);
   let now = $state(Date.now());
-  let replayable = $state(false);
   let timer = 0, saveT = 0;
 
   const myIndex = $derived(keys.indexOf(seat));
@@ -83,7 +82,7 @@
 
   async function endTurn() {
     if (busy) return; busy = true; status = 'Les seigneurs marchent…';
-    try { clearTimeout(saveT); await api.sendOrders(seat, token, orders, S?.turn); await api.demo.resolve(token); await load(true); replayable = !!map?.canReplay; status = ''; sheet = null; open = false; }
+    try { clearTimeout(saveT); await api.sendOrders(seat, token, orders, S?.turn); await api.demo.resolve(token); await load(true); status = ''; sheet = null; open = false; }
     catch (e: any) { status = e.message; } finally { busy = false; }
   }
   async function restart() {
@@ -103,7 +102,6 @@
     {#if saving}<em>♦</em>{/if}
   </div>
   <div class="btns">
-    {#if replayable}<button class="replay" disabled={busy} onclick={() => { sheet = null; open = false; map?.replay(); }}>↻ Revoir</button>{/if}
     <button class="exec" disabled={busy || !S} onclick={endTurn}>{busy ? 'Les seigneurs marchent…' : 'Exécuter le tour'}</button>
   </div>
   {#if status && !busy}<div class="status">{status}</div>{/if}
@@ -172,8 +170,6 @@
   .tag i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #0006; }
   .tag span { opacity: .8; font-size: 13px; } .tag em { color: #8A6420; font-style: normal; }
   .btns { position: absolute; right: 10px; top: calc(10px + env(safe-area-inset-top)); display: flex; gap: 8px; align-items: stretch; }
-  .replay { padding: 8px 10px; font: 15px 'IM Fell English', serif; color: #4d0f07; background: #F4EAD0ee; border: 1px solid #6B4A20; border-radius: 3px; box-shadow: 0 3px 0 #6B4A20, 0 4px 10px #0008; }
-  .replay:active { transform: translateY(2px); box-shadow: 0 1px 0 #6B4A20; } .replay[disabled] { opacity: .6; }
   .exec { padding: 8px 12px; max-width: 46vw; font: 15px 'Uncial Antiqua', serif; line-height: 1.15; color: #F4EAD0;
     background: #8E1A0E; border: 1px solid #4d0f07; border-radius: 3px; box-shadow: 0 3px 0 #4d0f07, 0 4px 10px #0008; }
   .exec:active { transform: translateY(2px); box-shadow: 0 1px 0 #4d0f07; } .exec[disabled] { opacity: .75; }
