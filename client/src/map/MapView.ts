@@ -12,7 +12,7 @@ import { TileStore } from './tiles';
 import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail } from '../lib/api';
-import { drawSeal, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawSeal, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -81,6 +81,7 @@ export class MapView {
   private hits: Hit[] = [];                          // zones tactiles de l'anneau (recalculées à chaque dessin)
   private pop: { kind: 'banner' | 'build'; items: { label: string; color?: string; key: string }[] } | null = null;
   private toast: { text: string; until: number } | null = null;
+  private recent: string[] = [];                  // the banners this player raised last (any army), most recent first; kept on this device
   private lowerNames: string[] | null = null;      // foreign armies flying my banner, selected to lower it (only the seal is offered)
   private hold: { t0: number; names: string[]; raf: number } | null = null;
   private drops: { x: number; y: number; fi: number; t0: number }[] = [];   // banners falling off an army
@@ -91,6 +92,7 @@ export class MapView {
     this.maxScale = opt.maxScale ?? 80;
     this.tiles = new TileStore(() => this.schedule(), opt.maxTiles ?? 120, 1);
     Pieces.onReady = () => this.schedule();
+    try { const j = JSON.parse(localStorage.getItem('allegeance.banners.' + opt.seat) || '[]'); if (Array.isArray(j)) this.recent = j.filter((k) => typeof k === 'string'); } catch { /* storage unavailable */ }
     canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerdown', this.down);
     canvas.addEventListener('pointermove', this.move);
@@ -243,27 +245,17 @@ export class MapView {
   }
   private ringArmies(): string[] { return [...this.sel]; }
   /** Couleurs de bannière qu'on pourrait lever: le sol sous la marche de ce tour, puis les royaumes voisins; la couleur propre si l'armée en porte une autre. */
+  /** The banner row: the three banners this player raised last (whatever the army), without the one this army already flies; a "+" (pick on map) completes it. */
   private bannerChoices(name: string): string[] {
-    const a = this.disc(name); if (!a || !this.S) return [];
-    const out: string[] = [], add = (k: string) => { if (k && !out.includes(k)) out.push(k); };
-    const x0 = a.x / D, y0 = a.y / D, dest = this.destination(name);
-    if (dest) { const L = Math.hypot(dest[0] - x0, dest[1] - y0), E = Math.min(L, TURN_D), n = Math.max(2, Math.ceil(E / 0.1));
-      for (let k = n; k >= 1; k--) add(this.realmAt(x0 + (dest[0] - x0) / L * E * k / n, y0 + (dest[1] - y0) / L * E * k / n)); }
-    add(this.realmAt(x0, y0));
-    const near = [...this.S.state.discs, ...this.S.state.structures].filter((o: any) => Math.hypot(o.x / D - x0, o.y / D - y0) < 5).sort((p: any, q: any) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
-    for (const o of near) add(o.owner);
-    const cur = a.flag || null, mine = this.opt.seat;
-    const res = out.filter((k) => k !== mine && k !== cur);
-    return (cur ? ['none'] : []).concat(res).slice(0, 5);
+    const a = this.disc(name), cur = a?.flag || null, mine = this.opt.seat;
+    return this.recent.filter((k) => k !== mine && k !== cur && this.keys.includes(k)).slice(0, 3);
   }
-  private land: Uint8Array | null = null;
-  private realmAt(x: number, y: number): string {
-    if (!this.land) return '';
-    const GW = this.WD * 8, gx = Math.floor(x * 8), gy = Math.floor(y * 8);
-    if (gx < 0 || gy < 0 || gx >= GW || gy >= GW) return '';
-    const v = this.land[gy * GW + gx]; return v > 0 ? this.keys[v - 1] || '' : '';
+  private noteRecent(k: string) {
+    if (!k || k === 'none' || k === this.opt.seat) return;
+    this.recent = [k, ...this.recent.filter((x) => x !== k)].slice(0, 8);
+    try { localStorage.setItem('allegeance.banners.' + this.opt.seat, JSON.stringify(this.recent)); } catch { /* ignore */ }
   }
-  private keyColor(k: string) { const i = this.keys.indexOf(k === 'none' ? this.opt.seat : k); return hue(Math.max(0, i)); }
+  private keyColor(k: string) { if (!k) return '#C9C0A8'; const i = this.keys.indexOf(k === 'none' ? this.opt.seat : k); return hue(Math.max(0, i)); }
 
   /** Un order de la bannière / du claim / de la construction / de la dissolution pour toutes les armées choisies. */
   private giveOrder(id: ChipId, names: string[], extra?: { color?: string; kind?: string }) {
@@ -271,6 +263,7 @@ export class MapView {
     // les quatre ordres s'excluent entre eux et avec la marche: l'armée reste sur place
     const rest = this.orders.filter((q) => !(q.army && names.includes(q.army) && (q.op === 'move' || q.op === op)));
     const add: Order[] = names.map((army) => id === 'banner' ? { op: 'flag', army, color: extra!.color } : id === 'claim' ? { op: 'claim', army, r: 2 } : id === 'build' ? { op: 'build', army, kind: extra!.kind } : { op: 'disband', army, on: true });
+    if (id === 'banner') this.noteRecent(String(extra!.color));
     this.orders = [...rest, ...add]; this.pop = null; this.changed();
   }
   private cancelOrder(id: ChipId, names: string[]) {
@@ -308,7 +301,7 @@ export class MapView {
     else if (id === 'disband') this.giveOrder('disband', names);
     else if (id === 'banner') {
       const ch = this.bannerChoices(names[0]);
-      this.pop = { kind: 'banner', items: ch.map((k) => ({ key: k, label: k === 'none' ? t.ownColours : k, color: this.keyColor(k) })).concat([{ key: '__pick', label: t.pick }]) };
+      this.pop = { kind: 'banner', items: ch.map((k) => ({ key: k, label: k, color: this.keyColor(k) })).concat([{ key: '__pick', label: t.pick }]) };
     } else {
       const kinds = this.av.get(names[0])?.buildKinds || [];
       if (kinds.length === 1) this.giveOrder('build', names, { kind: kinds[0] });
@@ -372,10 +365,9 @@ export class MapView {
     this.drops = this.drops.filter((d) => now - d.t0 < 750);
     for (const d of this.drops) {
       const t = (now - d.t0) / 750;
-      ctx.save(); ctx.translate(d.x + 6 + 8 * t, d.y - 26 + 44 * t * t); ctx.rotate(t * 1.3); ctx.globalAlpha = 1 - t * t;
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(22, 5); ctx.lineTo(16, 12); ctx.lineTo(22, 19); ctx.lineTo(0, 22); ctx.closePath();
-      ctx.fillStyle = d.fi >= 0 ? hue(d.fi, 1) : '#B8321F'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(0, 26); ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.translate(d.x + 4 + 10 * t, d.y - 30 + 50 * t * t); ctx.rotate(t * 1.1); ctx.scale(1.9, 1.9); ctx.globalAlpha = 1 - t * t;
+      hangingBanner(ctx, d.fi >= 0 ? hue(d.fi, 1) : '#B8321F');                       // the banner order's own drawing, falling
+      ctx.restore();
     }
   }
 
@@ -567,7 +559,7 @@ export class MapView {
   }
   private pendingBanner(name: string): string {
     const o = this.orders.find((q) => q.op === 'flag' && q.army === name);
-    return o ? String(o.color) : (this.bannerChoices(name)[0] ?? 'none');
+    return o ? String(o.color) : (this.bannerChoices(name)[0] ?? '');
   }
   private drawPop(cx: number, y: number) {
     const ctx = this.ctx, p = this.pop!, names = this.ringArmies(), n = p.items.length;

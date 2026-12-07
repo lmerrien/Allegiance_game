@@ -19,18 +19,19 @@ export function drawChip(ctx: CanvasRenderingContext2D, x: number, y: number, id
 
 const ink = (ctx: CanvasRenderingContext2D, w = 1.1) => { ctx.strokeStyle = INK; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; };
 
-/** Hanging banner on a cross-bar, with a small crest in the colour the army would switch to. */
-function banner(ctx: CanvasRenderingContext2D, crest: string) {
-  ink(ctx, 1.2);
-  ctx.beginPath(); ctx.moveTo(-8.5, -9.5); ctx.lineTo(0, -13.5); ctx.lineTo(8.5, -9.5); ctx.lineWidth = 0.9; ctx.stroke();          // cords
+/** Hanging banner on a cross-bar, with a small crest in the colour the army would switch to. Also drawn (bigger) by the lowering seal and its falling animation. */
+export function hangingBanner(ctx: CanvasRenderingContext2D, crest: string, ink = INK, cloth = PANEL) {
+  ctx.strokeStyle = ink; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-8.5, -9.5); ctx.lineTo(0, -13.5); ctx.lineTo(8.5, -9.5); ctx.lineWidth = 0.9; ctx.stroke();          // cords
   ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-8.5, -9.5); ctx.lineTo(8.5, -9.5); ctx.stroke();                                    // cross-bar
-  ctx.fillStyle = INK; for (const sx of [-8.5, 8.5]) { ctx.beginPath(); ctx.arc(sx, -9.5, 1.6, 0, 6.3); ctx.fill(); }
-  ink(ctx, 1.2);
+  ctx.fillStyle = ink; for (const sx of [-8.5, 8.5]) { ctx.beginPath(); ctx.arc(sx, -9.5, 1.6, 0, 6.3); ctx.fill(); }
+  ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.moveTo(-6.5, -8.5); ctx.lineTo(6.5, -8.5); ctx.lineTo(6.5, 10); ctx.lineTo(3.25, 6.2); ctx.lineTo(0, 10); ctx.lineTo(-3.25, 6.2); ctx.lineTo(-6.5, 10); ctx.closePath();
-  ctx.fillStyle = PANEL; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = cloth; ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(-3.8, -5.5); ctx.lineTo(3.8, -5.5); ctx.lineTo(3.8, -0.5); ctx.quadraticCurveTo(3.8, 3.6, 0, 5.2); ctx.quadraticCurveTo(-3.8, 3.6, -3.8, -0.5); ctx.closePath();
-  ctx.fillStyle = crest; ctx.fill(); ink(ctx, 0.9); ctx.stroke();
+  ctx.fillStyle = crest; ctx.fill(); ctx.lineWidth = 0.9; ctx.stroke();
 }
+function banner(ctx: CanvasRenderingContext2D, crest: string) { hangingBanner(ctx, crest); }
 
 /** Marked field: a patch of ground with a short stake (not a pole with cloth: it must not read as a flag). */
 function claim(ctx: CanvasRenderingContext2D) {
@@ -73,9 +74,8 @@ export function drawSeal(ctx: CanvasRenderingContext2D, x: number, y: number, p:
   if (p > 0) { ctx.strokeStyle = '#993C1D'; ctx.beginPath(); ctx.arc(0, 0, 27, -Math.PI / 2, -Math.PI / 2 + Math.min(1, p) * 6.2832); ctx.stroke(); }
   ctx.beginPath(); const rr = (ctx as any).roundRect; if (rr) rr.call(ctx, -17, -17, 34, 34, 8); else ctx.rect(-17, -17, 34, 34);
   ctx.fillStyle = p > 0 ? '#B04A28' : '#993C1D'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#4A1B0C'; ctx.stroke();
-  const pale = '#FAECE7'; ctx.strokeStyle = pale; ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
-  ctx.beginPath(); ctx.moveTo(-8, -11); ctx.lineTo(-8, 11); ctx.stroke();                                                      // pole
-  ctx.beginPath(); ctx.moveTo(-8, -10); ctx.lineTo(8, -6.5); ctx.lineTo(4.5, -1); ctx.lineTo(8, 4.5); ctx.lineTo(-8, 3); ctx.closePath(); ctx.fillStyle = 'rgba(250,236,231,.35)'; ctx.fill(); ctx.stroke();   // limp cloth
-  ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(-12, 12); ctx.lineTo(12, -12); ctx.stroke();                              // struck through
+  const pale = '#FAECE7';
+  ctx.save(); ctx.scale(1.15, 1.15); ctx.translate(0, 1); hangingBanner(ctx, pale, pale, 'rgba(250,236,231,.28)'); ctx.restore();   // the banner order's own drawing
+  ctx.strokeStyle = pale; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-12, 12); ctx.lineTo(12, -12); ctx.stroke();   // struck through
   ctx.restore();
 }
