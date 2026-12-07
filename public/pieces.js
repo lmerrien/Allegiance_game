@@ -63,13 +63,15 @@
       + '<linearGradient id="swood" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E9BF86"/><stop offset=".4" stop-color="#C08650"/><stop offset="1" stop-color="#6E4524"/></linearGradient>'
       + '<linearGradient id="svert" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".25" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient>';
   }
-  // écu héraldique (doc 24b, 6 déc.): contour dans le plan du bouclier (u à droite, v en haut), enroulé autour du corps (profondeur dep)
+  // écu héraldique (doc 24b, 7 déc.): contour dans le plan du bouclier (u à droite, v en haut), enroulé autour du corps (profondeur dep).
+  // Flanc droit parallèle sur les deux tiers de la hauteur, bas en pointe à flancs arrondis; plus large (UW) et plus bas.
+  var UW = 1.37, VS = 1.0, XC = -21, ZC = 42, YS = 28, DEP = 9, HW = 27 * UW;
   var KITE = (function () {
     var bez = function (p0, p1, p2, p3) { var o = []; for (var k = 1; k <= 14; k++) { var t = k / 14; o.push([0, 1].map(function (i) { return Math.pow(1 - t, 3) * p0[i] + 3 * Math.pow(1 - t, 2) * t * p1[i] + 3 * (1 - t) * t * t * p2[i] + t * t * t * p3[i]; })); } return o; };
-    var pts = [[-27, 37]].concat(bez([-27, 37], [-9, 37], [9, 37], [27, 37]), [[27, 34], [27, -3]], bez([27, -3], [27, -30], [10, -36], [0, -43]), bez([0, -43], [-10, -36], [-27, -30], [-27, -3]), [[-27, 34]]);
-    return pts.map(function (q) { return [q[0] * 0.85, q[1] * 1.15]; });
+    var pts = [[-27, 37]].concat(bez([-27, 37], [-9, 37], [9, 37], [27, 37]), [[27, 34], [27, -16]], bez([27, -16], [27, -30], [9, -36], [0, -43]), bez([0, -43], [-9, -36], [-27, -30], [-27, -16]), [[-27, 34]]);
+    return pts.map(function (q) { return [q[0] * UW, q[1] * VS]; });
   })();
-  var ZC = 46, YS = 28, DEP = 10, dep = function (u) { return DEP * Math.max(0, 1 - Math.pow(u / 23, 2)); };
+  var dep = function (u) { return DEP * Math.max(0, 1 - Math.pow(u / HW, 2)); };
   function figure(h, simple, fh) {
     var flagged = fh != null;      // coordonnées (x,y,z) relatives au centre du dessus du pion; z vers le haut
     var f1 = function (v) { return v.toFixed(1); }, F = FS;
@@ -84,13 +86,7 @@
     sh += '<path d="M' + bl.map(function (q) { var t = SH(40 + q[0], 26, 118 + q[1]); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z"/>';
     sh += '<path d="' + hull(SH(25, 0, 52), 7.5 * F, SH(38, 26, 52), 6 * F) + '"/>';                                  // bras
     var hs = SH(40, 26, 52); sh += '<circle cx="' + f1(hs[0]) + '" cy="' + f1(hs[1]) + '" r="' + f1(6.5 * F) + '"/>';   // main
-    sh += '<path d="M' + KITE.map(function (q) { var t = SH(-30 + q[0], YS + dep(q[0]), ZC + q[1]); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z"/>';
-    var PEN = function (P) {          // fanion à queue d'aronde sur la lance, plan vertical y=26 (24b: tenue sous un autre pavillon)
-      var top = [], bot = [], d, w;
-      for (d = 0; d <= 60; d += 4) { w = 106 + 4 * Math.sin(d / 9); top.push(P(40 + d, 26, w + 11 * (1 - d / 62))); bot.push(P(40 + d, 26, w - 11 * (1 - d / 62))); }
-      return top.slice(0, 13).concat([P(90, 26, 106 + 4 * Math.sin(50 / 9))], bot.slice(0, 13).reverse());
-    };
-    if (flagged) sh += '<path d="M' + PEN(SH).map(function (t) { return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z"/>';
+    sh += '<path d="M' + KITE.map(function (q) { var t = SH(XC + q[0], YS + dep(q[0]), ZC + q[1]); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z"/>';
     o += '<g clip-path="url(#tc)"><g opacity="0.34" filter="url(#bu)" fill="#14100A">' + sh + '</g></g>';      // une seule densité d'ombre (24b, 6 déc.)
     var x0 = S(40, 26, 0), x1 = S(40, 26, 118), w = F;
     var ln = function (dx, dy, wd, c) { return '<path d="M' + f1(x0[0] + dx) + ' ' + f1(x0[1] + dy) + 'L' + f1(x1[0] + dx) + ' ' + f1(x1[1]) + '" stroke="' + c + '" stroke-width="' + f1(wd * w) + '" stroke-linecap="round" fill="none"/>'; };
@@ -98,7 +94,6 @@
     var hx = x1[0], hy = x1[1], hd = function (sg, c) {
       return '<path d="M' + f1(hx) + ' ' + f1(hy - 22.2) + 'L' + f1(hx + sg * 16.5) + ' ' + f1(hy - .6) + 'L' + f1(hx + sg * 5.1) + ' ' + f1(hy - 4.2) + 'L' + f1(hx + sg * 5.1) + ' ' + f1(hy + 1.5) + 'L' + f1(hx) + ' ' + f1(hy + 1.5) + 'Z" fill="' + c + '" stroke="#5E3A1A" stroke-opacity=".55" stroke-width=".8" stroke-linejoin="round"/>'; };
     o += hd(-1, '#EBC48C') + hd(1, '#B98550');
-    if (flagged) o += '<path d="M' + PEN(S).map(function (t) { return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z" fill="url(#shbh)" stroke="#14100A" stroke-opacity=".55" stroke-width=".9" stroke-linejoin="round"/>';
     var c0 = S(0, 0, 0), c62 = S(0, 0, 62);
     o += '<path d="' + hull(c0, 34 * F, c62, 24 * F) + '" fill="url(#wbody)"' + EDG + '/>';
     o += '<circle cx="' + f1(c62[0]) + '" cy="' + f1(c62[1]) + '" r="' + f1(24 * F) + '" fill="url(#wtop)"' + EDG + '/>';
@@ -107,18 +102,21 @@
     o += '<circle cx="' + f1(hh[0]) + '" cy="' + f1(hh[1]) + '" r="' + f1(6.5 * F) + '" fill="url(#whead)"' + EDG + '/>';
     var hc = S(0, 0, 76), bm = S(0, 0, 74), d = S(0, 0, 86);
     o += '<circle cx="' + f1(hc[0]) + '" cy="' + f1(hc[1]) + '" r="' + f1(15 * F) + '" fill="url(#whead)"' + EDG + '/>';
-    o += '<circle cx="' + f1(bm[0]) + '" cy="' + f1(bm[1]) + '" r="' + f1(21 * F) + '" fill="url(#' + (flagged ? 'wlf' : 'whelmd') + ')" stroke="#4A2C14" stroke-opacity=".6" stroke-width=".9"/>';
-    o += '<circle cx="' + f1(d[0]) + '" cy="' + f1(d[1]) + '" r="' + f1(17 * F) + '" fill="url(#' + (flagged ? 'shf' : 'whelm') + ')" stroke="#4A2C14" stroke-opacity=".55" stroke-width=".9"/>';
+    o += '<circle cx="' + f1(bm[0]) + '" cy="' + f1(bm[1]) + '" r="' + f1(21 * F) + '" fill="url(#' + 'wlf' + ')" stroke="#4A2C14" stroke-opacity=".6" stroke-width=".9"/>';
+    o += '<circle cx="' + f1(d[0]) + '" cy="' + f1(d[1]) + '" r="' + f1(17 * F) + '" fill="url(#' + 'shf' + ')" stroke="#4A2C14" stroke-opacity=".55" stroke-width=".9"/>';
     o += '<path d="M' + f1(d[0]) + ' ' + f1(d[1] - 16 * F) + 'V' + f1(d[1] + 16 * F) + '" stroke="#5E3A1A" stroke-width="' + f1(2.2 * F) + '" opacity=".55" stroke-linecap="round"/>';
     if (!simple) o += '<path d="M' + f1(d[0] - 1.8 * F) + ' ' + f1(d[1] - 13 * F) + 'V' + f1(d[1] + 10 * F) + '" stroke="#EBC48C" stroke-width="1.2" opacity=".6" stroke-linecap="round"/>';
-    var kp = function (dz, k) { return 'M' + KITE.map(function (q) { var t = S(-30 + q[0] * k, YS + dep(q[0] * k), ZC + dz + q[1] * k); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z'; };
+    var kp = function (dz, k) { return 'M' + KITE.map(function (q) { var t = S(XC + q[0] * k, YS + dep(q[0] * k), ZC + dz + q[1] * k); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z'; };
     var fc = flagged ? fh : h;
     o += '<path d="' + kp(0, 1) + '" fill="#6A4220" transform="translate(3 -2)" stroke="#6A4220" stroke-width="1" stroke-linejoin="round"/>';
     o += '<path d="' + kp(0, 1) + '" fill="url(#swood)" stroke="#5E3A1A" stroke-opacity=".6" stroke-width=".9" stroke-linejoin="round"/>';
     o += '<path d="' + kp(1, .82) + '" fill="url(#shbh)"/><path d="' + kp(0, 1) + '" fill="url(#svert)"/>';
     o += '<path d="' + kp(1, .82) + '" fill="none" stroke="' + hsl(fc, .5, .3) + '" stroke-width="1.3" opacity=".7" stroke-linejoin="round"/>';
-    var sc = S(-30, YS + DEP, ZC + 4), rx = 32 * F, ry = 32 * F * KV;
-    o += '<ellipse cx="' + f1(sc[0] - .5) + '" cy="' + f1(sc[1] - .5) + '" rx="' + f1(rx * .26) + '" ry="' + f1(ry * .26) + '" fill="url(#whead)" stroke="#5E3A1A" stroke-opacity=".6" stroke-width=".9"/>';
+    // blason du joueur sur le champ (en attendant le vrai: une étoile), dans le plan du bouclier; v étiré ×1,33 pour annuler la compression verticale de la figure
+    var cp = function (pts) { return 'M' + pts.map(function (q) { var t = S(XC + q[0], YS + dep(q[0]), ZC + q[1]); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z'; };
+    var star = []; for (var k = 0; k < 10; k++) { var rr = k % 2 === 0 ? 21 : 9; star.push([rr * Math.sin(Math.PI * k / 5), 5 + 1.33 * rr * Math.cos(Math.PI * k / 5)]); }
+    o += '<path d="' + cp(star) + '" fill="#F6EBCB" stroke="#5E3A1A" stroke-opacity=".7" stroke-width="1" stroke-linejoin="round"/>';
+    o += '<path d="' + cp(star) + '" fill="url(#svert)"/>';
     return { sh: sh, body: o };
   }
 
@@ -163,7 +161,7 @@
     var sh = '<path d="' + hull(SH(0, 0, 0), 34 * F, SH(0, 0, 62), 24 * F) + '"/><path d="' + hull(SH(0, 0, 62), 24 * F, SH(0, 0, 86), 20 * F) + '"/>';
     var a = SH(40, 26, 0), bb = SH(40, 26, 118);
     sh += '<path d="M' + f1(a[0]) + ' ' + f1(a[1]) + 'L' + f1(bb[0]) + ' ' + f1(bb[1]) + '" stroke="#14100A" stroke-width="' + f1(9 * F) + '" stroke-linecap="round" fill="none"/>';
-    sh += '<path d="M' + KITE.map(function (q) { var t = SH(-30 + q[0] * 1.1, YS + dep(q[0] * 1.1), ZC + q[1] * 1.1); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z"/>';
+    sh += '<path d="M' + KITE.map(function (q) { var t = SH(XC + q[0], YS + dep(q[0]), ZC + q[1]); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z"/>';
     var ty = -wh, o = '';
     o += '<g transform="translate(0 ' + ty.toFixed(2) + ')"><g transform="translate(' + (UNIT.T * SX).toFixed(2) + ' ' + (wh + UNIT.T * SY).toFixed(2) + ')"><g opacity="0.34" filter="url(#bu)" fill="#14100A">' + sh + '</g></g></g>';
     o += '<g opacity="0.34" filter="url(#bu)" fill="#14100A">' + capsule(R, UNIT.T) + '</g>';
@@ -180,10 +178,10 @@
     o += '<path d="' + hull(g1, 8.5 * F, g2, 7 * F) + '" fill="url(#wbody)"' + OUT + '/>';
     var hc = S(0, 0, 80), d = S(0, 0, 90);
     o += '<circle cx="' + f1(hc[0]) + '" cy="' + f1(hc[1]) + '" r="' + f1(17 * F) + '" fill="url(#whead)"' + OUT + '/>';
-    o += '<circle cx="' + f1(d[0]) + '" cy="' + f1(d[1]) + '" r="' + f1(21 * F) + '" fill="' + (fh == null ? 'url(#whelm)' : hsl(fc, .55, .5)) + '"' + OUT + '/>';
-    var kq = function (dz, k) { return 'M' + KITE.map(function (q) { var t = S(-30 + q[0] * k, YS + dep(q[0] * k), ZC + dz + q[1] * k); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z'; };
-    o += '<path d="' + kq(0, 1.12) + '" fill="#C8935A"' + OUT + ' stroke-linejoin="round"/>';
-    o += '<path d="' + kq(1, .9) + '" fill="' + hsl(fc, .75, .55) + '" stroke="' + hsl(fc, .6, .22) + '" stroke-width="10" stroke-linejoin="round"/>';
+    o += '<circle cx="' + f1(d[0]) + '" cy="' + f1(d[1]) + '" r="' + f1(21 * F) + '" fill="' + hsl(fc, .55, .5) + '"' + OUT + '/>';
+    var kq = function (dz, k) { return 'M' + KITE.map(function (q) { var t = S(XC + q[0] * k, YS + dep(q[0] * k), ZC + dz + q[1] * k); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z'; };
+    o += '<path d="' + kq(0, 1.0) + '" fill="#C8935A"' + OUT + ' stroke-linejoin="round"/>';
+    o += '<path d="' + kq(1, .8) + '" fill="' + hsl(fc, .75, .55) + '" stroke="' + hsl(fc, .6, .22) + '" stroke-width="10" stroke-linejoin="round"/>';
     o += '</g>';
     var defs = '<defs>' + defsCommon(p, true) + woodDefs(h, fh) + '</defs>';
     return svgWrap([-128, -178, 372, 296], b, defs + o);
