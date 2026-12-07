@@ -31,7 +31,7 @@ function hslRgb(h: number, sat: number, l: number): number[] {
 }
 export const hue = (i: number, a = 1) => `hsla(${hueDeg(i).toFixed(1)},58%,47%,${a})`;
 
-interface Stack { list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number; up: number }
+interface Stack { list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number; fi: number; up: number }
 type Mode = 'none' | 'pan' | 'pinch' | 'army' | 'cross' | 'chip';
 interface Hit { x: number; y: number; r: number; act: () => void }
 
@@ -71,7 +71,7 @@ export class MapView {
   private mode: Mode = 'none';
   private g0: any = null;
   private lp = 0;                                   // minuterie de l'appui long
-  private fan: { x: number; y: number; items: { name: string; x: number; y: number; i: number }[] } | null = null;   // éventail de choix d'une pile
+  private fan: { x: number; y: number; items: { name: string; x: number; y: number; i: number; fi?: number }[] } | null = null;   // éventail de choix d'une pile
   private preview: { army: string; x: number; y: number } | null = null;
   private introRaf = 0;
   // anneau d'ordres
@@ -118,7 +118,7 @@ export class MapView {
   setState(S: GameState, keys: string, animate = false) {
     const old = new Map<string, [number, number]>();
     if (animate && this.S) for (const d of this.S.state.discs) old.set(d.name, [d.x, d.y]);
-    this.S = S; this.keys = keys;
+    this.S = S; this.keys = keys; this.pop = null; this.picking = null; this.toast = null;
     if (animate) {
       let moved = 0;
       for (const d of S.state.discs) { const o = old.get(d.name); if (o) { d.px = o[0]; d.py = o[1]; if (o[0] !== d.x || o[1] !== d.y) moved++; } }
@@ -277,7 +277,15 @@ export class MapView {
 
   /** État d'une puce pour l'ensemble des armées choisies. */
   private chipState(id: ChipId, names: string[]): { look: ChipLook; why: string | null } {
-    const t = T().ring;
+    const t = T().ring, has = (op: string) => names.filter((n) => this.orders.some((q) => q.op === op && q.army === n)).length;
+    const busyBy = (skip: string) => ['flag', 'claim', 'build', 'disband'].find((op) => op !== skip && has(op) > 0);
+    if (id === 'banner') {                           // aucune restriction du serveur: seulement les autres ordres de la même armée
+      if (has('flag') === names.length) return { look: 'on', why: null };
+      if (names.some((n) => this.disc(n)?.levy)) return { look: 'grey', why: t.levy };
+      const other = busyBy('flag'); if (other) return { look: 'grey', why: t.busy.replace('{0}', t.names[other === 'flag' ? 'banner' : other]) };
+      return { look: 'ok', why: null };
+    }
+    if (has('flag') > 0) return { look: 'grey', why: t.busy.replace('{0}', t.names.banner) };
     const avs = names.map((n) => this.av.get(n));
     if (avs.some((a) => !a)) return { look: 'grey', why: t.loading };
     const st = avs.map((a) => a![id]);
@@ -407,7 +415,7 @@ export class MapView {
     const dir = st.y - R - 40 < 60 ? 1 : -1;                  // près du haut de l'écran, l'éventail s'ouvre vers le bas
     this.fan = { x: st.x, y: st.y, items: st.list.map((a: any, k: number) => {
       const ang = dir * Math.PI / 2 + (k - (n - 1) / 2) * step;
-      return { name: a.name, x: st.x + R * Math.cos(ang), y: st.y + R * Math.sin(ang), i: st.i };
+      return { name: a.name, x: st.x + R * Math.cos(ang), y: st.y + R * Math.sin(ang), i: st.i, fi: st.fi };
     }) };
     this.schedule();
   }
@@ -545,14 +553,16 @@ export class MapView {
     ctx.restore();
   }
 
+  /** La bannière montrée par une armée: celle de son suzerain (levée), la bannière levée, ou la sienne. */
+  private shownKey(a: any): string { return a.levy || a.flag || a.owner; }
   private computeStacks(): Stack[] {
     const st = this.S!.state.structures, g: Record<string, Stack> = {}, s = this.view.s;
     const e = this.anim < 1 ? 1 - Math.pow(1 - this.anim, 3) : 1;
     for (const a of this.S!.state.discs) {
       const mx = (a.px != null ? a.px + (a.x - a.px) * e : a.x) / D, my = (a.py != null ? a.py + (a.y - a.py) * e : a.y) / D;
       let inb = null; for (const b of st) if (Math.hypot(b.x / D - mx, b.y / D - my) < 0.7) { inb = b; break; }
-      const k = inb ? 'c|' + inb.id + '|' + a.owner : a.owner + '|' + Math.round(mx * 10) + '|' + Math.round(my * 10);
-      (g[k] ||= { list: [], owner: a.owner, inb, mx, my, x: 0, y: 0, r: 0, i: this.keys.indexOf(a.owner), up: 0 }).list.push(a);
+      const sh = this.shownKey(a), k = (inb ? 'c|' + inb.id + '|' + a.owner : a.owner + '|' + Math.round(mx * 10) + '|' + Math.round(my * 10)) + '|' + sh;
+      (g[k] ||= { list: [], owner: a.owner, inb, mx, my, x: 0, y: 0, r: 0, i: this.keys.indexOf(a.owner), fi: sh === a.owner ? -1 : this.keys.indexOf(sh), up: 0 }).list.push(a);
     }
     return Object.values(g).map((q) => {
       let up = 0;
@@ -642,7 +652,7 @@ export class MapView {
     for (const it of f.items) { ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(it.x, it.y); ctx.stroke(); }
     ctx.setLineDash([]);
     for (const it of f.items) {
-      const sp = Pieces.get('unit', hueDeg(Math.max(0, it.i)), sd), lift = (Pieces.UNIT_LIFT || 0) * 40;
+      const sp = Pieces.get('unit', hueDeg(Math.max(0, it.i)), sd, it.fi != null && it.fi >= 0 ? hueDeg(it.fi) : undefined), lift = (Pieces.UNIT_LIFT || 0) * 40;
       ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.filter = 'blur(3px)'; ctx.beginPath(); ctx.ellipse(it.x + 4, it.y + 3, 22, 12, 0, 0, 6.3); ctx.fill(); ctx.restore();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (sp) ctx.drawImage(sp.cv, it.x * dpr - sp.ox * sp.f, it.y * dpr - sp.oy * sp.f, sp.cv.width * sp.f, sp.cv.height * sp.f);
@@ -656,9 +666,9 @@ export class MapView {
 
   private drawPieces() {
     const ctx = this.ctx, s = this.view.s, sd = s * this.dpr, dpr = this.dpr;
-    const items: { k: string; i: number; mx: number; my: number; o: number; g?: Stack }[] = [];
+    const items: { k: string; i: number; fi?: number; mx: number; my: number; o: number; g?: Stack }[] = [];
     for (const b of this.S!.state.structures) items.push({ k: 'castle', i: this.keys.indexOf(b.owner), mx: b.x / D, my: b.y / D, o: 0 });
-    for (const g of this.stacks) items.push({ k: 'unit', i: g.i, mx: g.mx, my: g.my, o: 1, g });
+    for (const g of this.stacks) items.push({ k: 'unit', i: g.i, fi: g.fi, mx: g.mx, my: g.my, o: 1, g });
     items.sort((a, b) => a.o - b.o || a.my - b.my);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     for (const it of items) {
@@ -670,7 +680,7 @@ export class MapView {
         ctx.beginPath(); ctx.ellipse((px + 4) * dpr, (py + 2) * dpr, 0.55 * sd, 0.3 * sd, 0, 0, 6.2832); ctx.fill(); ctx.restore();
         px -= 2; py -= 5;
       }
-      const sp = Pieces.get(it.k, hueDeg(Math.max(0, it.i)), sd);
+      const sp = Pieces.get(it.k, hueDeg(Math.max(0, it.i)), sd, it.fi != null && it.fi >= 0 ? hueDeg(it.fi) : undefined);   // shield, helmet and pennon in the banner's colour
       if (sp) ctx.drawImage(sp.cv, px * dpr - sp.ox * sp.f, py * dpr - sp.oy * sp.f, sp.cv.width * sp.f, sp.cv.height * sp.f);
       else {
         const lift = (it.k === 'castle' ? Pieces.CASTLE_LIFT : Pieces.UNIT_LIFT) * s, r = (it.k === 'castle' ? 0.75 : 0.5) * sd;
