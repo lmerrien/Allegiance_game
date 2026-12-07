@@ -11,7 +11,9 @@
 import { TileStore } from './tiles';
 import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
 import { api } from '../lib/api';
-import type { GameState, Order } from '../lib/api';
+import type { GameState, Order, Avail } from '../lib/api';
+import { drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
 
@@ -30,10 +32,12 @@ function hslRgb(h: number, sat: number, l: number): number[] {
 export const hue = (i: number, a = 1) => `hsla(${hueDeg(i).toFixed(1)},58%,47%,${a})`;
 
 interface Stack { list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number; up: number }
-type Mode = 'none' | 'pan' | 'pinch' | 'army' | 'cross';
+type Mode = 'none' | 'pan' | 'pinch' | 'army' | 'cross' | 'chip';
+interface Hit { x: number; y: number; r: number; act: () => void }
 
 export interface MapOptions {
   seat: string;
+  token?: string;                                   // jeton du siège (pour demander au serveur quels ordres sont possibles)
   maxScale?: number;                                // px CSS par d au plus près (téléphone: 40)
   maxTiles?: number;
   onOrders?: (orders: Order[]) => void;             // la liste d'ordres a changé (à enregistrer)
@@ -70,6 +74,12 @@ export class MapView {
   private fan: { x: number; y: number; items: { name: string; x: number; y: number; i: number }[] } | null = null;   // éventail de choix d'une pile
   private preview: { army: string; x: number; y: number } | null = null;
   private introRaf = 0;
+  // anneau d'ordres
+  private av = new Map<string, Avail>();            // réponse du serveur par armée choisie
+  private avT = 0; private avSeq = 0;
+  private hits: Hit[] = [];                          // zones tactiles de l'anneau (recalculées à chaque dessin)
+  private pop: { kind: 'banner' | 'build'; items: { label: string; color?: string; key: string }[] } | null = null;
+  private toast: { text: string; until: number } | null = null;
 
   constructor(private canvas: HTMLCanvasElement, private opt: MapOptions) {
     this.ctx = canvas.getContext('2d')!;
@@ -113,7 +123,7 @@ export class MapView {
       for (const d of S.state.discs) { const o = old.get(d.name); if (o) { d.px = o[0]; d.py = o[1]; if (o[0] !== d.x || o[1] !== d.y) moved++; } }
       if (moved) { this.anim = 0; this.animT0 = performance.now(); this.animate(); }
     }
-    const GW = this.WD * 8, land = unrle(S.state.land, GW * GW);
+    const GW = this.WD * 8, land = unrle(S.state.land, GW * GW); this.land = land as any;
     this.landByRealm = landCounts(land, keys.length);
     const rgb = [...Array(keys.length).keys()].map((i) => hslRgb(hueDeg(i), .58, .47));
     this.wash = realmWash(land, GW, rgb); this.borders = borderPaths(land, GW, keys.length);
@@ -121,7 +131,7 @@ export class MapView {
     this.schedule();
   }
 
-  setOrders(orders: Order[]) { this.orders = orders; this.schedule(); }
+  setOrders(orders: Order[]) { this.orders = orders; this.refreshAvail(); this.schedule(); }
 
   /** Centre la vue sur le château du joueur (ou le centre du monde) à l'échelle s. */
   centreOnSeat(s = 26) {
@@ -144,7 +154,10 @@ export class MapView {
     this.introRaf = requestAnimationFrame(step);
   }
 
-  select(names: string | string[] | null) { this.sel = new Set(names == null ? [] : Array.isArray(names) ? names : [names]); this.opt.onSelect?.([...this.sel]); this.schedule(); }
+  select(names: string | string[] | null) {
+    this.sel = new Set(names == null ? [] : Array.isArray(names) ? names : [names]); this.pop = null; this.toast = null;
+    this.opt.onSelect?.([...this.sel]); this.refreshAvail(); this.schedule();
+  }
 
   // ---------- vue ----------
   private homeCentre(): [number, number] {
@@ -185,16 +198,115 @@ export class MapView {
   private setMove(name: string, x: number, y: number) {
     const a = this.disc(name); if (!a) return;
     x = Math.max(0.5, Math.min(this.WD - 0.5, x)); y = Math.max(0.5, Math.min(this.WD - 0.5, y));
-    const rest = this.orders.filter((q) => !(q.op === 'move' && q.army === name));
+    const rest = this.orders.filter((q) => !(q.army === name && (q.op === 'move' || q.op === 'claim' || q.op === 'build' || q.op === 'disband')));   // marcher annule claim/build/disband (la bannière reste)
     this.orders = [...rest, { op: 'move', army: name, x: +x.toFixed(2), y: +y.toFixed(2) }];
-    this.opt.onOrders?.(this.orders); this.schedule();
+    this.changed();
   }
   /** Annule la marche: retire l'ordre du tour; si l'armée marchait déjà (tour précédent), ordre de tenir sur place. */
   cancelMove(name: string) {
     const a = this.disc(name); if (!a) return;
     const rest = this.orders.filter((q) => !(q.op === 'move' && q.army === name));
     this.orders = a.goto ? [...rest, { op: 'move', army: name, x: +(a.x / D).toFixed(2), y: +(a.y / D).toFixed(2) }] : rest;
-    this.opt.onOrders?.(this.orders); this.schedule();
+    this.changed();
+  }
+  private changed() { this.opt.onOrders?.(this.orders); this.refreshAvail(); this.schedule(); }
+
+  // ---------- anneau d'ordres ----------
+  /** Demande au serveur ce que chaque armée choisie peut recevoir comme ordre (avec les ordres en cours). */
+  private refreshAvail() {
+    clearTimeout(this.avT);
+    if (!this.sel.size || !this.opt.token) { this.av.clear(); return; }
+    const seq = ++this.avSeq, names = [...this.sel];
+    this.avT = window.setTimeout(async () => {
+      try {
+        const rs = await Promise.all(names.map((n) => api.avail(this.opt.seat, this.opt.token!, n, this.orders)));
+        if (seq !== this.avSeq) return;
+        this.av.clear(); names.forEach((n, k) => this.av.set(n, rs[k]));
+        this.dropStaleBanners(names);
+        this.schedule();
+      } catch { /* hors ligne: l'anneau reste grisé */ }
+    }, 120);
+  }
+  /** Un ordre de bannière dont la marche ne franchit plus de frontière est retiré (le serveur le refuserait). */
+  private dropStaleBanners(names: string[]) {
+    const stale = names.filter((n) => { const a = this.av.get(n); return a && a.banner.on && !a.banner.ok; });
+    if (!stale.length) return;
+    this.orders = this.orders.filter((q) => !(q.op === 'flag' && q.army && stale.includes(q.army)));
+    this.toast = { text: T().ring.dropped, until: performance.now() + 3500 };
+    this.changed();
+  }
+  private ringArmies(): string[] { return [...this.sel]; }
+  /** Couleurs de bannière qu'on pourrait lever: le sol sous la marche de ce tour, puis les royaumes voisins; la couleur propre si l'armée en porte une autre. */
+  private bannerChoices(name: string): string[] {
+    const a = this.disc(name); if (!a || !this.S) return [];
+    const out: string[] = [], add = (k: string) => { if (k && !out.includes(k)) out.push(k); };
+    const x0 = a.x / D, y0 = a.y / D, dest = this.destination(name);
+    if (dest) { const L = Math.hypot(dest[0] - x0, dest[1] - y0), E = Math.min(L, TURN_D), n = Math.max(2, Math.ceil(E / 0.1));
+      for (let k = n; k >= 1; k--) add(this.realmAt(x0 + (dest[0] - x0) / L * E * k / n, y0 + (dest[1] - y0) / L * E * k / n)); }
+    add(this.realmAt(x0, y0));
+    const near = [...this.S.state.discs, ...this.S.state.structures].filter((o: any) => Math.hypot(o.x / D - x0, o.y / D - y0) < 5).sort((p: any, q: any) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
+    for (const o of near) add(o.owner);
+    const cur = a.flag || null, mine = this.opt.seat;
+    const res = out.filter((k) => k !== mine && k !== cur);
+    return (cur ? ['none'] : []).concat(res).slice(0, 5);
+  }
+  private land: Uint8Array | null = null;
+  private realmAt(x: number, y: number): string {
+    if (!this.land) return '';
+    const GW = this.WD * 8, gx = Math.floor(x * 8), gy = Math.floor(y * 8);
+    if (gx < 0 || gy < 0 || gx >= GW || gy >= GW) return '';
+    const v = this.land[gy * GW + gx]; return v > 0 ? this.keys[v - 1] || '' : '';
+  }
+  private keyColor(k: string) { const i = this.keys.indexOf(k === 'none' ? this.opt.seat : k); return hue(Math.max(0, i)); }
+
+  /** Un order de la bannière / du claim / de la construction / de la dissolution pour toutes les armées choisies. */
+  private giveOrder(id: ChipId, names: string[], extra?: { color?: string; kind?: string }) {
+    const op = id === 'banner' ? 'flag' : id;
+    const rest = this.orders.filter((q) => !(q.op === op && q.army && names.includes(q.army)));
+    const add: Order[] = names.map((army) => id === 'banner' ? { op: 'flag', army, color: extra!.color } : id === 'claim' ? { op: 'claim', army, r: 2 } : id === 'build' ? { op: 'build', army, kind: extra!.kind } : { op: 'disband', army, on: true });
+    this.orders = [...rest, ...add]; this.pop = null; this.changed();
+  }
+  private cancelOrder(id: ChipId, names: string[]) {
+    const op = id === 'banner' ? 'flag' : id;
+    this.orders = this.orders.filter((q) => !(q.op === op && q.army && names.includes(q.army))); this.pop = null; this.changed();
+  }
+  private say(text: string) { this.toast = { text, until: performance.now() + 3200 }; this.pop = null; this.schedule(); setTimeout(() => this.schedule(), 3300); }
+
+  /** État d'une puce pour l'ensemble des armées choisies. */
+  private chipState(id: ChipId, names: string[]): { look: ChipLook; why: string | null } {
+    const t = T().ring;
+    const avs = names.map((n) => this.av.get(n));
+    if (avs.some((a) => !a)) return { look: 'grey', why: t.loading };
+    const st = avs.map((a) => a![id]);
+    if (st.every((s) => s.on)) return { look: 'on', why: null };
+    if ((id === 'claim' || id === 'build') && names.length > 1) return { look: 'grey', why: t.oneArmy };
+    const bad = st.find((s) => !s.ok); if (bad) return { look: 'grey', why: bad.why };
+    if (id === 'banner' && !this.bannerChoices(names[0]).length) return { look: 'grey', why: t.noBanner };
+    return { look: 'ok', why: null };
+  }
+
+  private tapChip(id: ChipId, names: string[]) {
+    const t = T().ring, cs = this.chipState(id, names);
+    if (cs.look === 'on') { this.cancelOrder(id, names); return; }
+    if (cs.look === 'grey') { if (cs.why) this.say(cs.why); return; }
+    if (id === 'claim') this.giveOrder('claim', names);
+    else if (id === 'disband') this.giveOrder('disband', names);
+    else if (id === 'banner') {
+      const ch = this.bannerChoices(names[0]);
+      if (ch.length === 1) this.giveOrder('banner', names, { color: ch[0] });
+      else this.pop = { kind: 'banner', items: ch.map((k) => ({ key: k, label: k === 'none' ? t.ownColours : k, color: this.keyColor(k) })) };
+    } else {
+      const kinds = this.av.get(names[0])?.buildKinds || [];
+      if (kinds.length === 1) this.giveOrder('build', names, { kind: kinds[0] });
+      else this.pop = { kind: 'build', items: kinds.map((k) => ({ key: k, label: t.kinds[k] || k })) };
+    }
+    this.schedule();
+  }
+
+  private hitAt(p: { x: number; y: number }): Hit | null {
+    let best: Hit | null = null, bd = 1e9;
+    for (const h of this.hits) { const d = Math.hypot(h.x - p.x, h.y - p.y); if (d <= h.r && d < bd) { best = h; bd = d; } }
+    return best;
   }
 
   // ---------- gestes ----------
@@ -226,6 +338,7 @@ export class MapView {
     this.canvas.setPointerCapture(e.pointerId);
     const p = this.local(e); this.pts.set(e.pointerId, p);
     this.opt.onTouchMap?.();
+    if (this.pts.size === 1 && this.hitAt(p)) { this.mode = 'chip'; this.g0 = { p, moved: false }; return; }
     if (this.pts.size === 2) {                       // deuxième doigt: zoom, on oublie l'ordre en cours de tracé
       this.preview = null; clearTimeout(this.lp); this.fan = null;
       const [a, b] = [...this.pts.values()];
@@ -241,6 +354,7 @@ export class MapView {
     if (!this.pts.has(e.pointerId)) return;
     const p = this.local(e); this.pts.set(e.pointerId, p);
     const g = this.g0; if (!g) return;
+    if (this.mode === 'chip') { if (Math.hypot(p.x - g.p.x, p.y - g.p.y) > 10) g.moved = true; return; }
     if (this.mode === 'pinch' && this.pts.size >= 2) {
       const [a, b] = [...this.pts.values()];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, dist = Math.hypot(a.x - b.x, a.y - b.y);
@@ -258,6 +372,7 @@ export class MapView {
     const g = this.g0, mode = this.mode; clearTimeout(this.lp);
     if (mode === 'pinch') { if (!this.pts.size) { this.mode = 'none'; this.g0 = null; } return; }
     this.mode = 'none'; this.g0 = null;
+    if (mode === 'chip') { const h = !g.moved && this.hitAt(this.local(e)); if (h) h.act(); return; }
     if (!g || g.moved || g.long || mode !== 'pan') return;
     this.tap(g.p);
   };
@@ -284,6 +399,7 @@ export class MapView {
 
   /** Un toucher sans glissement. */
   private tap(p: { x: number; y: number }) {
+    if (this.pop) { this.pop = null; this.schedule(); return; }
     if (this.fan) {                                            // éventail ouvert: toucher une armée la choisit, ailleurs le referme
       const hit = this.fan.items.find((it) => Math.hypot(it.x - p.x, it.y - p.y) < 30);
       this.fan = null; if (hit) this.select([hit.name]); else this.schedule();
@@ -327,7 +443,65 @@ export class MapView {
     this.drawTrails();
     this.drawOrders();
     this.drawPieces();
+    this.drawRing();
     this.drawFan();
+  }
+
+  /** L'anneau: quatre puces à places fixes autour de l'armée choisie (d'un seul côté, celui où il y a de la place). */
+  private drawRing() {
+    this.hits = [];
+    if (this.fan || !this.sel.size || !this.S) return;
+    const g = this.stacks.find((q) => q.list.some((a: any) => this.sel.has(a.name))); if (!g) return;
+    const ctx = this.ctx, names = this.ringArmies(), R = Math.max(g.r, 17) + CHIP_R + 14;
+    const edge = g.x < R + CHIP_R + 6, flip = 1, base = edge ? [-80, -30, 20, 70] : [-125, 180, 125, 70];
+    const cx = g.x - 2, cy = g.y - 5;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    CHIP_ORDER.forEach((id, k) => {
+      const ang = base[k] * Math.PI / 180, x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, cx + flip * R * Math.cos(ang))), y = Math.max(CHIP_R + 60, cy + R * Math.sin(ang));
+      const cs = this.chipState(id, names), crest = id === 'banner' ? this.keyColor(this.pendingBanner(names[0])) : '';
+      drawChip(ctx, x, y, id, cs.look, crest);
+      this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.tapChip(id, names) });
+    });
+    if (this.pop) this.drawPop(cx, cy - R - CHIP_R - 22);
+    if (this.toast) {
+      if (performance.now() > this.toast.until) this.toast = null;
+      else this.drawToast(this.toast.text, cx, Math.max(60, cy - R - CHIP_R - 14));
+    }
+  }
+  private pendingBanner(name: string): string {
+    const o = this.orders.find((q) => q.op === 'flag' && q.army === name);
+    return o ? String(o.color) : (this.bannerChoices(name)[0] ?? 'none');
+  }
+  private drawPop(cx: number, y: number) {
+    const ctx = this.ctx, p = this.pop!, names = this.ringArmies(), n = p.items.length;
+    const w = p.kind === 'banner' ? 44 : 78, tot = n * w, x0 = Math.max(6, Math.min(this.cw - tot - 6, cx - tot / 2));
+    p.items.forEach((it, k) => {
+      const x = x0 + k * w + w / 2;
+      ctx.save(); ctx.fillStyle = PANEL; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
+      if (p.kind === 'banner') {
+        ctx.beginPath(); ctx.arc(x, y, 18, 0, 6.3); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x, y, 12, 0, 6.3); ctx.fillStyle = it.color!; ctx.fill(); ctx.lineWidth = 1; ctx.stroke();
+        if (it.key === 'none') { ctx.fillStyle = INK; ctx.font = '600 9px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText('own', x, y + 3); }
+        else { ctx.fillStyle = '#fff'; ctx.font = '600 10px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText(it.key, x, y + 3.5); }
+        this.hits.push({ x, y, r: 22, act: () => this.giveOrder('banner', names, { color: it.key }) });
+      } else {
+        ctx.beginPath(); ctx.rect(x - w / 2 + 3, y - 17, w - 6, 34); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = INK; ctx.font = '600 12px "IM Fell English", serif'; ctx.textAlign = 'center'; ctx.fillText(it.label, x, y - 1);
+        const cost = ({ garrison: 40, castle: 80, walls: 40 } as Record<string, number>)[it.key];
+        if (cost) { ctx.font = '10px "IBM Plex Mono", monospace'; ctx.fillText(cost + ' ' + T().ring.crowns, x, y + 11); }
+        this.hits.push({ x, y, r: 30, act: () => this.giveOrder('build', names, { kind: it.key }) });
+      }
+      ctx.restore();
+    });
+  }
+  private drawToast(text: string, cx: number, y: number) {
+    const ctx = this.ctx; ctx.save(); ctx.font = '13px "IM Fell English", serif'; ctx.textAlign = 'center';
+    const maxW = Math.min(250, this.cw - 24), words = text.split(' '), lines: string[] = []; let cur = '';
+    for (const w of words) { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW - 20 && cur) { lines.push(cur); cur = w; } else cur = t; }
+    lines.push(cur);
+    const w = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 20), h = lines.length * 16 + 12, x = Math.max(8, Math.min(this.cw - w - 8, cx - w / 2)), top = y - h;
+    ctx.fillStyle = 'rgba(77,15,7,.94)'; ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.rect(x, top, w, h); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = PANEL; lines.forEach((l, k) => ctx.fillText(l, x + w / 2, top + 18 + k * 16)); ctx.restore();
   }
 
   private drawRealms() {

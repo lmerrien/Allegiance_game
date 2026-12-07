@@ -4,17 +4,14 @@
   import { onMount, onDestroy } from 'svelte';
   import { api, type GameState, type Order } from '../lib/api';
   import { MapView, hue } from '../map/MapView';
+  import { t as T } from '../lib/i18n';
+  const t = T();
 
   let { seat, token, intro = false }: { seat: string; token: string; intro?: boolean } = $props();
 
   type Prop = 'book' | 'scroll' | 'pile' | 'clock' | 'chest';
-  const PROPS: { id: Prop; img: string; label: string }[] = [
-    { id: 'book', img: 'book', label: 'Vassaux' },
-    { id: 'scroll', img: 'scroll', label: 'Actes' },
-    { id: 'pile', img: 'pile', label: 'Dépêches' },
-    { id: 'clock', img: 'clock', label: 'Horloge' },
-    { id: 'chest', img: 'chest', label: 'Trésor' },
-  ];
+  const PROPS: { id: Prop; img: string; label: string }[] = (['book', 'scroll', 'pile', 'clock', 'chest'] as Prop[])
+    .map((id) => ({ id, img: id, label: t.table.props[id] }));
 
   let canvas: HTMLCanvasElement;
   let map: MapView | null = null;
@@ -33,7 +30,7 @@
   const left = $derived.by(() => {
     if (!S?.deadline) return '';
     const ms = Date.parse(S.deadline) - now;
-    if (ms <= 0) return 'clôture imminente';
+    if (ms <= 0) return t.table.closing;
     const h = Math.floor(ms / 36e5), m = Math.floor(ms % 36e5 / 6e4);
     return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
   });
@@ -50,7 +47,7 @@
     saveT = window.setTimeout(async () => {
       saving = true;
       try { await api.sendOrders(seat, token, list, S?.turn); status = ''; }
-      catch (e: any) { status = 'Ordres non enregistrés : ' + e.message; }
+      catch (e: any) { status = t.table.notSaved + e.message; }
       finally { saving = false; }
     }, 350);
   }
@@ -67,7 +64,7 @@
     const meta = await api.meta();
     keys = meta.realms || '';
     map = new MapView(canvas, {
-      seat, maxScale: 40, maxTiles: 90,
+      seat, token, maxScale: 40, maxTiles: 90,
       onOrders: persist,
       onTouchMap: () => { if (open) open = false; sheet = null; },
     });
@@ -81,7 +78,7 @@
   function pick(p: Prop) { sheet = sheet === p ? null : p; }
 
   async function endTurn() {
-    if (busy) return; busy = true; status = 'Les seigneurs marchent…';
+    if (busy) return; busy = true; status = t.table.marching;
     try { clearTimeout(saveT); await api.sendOrders(seat, token, orders, S?.turn); await api.demo.resolve(token); await load(true); status = ''; sheet = null; open = false; }
     catch (e: any) { status = e.message; } finally { busy = false; }
   }
@@ -98,55 +95,55 @@
 
   <div class="tag">
     {#if myIndex >= 0}<i style="background:{hue(myIndex)}"></i>{/if}
-    <b>Tour {S?.turn ?? '…'}</b>{#if left}<span>{left}</span>{/if}
+    <b>{t.table.turn} {S?.turn ?? '…'}</b>{#if left}<span>{left}</span>{/if}
     {#if saving}<em>♦</em>{/if}
   </div>
   <div class="btns">
-    <button class="exec" disabled={busy || !S} onclick={endTurn}>{busy ? 'Les seigneurs marchent…' : 'Exécuter le tour'}</button>
+    <button class="exec" disabled={busy || !S} onclick={endTurn}>{busy ? t.table.marching : t.table.exec}</button>
   </div>
   {#if status && !busy}<div class="status">{status}</div>{/if}
 
   {#if sheet}
     <div class="sheet" role="dialog">
-      <button class="x" aria-label="Fermer" onclick={() => (sheet = null)}>×</button>
+      <button class="x" aria-label={t.table.closeSheet} onclick={() => (sheet = null)}>×</button>
       {#if sheet === 'scroll'}
-        <h2>Actes du tour</h2>
+        <h2>{t.table.ordersTitle}</h2>
         {#if moveOrders.length === 0 && orders.length === 0}
-          <p class="soon">Aucun ordre. Touche une de tes armées, puis touche la carte pour la faire marcher.</p>
+          <p class="soon">{t.table.noOrders}</p>
         {:else}
           <ul>
             {#each orders as o}
-              <li><span>{o.op === 'move' ? 'Marche' : 'Revendication'} · {o.army}</span>
-                {#if o.op === 'move'}<button onclick={() => cancelOrder(o)}>annuler</button>{/if}</li>
+              <li><span>{o.op === 'flag' ? t.orders.banner : (t.orders as Record<string, string>)[o.op] ?? o.op} · {o.army}</span>
+                {#if o.op === 'move'}<button onclick={() => cancelOrder(o)}>{t.table.cancel}</button>{/if}</li>
             {/each}
           </ul>
-          <p class="soon">Les ordres sont enregistrés à mesure. Tu peux les changer jusqu'à la clôture.</p>
+          <p class="soon">{t.table.savedNote}</p>
         {/if}
       {:else if sheet === 'chest'}
-        <h2>Trésor</h2>
-        <div class="row"><span>Trésor</span><b>{me ? me.treasury : '?'} écus</b></div>
-        <div class="row"><span>Armées</span><b>{armies.length}</b></div>
-        <div class="row"><span>Terres</span><b>{land} d²</b></div>
-        <p class="soon">Revenus, entretien et virements viendront ici.</p>
+        <h2>{t.table.treasuryTitle}</h2>
+        <div class="row"><span>{t.table.treasury}</span><b>{me ? me.treasury : '?'} {t.table.crowns}</b></div>
+        <div class="row"><span>{t.table.armies}</span><b>{armies.length}</b></div>
+        <div class="row"><span>{t.table.lands}</span><b>{land} d²</b></div>
+        <p class="soon">{t.table.treasurySoon}</p>
       {:else if sheet === 'pile'}
-        <h2>Dépêches · tour {S?.turn}</h2>
+        <h2>{t.table.dispatches} {S?.turn}</h2>
         {#if S?.report?.length}<ul>{#each S.report as l}<li>{l}</li>{/each}</ul>
-        {:else}<p class="soon">Rien à signaler pour le dernier tour.</p>{/if}
+        {:else}<p class="soon">{t.table.quiet}</p>{/if}
       {:else if sheet === 'book'}
-        <h2>Vassaux</h2>
-        <p class="soon">Le registre des vassaux (liège, serments, tribut, levées) viendra ici.</p>
+        <h2>{t.table.vassalsTitle}</h2>
+        <p class="soon">{t.table.vassalsSoon}</p>
       {:else if sheet === 'clock'}
-        <h2>Horloge</h2>
-        <div class="row"><span>Tour</span><b>{S?.turn}</b></div>
-        <div class="row"><span>Clôture</span><b>{left || '—'}</b></div>
-        <button class="big" disabled={busy} onclick={endTurn}>{busy ? 'Les seigneurs marchent…' : 'Clore le tour'}</button>
-        <button class="small" disabled={busy} onclick={restart}>Recommencer la démo</button>
+        <h2>{t.table.clockTitle}</h2>
+        <div class="row"><span>{t.table.turn}</span><b>{S?.turn}</b></div>
+        <div class="row"><span>{t.table.deadline}</span><b>{left || '—'}</b></div>
+        <button class="big" disabled={busy} onclick={endTurn}>{busy ? t.table.marching : t.table.closeTurn}</button>
+        <button class="small" disabled={busy} onclick={restart}>{t.table.restart}</button>
       {/if}
     </div>
   {/if}
 
   <div class="drawer" class:open>
-    <button class="lip" aria-label={open ? 'Ranger le tiroir' : 'Ouvrir le tiroir'} onclick={() => (open = !open)}>
+    <button class="lip" aria-label={open ? t.table.closeDrawer : t.table.openDrawer} onclick={() => (open = !open)}>
       <span class="knob"></span>
       {#if !open && orders.length}<span class="cnt">{orders.length}</span>{/if}
     </button>

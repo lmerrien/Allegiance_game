@@ -5,6 +5,9 @@ export interface DemoInfo { demo: boolean; seat: string | null }
 export interface Seat { seat: string; token: string; turn?: number }
 /** Un ordre tel que le serveur le range (lib/router.js): op = 'move' | 'claim' | … */
 export interface Order { op: string; army?: string; building?: unknown; x?: number; y?: number; r?: number; kind?: string; color?: unknown; on?: unknown }
+/** What the server says about one army's four orders (see engine `avail`): on = currently ordered, ok = may be ordered (or cancelled), why = reason when not. */
+export interface OrderState { on: boolean; ok: boolean; why: string | null }
+export interface Avail { banner: OrderState; claim: OrderState; build: OrderState; disband: OrderState; buildKinds?: string[]; moving: boolean; flag: string | null }
 export interface GameState { turn: number; deadline: string | null; report: string[] | null; state: any }
 
 export class ApiError extends Error {
@@ -33,6 +36,7 @@ export const api = {
   orders: (seat: string, token: string) => call<{ turn: number; orders: Order[] }>('orders' + qs({ seat, token })),
   sendOrders: (seat: string, token: string, orders: Order[], turn?: number) =>
     post<{ ok: boolean; turn: number; count: number }>('orders', { seat, token, orders, turn }),
+  avail: (seat: string, token: string, army: string, orders: Order[]) => post<Avail>('avail', { seat, token, army, orders }),
   demo: {
     info: () => call<DemoInfo>('demo'),
     start: () => post<Seat>('demo/start'),

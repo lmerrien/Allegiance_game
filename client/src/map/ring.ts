@@ -1,0 +1,66 @@
+// The order ring: four chips around the selected army — Banner, Claim, Build, Disband — drawn on the canvas.
+// Glyphs are drawn for a chip of radius 17 centred on (0,0).
+export type ChipId = 'banner' | 'claim' | 'build' | 'disband';
+export type ChipLook = 'ok' | 'on' | 'grey';
+export const CHIP_ORDER: ChipId[] = ['banner', 'claim', 'build', 'disband'];
+export const CHIP_R = 17;
+const INK = '#2E2112', PANEL = '#F4EAD0', GOLD = '#E8C25A';
+
+export function drawChip(ctx: CanvasRenderingContext2D, x: number, y: number, id: ChipId, look: ChipLook, crest: string) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.beginPath(); ctx.arc(2, 3, CHIP_R, 0, 6.3); ctx.fill(); ctx.restore();
+  ctx.beginPath(); ctx.arc(0, 0, CHIP_R, 0, 6.3);
+  ctx.fillStyle = look === 'on' ? GOLD : look === 'grey' ? '#CFC6B0' : PANEL; ctx.fill();
+  ctx.lineWidth = look === 'on' ? 2.4 : 1.6; ctx.strokeStyle = look === 'grey' ? 'rgba(46,33,18,.45)' : INK; ctx.stroke();
+  ctx.globalAlpha = look === 'grey' ? 0.42 : 1;
+  ({ banner, claim, build, disband }[id])(ctx, crest);
+  ctx.restore();
+}
+
+const ink = (ctx: CanvasRenderingContext2D, w = 1.1) => { ctx.strokeStyle = INK; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; };
+
+/** Hanging banner on a cross-bar, with a small crest in the colour the army would switch to. */
+function banner(ctx: CanvasRenderingContext2D, crest: string) {
+  ink(ctx, 1.2);
+  ctx.beginPath(); ctx.moveTo(-8.5, -9.5); ctx.lineTo(0, -13.5); ctx.lineTo(8.5, -9.5); ctx.lineWidth = 0.9; ctx.stroke();          // cords
+  ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-8.5, -9.5); ctx.lineTo(8.5, -9.5); ctx.stroke();                                    // cross-bar
+  ctx.fillStyle = INK; for (const sx of [-8.5, 8.5]) { ctx.beginPath(); ctx.arc(sx, -9.5, 1.6, 0, 6.3); ctx.fill(); }
+  ink(ctx, 1.2);
+  ctx.beginPath(); ctx.moveTo(-6.5, -8.5); ctx.lineTo(6.5, -8.5); ctx.lineTo(6.5, 10); ctx.lineTo(3.25, 6.2); ctx.lineTo(0, 10); ctx.lineTo(-3.25, 6.2); ctx.lineTo(-6.5, 10); ctx.closePath();
+  ctx.fillStyle = PANEL; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-3.8, -5.5); ctx.lineTo(3.8, -5.5); ctx.lineTo(3.8, -0.5); ctx.quadraticCurveTo(3.8, 3.6, 0, 5.2); ctx.quadraticCurveTo(-3.8, 3.6, -3.8, -0.5); ctx.closePath();
+  ctx.fillStyle = crest; ctx.fill(); ink(ctx, 0.9); ctx.stroke();
+}
+
+/** Marked field: a patch of ground with a short stake (not a pole with cloth: it must not read as a flag). */
+function claim(ctx: CanvasRenderingContext2D) {
+  ctx.beginPath(); ctx.moveTo(-11, 4); ctx.bezierCurveTo(-12, -1, -5, -2.5, 0, -2); ctx.bezierCurveTo(6, -2.5, 12, 0, 11, 5); ctx.bezierCurveTo(8, 10, -7, 10.5, -11, 4); ctx.closePath();
+  ctx.fillStyle = '#A9BE72'; ctx.fill(); ink(ctx, 1); ctx.setLineDash([2.2, 2]); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(46,33,18,.5)'; ctx.lineWidth = 0.8;
+  for (const [tx, ty] of [[-6, 6], [6.5, 3], [-1, 8]]) { ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - 0.8, ty - 2.2); ctx.moveTo(tx, ty); ctx.lineTo(tx + 0.9, ty - 2); ctx.stroke(); }   // grass tufts
+  ctx.fillStyle = 'rgba(20,12,4,.3)'; ctx.beginPath(); ctx.ellipse(2.6, 3.8, 3.4, 1.3, 0, 0, 6.3); ctx.fill();                          // stake shadow
+  ctx.beginPath(); ctx.moveTo(-1.7, -8); ctx.lineTo(1.7, -8); ctx.lineTo(1.7, 2); ctx.lineTo(0, 4.2); ctx.lineTo(-1.7, 2); ctx.closePath();   // short stake, pointed foot
+  ctx.fillStyle = '#9A6A36'; ctx.fill(); ink(ctx, 1); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-1.7, -8); ctx.lineTo(1.7, -8); ctx.strokeStyle = '#E3C48A'; ctx.lineWidth = 0.9; ctx.stroke();
+}
+
+/** Small keep: tower with battlements and a door. */
+function build(ctx: CanvasRenderingContext2D) {
+  ink(ctx, 1.2);
+  ctx.beginPath(); ctx.moveTo(-8, 10); ctx.lineTo(-8, -3.5); ctx.lineTo(-8, -9); ctx.lineTo(-4.5, -9); ctx.lineTo(-4.5, -6.5); ctx.lineTo(-1.5, -6.5); ctx.lineTo(-1.5, -9);
+  ctx.lineTo(1.5, -9); ctx.lineTo(1.5, -6.5); ctx.lineTo(4.5, -6.5); ctx.lineTo(4.5, -9); ctx.lineTo(8, -9); ctx.lineTo(8, 10); ctx.closePath();
+  ctx.fillStyle = '#CDB88C'; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-2.6, 10); ctx.lineTo(-2.6, 4); ctx.arc(0, 4, 2.6, Math.PI, 0); ctx.lineTo(2.6, 10); ctx.closePath(); ctx.fillStyle = '#5A3C1E'; ctx.fill(); ink(ctx, 0.9); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-5.5, -2.5); ctx.lineTo(-5.5, 0.5); ctx.moveTo(5.5, -2.5); ctx.lineTo(5.5, 0.5); ctx.lineWidth = 1.4; ctx.stroke();
+}
+
+/** Broken spear: shaft snapped in two, head fallen to one side. */
+function disband(ctx: CanvasRenderingContext2D) {
+  ink(ctx, 2); ctx.strokeStyle = '#7A5226';
+  ctx.beginPath(); ctx.moveTo(-9, 9); ctx.lineTo(-2.5, 1.5); ctx.lineTo(-3.8, 0); ctx.stroke();                 // lower half, jagged end
+  ctx.beginPath(); ctx.moveTo(1.2, -2.6); ctx.lineTo(1.8, -1); ctx.lineTo(4.4, -4.2); ctx.stroke();            // upper half
+  ctx.beginPath(); ctx.moveTo(4.4, -4.2); ctx.lineTo(7, -7); ctx.stroke();
+  ink(ctx, 1); ctx.fillStyle = '#B9BEC4';
+  ctx.beginPath(); ctx.moveTo(10.5, -11); ctx.lineTo(4.4, -9.4); ctx.lineTo(6.2, -7.2); ctx.closePath(); ctx.fill(); ctx.stroke();     // spearhead
+  ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-3.5, -5.5); ctx.lineTo(-6.5, -7.5); ctx.moveTo(-1, -7); ctx.lineTo(-1.5, -10.5); ctx.moveTo(-6, -3) ; ctx.lineTo(-9.5, -3.5); ctx.stroke(); // splinters
+}

@@ -5,6 +5,8 @@
   import IlluminatedA from './IlluminatedA.svelte';
   import { deckle } from '../lib/deckle';
   import { api } from '../lib/api';
+  import { t as T } from '../lib/i18n';
+  const t = T();
   import { currentLayout, saveLayout, type Layout } from '../lib/device';
 
   let { onEnter }: { onEnter: (seat: string, token: string, layout: Layout) => void } = $props();
@@ -39,7 +41,7 @@
       leaving = true;
       setTimeout(() => onEnter(s.seat, s.token, layout), 650);
     } catch (e: any) {
-      error = 'Démo indisponible : ' + (e?.message || e);
+      error = t.splash.demoDown + (e?.message || e);
       busy = false;
     }
   }
@@ -65,20 +67,20 @@
       </div>
 
       <div class="below" bind:offsetHeight={restH}>
-        <p class="sub">Cinquante seigneurs, une seule couronne</p>
+        <p class="sub">{t.splash.tagline}</p>
         <svg class="rule" viewBox="0 0 420 14" aria-hidden="true">
           <path d="M0 7H170M250 7H420" stroke="#8a6a2a" stroke-width="1.2" />
           <path d="M210 1l7 6-7 6-7-6z" fill="#b8321f" stroke="#7a5a1e" />
           <circle cx="185" cy="7" r="2.6" fill="#b88a2a" /><circle cx="235" cy="7" r="2.6" fill="#b88a2a" />
         </svg>
-        <button class="enter" onclick={enter} disabled={busy}>{busy ? '…' : 'Entrer dans le royaume'}</button>
+        <button class="enter" onclick={enter} disabled={busy}>{busy ? '…' : t.splash.enter}</button>
         {#if error}<p class="err" role="alert">{error}</p>{/if}
-        <p class="foot">Une partie déjà bien avancée vous attend.</p>
+        <p class="foot">{t.splash.foot}</p>
         <p class="switch">
-          Disposition :
-          <button class:on={layout === 'table'} aria-pressed={layout === 'table'} onclick={() => pick('table')}>table</button>
+          {t.splash.layout}
+          <button class:on={layout === 'table'} aria-pressed={layout === 'table'} onclick={() => pick('table')}>{t.splash.table}</button>
           ·
-          <button class:on={layout === 'phone'} aria-pressed={layout === 'phone'} onclick={() => pick('phone')}>téléphone</button>
+          <button class:on={layout === 'phone'} aria-pressed={layout === 'phone'} onclick={() => pick('phone')}>{t.splash.phone}</button>
         </p>
       </div>
     </div>
