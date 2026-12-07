@@ -33,5 +33,5 @@
  "path": "{level}/{col}_{row}.webp",
  "origin": "world (0,0) top-left, y down",
  "content": "sheet only: no table, deckled edge, pins, lighting, shadows, pieces",
- "version": "20261130-v8"
+ "version": "20261207-v8"
 }
