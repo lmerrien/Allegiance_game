@@ -80,6 +80,7 @@ export class MapView {
   private hits: Hit[] = [];                          // zones tactiles de l'anneau (recalculées à chaque dessin)
   private pop: { kind: 'banner' | 'build'; items: { label: string; color?: string; key: string }[] } | null = null;
   private toast: { text: string; until: number } | null = null;
+  private picking: string[] | null = null;        // « choisir sur la carte »: armées auxquelles on donnera la bannière touchée
 
   constructor(private canvas: HTMLCanvasElement, private opt: MapOptions) {
     this.ctx = canvas.getContext('2d')!;
@@ -155,7 +156,7 @@ export class MapView {
   }
 
   select(names: string | string[] | null) {
-    this.sel = new Set(names == null ? [] : Array.isArray(names) ? names : [names]); this.pop = null; this.toast = null;
+    this.sel = new Set(names == null ? [] : Array.isArray(names) ? names : [names]); this.pop = null; this.toast = null; this.picking = null;
     this.opt.onSelect?.([...this.sel]); this.refreshAvail(); this.schedule();
   }
 
@@ -281,11 +282,11 @@ export class MapView {
     if (st.every((s) => s.on)) return { look: 'on', why: null };
     if ((id === 'claim' || id === 'build') && names.length > 1) return { look: 'grey', why: t.oneArmy };
     const bad = st.find((s) => !s.ok); if (bad) return { look: 'grey', why: bad.why };
-    if (id === 'banner' && !this.bannerChoices(names[0]).length) return { look: 'grey', why: t.noBanner };
     return { look: 'ok', why: null };
   }
 
   private tapChip(id: ChipId, names: string[]) {
+    this.endPick();
     const t = T().ring, cs = this.chipState(id, names);
     if (cs.look === 'on') { this.cancelOrder(id, names); return; }
     if (cs.look === 'grey') { if (cs.why) this.say(cs.why); return; }
@@ -293,8 +294,7 @@ export class MapView {
     else if (id === 'disband') this.giveOrder('disband', names);
     else if (id === 'banner') {
       const ch = this.bannerChoices(names[0]);
-      if (ch.length === 1) this.giveOrder('banner', names, { color: ch[0] });
-      else this.pop = { kind: 'banner', items: ch.map((k) => ({ key: k, label: k === 'none' ? t.ownColours : k, color: this.keyColor(k) })) };
+      this.pop = { kind: 'banner', items: ch.map((k) => ({ key: k, label: k === 'none' ? t.ownColours : k, color: this.keyColor(k) })).concat([{ key: '__pick', label: t.pick }]) };
     } else {
       const kinds = this.av.get(names[0])?.buildKinds || [];
       if (kinds.length === 1) this.giveOrder('build', names, { kind: kinds[0] });
@@ -303,6 +303,19 @@ export class MapView {
     this.schedule();
   }
 
+  private endPick() { if (this.picking) { this.picking = null; this.toast = null; } }
+  private startPick(names: string[]) {
+    this.pop = null; this.picking = names; this.toast = { text: T().ring.pickHint, until: Infinity }; this.schedule();
+  }
+  /** Le royaume touché pendant « choisir sur la carte »: une pile, un château, ou à défaut le sol. */
+  private realmTapped(p: { x: number; y: number }): string {
+    let best = '', bd = 1e9;
+    for (const g of this.stacks) { const d = Math.hypot(g.x - p.x, g.y - p.y); if (d < Math.max(HIT, g.r + 6) && d < bd) { best = g.list[0] ? (g.list[0].flag || g.list[0].owner) : g.owner; bd = d; } }
+    if (best) return best;
+    for (const b of this.S!.state.structures) { const d = Math.hypot(this.X(b.x / D) - p.x, this.Y(b.y / D) - p.y); if (d < Math.max(HIT, 0.8 * this.view.s) && d < bd) { best = b.owner; bd = d; } }
+    if (best) return best;
+    const w = this.toWorld(p.x, p.y); return this.realmAt(w[0], w[1]);
+  }
   private hitAt(p: { x: number; y: number }): Hit | null {
     let best: Hit | null = null, bd = 1e9;
     for (const h of this.hits) { const d = Math.hypot(h.x - p.x, h.y - p.y); if (d <= h.r && d < bd) { best = h; bd = d; } }
@@ -399,6 +412,12 @@ export class MapView {
 
   /** Un toucher sans glissement. */
   private tap(p: { x: number; y: number }) {
+    if (this.picking) {
+      const names = this.picking, k = this.realmTapped(p); this.endPick();
+      if (k) this.giveOrder('banner', names, { color: k === this.opt.seat ? 'none' : k });
+      else this.say(T().ring.pickNone);
+      return;
+    }
     if (this.pop) { this.pop = null; this.schedule(); return; }
     if (this.fan) {                                            // éventail ouvert: toucher une armée la choisit, ailleurs le referme
       const hit = this.fan.items.find((it) => Math.hypot(it.x - p.x, it.y - p.y) < 30);
@@ -451,6 +470,7 @@ export class MapView {
   private drawRing() {
     this.hits = [];
     if (this.fan || !this.sel.size || !this.S) return;
+    if (this.picking) { this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.ctx.fillStyle = 'rgba(20,12,4,.22)'; this.ctx.fillRect(0, 0, this.cw, this.ch); }
     const g = this.stacks.find((q) => q.list.some((a: any) => this.sel.has(a.name))); if (!g) return;
     const ctx = this.ctx, names = this.ringArmies(), R = Math.max(g.r, 17) + CHIP_R + 14;
     const edge = g.x < R + CHIP_R + 6, flip = 1, base = edge ? [-80, -30, 20, 70] : [-125, 180, 125, 70];
@@ -480,10 +500,15 @@ export class MapView {
       ctx.save(); ctx.fillStyle = PANEL; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
       if (p.kind === 'banner') {
         ctx.beginPath(); ctx.arc(x, y, 18, 0, 6.3); ctx.fill(); ctx.stroke();
+        if (it.key === '__pick') {                       // pipette: toucher n'importe quel royaume sur la carte
+          ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, 12, 0, 6.3); ctx.stroke(); ctx.setLineDash([]);
+          ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x + 6, y); ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6); ctx.lineWidth = 1.6; ctx.stroke();
+          this.hits.push({ x, y, r: 22, act: () => this.startPick(names) }); ctx.restore(); return;
+        }
         ctx.beginPath(); ctx.arc(x, y, 12, 0, 6.3); ctx.fillStyle = it.color!; ctx.fill(); ctx.lineWidth = 1; ctx.stroke();
         if (it.key === 'none') { ctx.fillStyle = INK; ctx.font = '600 9px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText('own', x, y + 3); }
         else { ctx.fillStyle = '#fff'; ctx.font = '600 10px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText(it.key, x, y + 3.5); }
-        this.hits.push({ x, y, r: 22, act: () => this.giveOrder('banner', names, { color: it.key }) });
+        this.hits.push({ x, y, r: 22, act: () => (it.key === '__pick' ? this.startPick(names) : this.giveOrder('banner', names, { color: it.key })) });
       } else {
         ctx.beginPath(); ctx.rect(x - w / 2 + 3, y - 17, w - 6, 34); ctx.fill(); ctx.stroke();
         ctx.fillStyle = INK; ctx.font = '600 12px "IM Fell English", serif'; ctx.textAlign = 'center'; ctx.fillText(it.label, x, y - 1);

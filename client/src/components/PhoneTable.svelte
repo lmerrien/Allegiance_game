@@ -113,7 +113,7 @@
         {:else}
           <ul>
             {#each orders as o}
-              <li><span>{o.op === 'flag' ? t.orders.banner : (t.orders as Record<string, string>)[o.op] ?? o.op} · {o.army}</span>
+              <li><span>{o.op === 'flag' ? t.orders.banner : (t.orders as Record<string, string>)[o.op] ?? o.op} · {o.army}{#if o.op === 'flag'} · {o.color === 'none' ? t.ring.ownColours : o.color}{/if}</span>
                 {#if o.op === 'move'}<button onclick={() => cancelOrder(o)}>{t.table.cancel}</button>{/if}</li>
             {/each}
           </ul>
