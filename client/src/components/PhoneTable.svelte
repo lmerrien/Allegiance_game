@@ -84,7 +84,7 @@
   }
   async function restart() {
     if (busy) return; busy = true;
-    try { const s = await api.demo.reset(); location.replace('/?' + new URLSearchParams({ seat: s.seat, token: s.token, layout: 'phone', intro: '1' })); }
+    try { const s = await api.demo.reset(seat); location.replace('/?' + new URLSearchParams({ seat: s.seat, token: s.token, layout: 'phone', intro: '1' })); }
     catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : e.message; busy = false; }
   }
   function cancelOrder(o: Order) { if (o.army) map?.cancelMove(o.army); orders = map!.orders; }

@@ -5,6 +5,7 @@
   import IlluminatedA from './IlluminatedA.svelte';
   import { deckle } from '../lib/deckle';
   import { api } from '../lib/api';
+  import { onMount } from 'svelte';
   import { t as T } from '../lib/i18n';
   const t = T();
   import { currentLayout, saveLayout, type Layout } from '../lib/device';
@@ -31,13 +32,17 @@
   const minH = $derived(Math.min(520, H - 24));
   const edge = $derived(deckle(panelW, panelH || minH));
 
+  let seats = $state<{ seat: string; index: number }[]>([]);
+  onMount(async () => { try { seats = (await api.demo.info()).seats ?? []; } catch { /* un seul siège par défaut */ } });
+  const swatch = (i: number) => `hsl(${((i * 137.508) % 360).toFixed(1)} 58% 47%)`;   // même teinte que la bannière du royaume sur la carte
+
   function pick(v: Layout) { layout = v; saveLayout(v); }
 
-  async function enter() {
+  async function enter(seat?: string) {
     if (busy) return;
     busy = true; error = '';
     try {
-      const s = await api.demo.start();
+      const s = await api.demo.start(seat);
       leaving = true;
       setTimeout(() => onEnter(s.seat, s.token, layout), 650);
     } catch (e: any) {
@@ -73,7 +78,19 @@
           <path d="M210 1l7 6-7 6-7-6z" fill="#b8321f" stroke="#7a5a1e" />
           <circle cx="185" cy="7" r="2.6" fill="#b88a2a" /><circle cx="235" cy="7" r="2.6" fill="#b88a2a" />
         </svg>
-        <button class="enter" onclick={enter} disabled={busy}>{busy ? '…' : t.splash.enter}</button>
+        {#if seats.length > 1}
+          <p class="choose">{t.splash.choose}</p>
+          <div class="seats">
+            {#each seats as s (s.seat)}
+              <button class="enter seat" onclick={() => enter(s.seat)} disabled={busy}>
+                <span class="sw" style="background:{swatch(s.index)}"></span>{busy ? '…' : t.splash.realm + ' ' + s.seat}
+              </button>
+            {/each}
+          </div>
+          <p class="foot">{t.splash.neighbours}</p>
+        {:else}
+          <button class="enter" onclick={() => enter()} disabled={busy}>{busy ? '…' : t.splash.enter}</button>
+        {/if}
         {#if error}<p class="err" role="alert">{error}</p>{/if}
         <p class="foot">{t.splash.foot}</p>
         <p class="switch">
@@ -123,6 +140,10 @@
   .enter:hover { transform: translateY(-2px); }
   .enter:active { transform: translateY(3px); box-shadow: 0 2px 0 #4d0f07, 0 4px 8px rgba(0, 0, 0, 0.5); }
   .enter[disabled] { opacity: 0.6; cursor: wait; }
+  .choose { font: italic 500 clamp(16px, 2vw, 20px) 'Cormorant Garamond', 'IM Fell English', serif; color: #5a4220; margin: 0 0 10px; }
+  .seats { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  .seat { display: inline-flex; align-items: center; gap: 10px; padding: 14px 26px; }
+  .sw { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #f6e8c2; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); flex: none; }
   .foot { font: italic 14px 'IM Fell English', serif; color: #7a6338; margin: 16px 0 0; }
   .err { font: italic 15px 'IM Fell English', serif; color: #8a2a1a; margin: 12px 0 0; }
   .switch { font: italic 14px 'IM Fell English', serif; color: #7a6338; margin: 6px 0 0; }

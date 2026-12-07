@@ -4,6 +4,9 @@ export const en = {
   splash: {
     tagline: 'Fifty lords, one crown',
     enter: 'Enter the realm',
+    choose: 'Choose your realm',
+    realm: 'Realm',
+    neighbours: 'Two neighbouring realms, to test with two players.',
     foot: 'A game already well under way awaits you.',
     layout: 'Layout:',
     table: 'table',
