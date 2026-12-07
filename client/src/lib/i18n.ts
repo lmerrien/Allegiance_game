@@ -48,7 +48,7 @@ export const en = {
     loading: 'Checking the rules…',
     oneArmy: 'Choose a single army for this order (long-press the stack).',
     noBanner: 'There is no other banner within reach to raise.',
-    ownColours: 'its own colours',
+    ownColours: 'own banner',
     dropped: 'Banner order dropped: the march no longer crosses a border.',
     kinds: { garrison: 'Garrison', castle: 'Castle', walls: 'Walls' } as Record<string, string>,
     crowns: 'crowns',

@@ -659,7 +659,7 @@ function buildCheck(d,kind){
   var spec=BUILD[kind], P=LED.players[d.owner], st=null;
   if(claimOf(d)) return no('This army is holding a claim. Withdraw it first.');
   if(buildOf(d)) return no('This army is already building.');
-  if(d.flag || d.flagOrder!=null) return no('An army builds under its own colours. Lower its flag first.');
+  if(d.flag || d.flagOrder!=null) return no('An army builds under its own banner. Lower its banner first.');
   if(enemyTouching(d)) return no('An enemy army is touching it. Building needs the army out of contact.');
   if(kind==='walls'){
     st=ownGarrisonUnder(d);
@@ -2407,9 +2407,9 @@ function tryFlag(d,want,co,log){
     if(o===d||!o.alive) return;
     if(Math.hypot(o.x-d.x,o.y-d.y)<2*R-0.5 && shown(o)!==newColor && co[o.id]!==newColor) blocked=o;
   });
-  if(blocked){ log.push('Flag refused for '+d.name+': it overlaps a '+shown(blocked)+' army. Change the whole stack together.'); return false; }
+  if(blocked){ log.push('Banner refused for '+d.name+': it overlaps a '+shown(blocked)+' army. Change the whole stack together.'); return false; }
   d.flag=want;
-  log.push(d.name+(want?' raises '+want+'’s colours':' lowers its flag'));
+  log.push(d.name+(want?' raises '+want+'’s banner':' lowers its banner'));
   return true;
 }
 /* ---- reporting graph (B §1, §3, §4): LED.titles[tid].parent is the liege title ---- */
@@ -2605,7 +2605,7 @@ function applyFlags(log){
     if(!d.alive || d.flagOrder==null) return;
     var key=flagKeyOf(d);
     if(key===(d.flag||null)) return;
-    if(!flagAllowed(d)){ log.push('Flag refused for '+d.name+': a flag changes only if the move crosses a province border, the army is outside every province, or it stays in a province of its own player.'); return; }
+    if(!flagAllowed(d)){ log.push('Banner refused for '+d.name+': a banner changes only if the move crosses a province border, the army is outside every province, or it stays in a province of its own player.'); return; }
     plan.push({d:d,key:key}); co[d.id]=key||d.owner;
   });
   plan.forEach(function(p){ tryFlag(p.d,p.key,co,log); });
@@ -2913,7 +2913,7 @@ function renderBuild(arm){
     h+='<p class="note">Building '+(bo.kind==='walls'?'walls':'a '+bo.kind)+': <b>'+bo.turns+' of '+bo.need+'</b> turns. It is lost if the army is pushed, touched by an enemy, or the ground changes hands.</p>'
       +'<div class="btns"><button id="bBuildCancel">Cancel build</button></div>';
   } else if(d.flag || d.flagOrder!=null){
-    h+='<p class="note">An army builds under its own colours. Lower its flag first.</p>';
+    h+='<p class="note">An army builds under its own banner. Lower its banner first.</p>';
   } else {
     var kinds=ownGarrisonUnder(d) ? ['walls'] : ['garrison','castle'], why=null;
     h+='<div class="btns">';
