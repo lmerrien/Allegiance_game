@@ -96,7 +96,7 @@
     { n: 'chevron', p: [[[-20, -4], [0, 16], [20, -4], [20, -16], [0, 4], [-20, -16]]] },
     { n: 'crescent', p: [CRESCENT()] },
     { n: 'roundel', p: [RING(0, 0, 15)] },
-    { n: 'ring', p: [RING(0, 0, 19), RING(0, 0, 10)] },
+    { n: 'ring', p: [RING(0, 0, 19)], h: [RING(0, 0, 10)] },
     { n: 'lozenge', p: [[[0, 21], [14, 0], [0, -21], [-14, 0]]] },
     { n: 'bend', p: [[[-20, 12], [-12, 20], [20, -12], [12, -20]]] },
     { n: 'pale', p: [[[-7, 21], [7, 21], [7, -21], [-7, -21]]] },
@@ -107,6 +107,39 @@
     { n: 'crown', p: [[[-19, -14], [-19, 10], [-9, 0], [0, 16], [9, 0], [19, 10], [19, -14]]] },
     { n: 'sun', p: [RING(0, 0, 9)].concat([0, 1, 2, 3, 4, 5, 6, 7].map(function (k) { var a = Math.PI * k / 4, c = Math.cos(a), s = Math.sin(a); return [[12.5 * c - 4.5 * s, 12.5 * s + 4.5 * c], [22 * c, 22 * s], [12.5 * c + 4.5 * s, 12.5 * s - 4.5 * c]]; })) }
   ];
+  // ---- charges ajoutées (7 déc.): p = pleins, h = évidements (enroulement inversé); les pleins peuvent se chevaucher (règle non nulle) ----
+  var RECT = function (a, b, c, d) { return [[a, b], [c, b], [c, d], [a, d]]; };
+  var ROT = function (poly, deg, cx, cy) { var a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return poly.map(function (q) { var x = q[0] - cx, y = q[1] - cy; return [cx + x * c - y * s, cy + x * s + y * c]; }); };
+  var ELL = function (cx, cy, rx, ry, deg) { var o = []; for (var k = 0; k < 28; k++) { var a = 2 * Math.PI * k / 28; o.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]); } return deg ? ROT(o, deg, cx, cy) : o; };
+  var LINE = function (x1, y1, x2, y2, w) { var dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), nx = -dy / L * w / 2, ny = dx / L * w / 2; return [[x1 + nx, y1 + ny], [x2 + nx, y2 + ny], [x2 - nx, y2 - ny], [x1 - nx, y1 - ny]]; };
+  var MIR = function (poly) { return poly.map(function (q) { return [-q[0], q[1]]; }); };
+  var FEATHER = function (deg) { return ROT(ELL(0, 2, 4.8, 16.5), deg, 0, -16); };
+  var BOAR = [[-20, -4], [-20, 0], [-14, 3], [-9, 7], [-5, 11], [-4, 18], [2, 12], [6, 14], [9, 10], [14, 10], [14, 4], [19, 2], [16, -4], [20, -9], [13, -11], [9, -18], [-2, -13], [-8, -10], [-14, -9]];
+  CHARGES.push(
+    { n: 'tree', p: [ELL(0, 8, 12.5, 12.5), ELL(-9.5, -1, 6.5, 5.5), ELL(9.5, -1, 6.5, 5.5), [[-3, -20], [3, -20], [2.2, -3], [4, 0], [-4, 0], [-2.2, -3]]], h: [LINE(0, -2, 0, 5, 1.1), LINE(0, 5, -5, 10, 1.1), LINE(0, 5, 5, 10, 1.1)] },
+    { n: 'rose', p: [0, 1, 2, 3, 4].map(function (k) { var a = Math.PI * 2 * k / 5 + Math.PI / 2; return RING(11.5 * Math.cos(a), 11.5 * Math.sin(a), 8.2); }).concat([RING(0, 0, 9)]), h: [RING(0, 0, 3.6)] },
+    { n: 'key', p: [RING(0, 12, 8.5), RECT(-2, -20, 2, 5), RECT(2, -13, 8.5, -9), RECT(2, -20, 7, -16)], h: [RING(0, 12, 3.8)] },
+    { n: 'anchor', p: [RING(0, 16, 3.6), RECT(-2, -15, 2, 14), RECT(-8, 7, 8, 11), LINE(-14.5, -2, -13, -6, 4.4), (function () { var o = []; for (var k = 0; k <= 16; k++) { var a = Math.PI * (1.12 + 0.76 * k / 16); o.push([15.5 * Math.cos(a), -3 + 15.5 * Math.sin(a)]); } for (var k2 = 16; k2 >= 0; k2--) { var b = Math.PI * (1.12 + 0.76 * k2 / 16); o.push([11 * Math.cos(b), -3 + 11 * Math.sin(b)]); } return o; })(), [[-20, 1], [-9.5, 0], [-15, 8]], [[20, 1], [9.5, 0], [15, 8]]], h: [RING(0, 16, 1.6)] },
+    { n: 'battleaxe', p: [RECT(-1.8, -20, 1.8, 20), [[1.8, 15], [11, 19.5], [17, 14], [18, 3], [12, -3], [1.8, 1]], MIR([[1.8, 15], [11, 19.5], [17, 14], [18, 3], [12, -3], [1.8, 1]])] },
+    { n: 'sword', p: [[[-3.2, -8], [-3.2, 14], [0, 21], [3.2, 14], [3.2, -8]], RECT(-10, -12, 10, -8), RECT(-2, -18, 2, -12), RING(0, -19.5, 3.4)] },
+    { n: 'wheel', p: [RING(0, 0, 19), RING(0, 0, 5)].concat([0, 1, 2, 3, 4, 5, 6, 7].map(function (k) { return ROT(RECT(-1.5, 3, 1.5, 15), 45 * k, 0, 0); })), h: [RING(0, 0, 14.5)] },
+    { n: 'chalice', p: [[[-12, 19], [12, 19], [11, 9], [6, 2.5], [-6, 2.5], [-11, 9]], RECT(-1.8, -9, 1.8, 3), RING(0, -3, 4), [[-10, -20], [10, -20], [7.5, -15], [2, -9], [-2, -9], [-7.5, -15]]] },
+    { n: 'crosslet', p: [RECT(-2.6, -18, 2.6, 18), RECT(-18, -2.6, 18, 2.6), RECT(-7, 15, 7, 19), RECT(-7, -19, 7, -15), RECT(15, -7, 19, 7), RECT(-19, -7, -15, 7)] },
+    { n: 'bird', p: [[[-20, 4], [-14, 6.5], [-12, 13], [-6, 15], [-1, 11], [5, 9], [12, 3], [20, -6], [20, -11], [10, -8], [3, -9], [-3, -13], [-9, -10], [-13, -3], [-14, 1]], RECT(-5.5, -19, -3.5, -11), RECT(-0.5, -19, 1.5, -11)], h: [RING(-9.5, 10, 1.4)] },
+    { n: 'boar', p: [BOAR, [[-15, -6], [-9, -2], [-13, 4], [-15, 1]]], h: [RING(-9, 4.8, 1.7), LINE(-17.5, -3, -9, -5.5, 1.3)] },
+    { n: 'gamb', p: [[[-4, -20], [9, -20], [10, -6], [8, 4], [-7, 4], [-7, -8]], ELL(1, 7, 10.5, 6.5), [[-9, 10], [-7, 20], [-3.5, 11]], [[-3, 11], [0.5, 21], [4, 11]], [[3.5, 11], [8, 20], [10, 10]]] },
+    { n: 'harp', p: [LINE(-13, 17, 13, 17, 4), LINE(13, 17, 13, -18, 4), LINE(-13, 17, 11, -17, 5), LINE(-6, 17, -6, 7.5, 1.7), LINE(-1, 17, -1, 0.3, 1.7), LINE(4, 17, 4, -7.2, 1.7), LINE(9, 17, 9, -14.5, 1.7)] },
+    { n: 'helm', p: [[[-13, -18], [-13, 6], [-9, 14], [-3.5, 19], [3.5, 19], [9, 14], [13, 6], [13, -18]]], h: [RECT(-10, 1.5, 10, 4.8), RECT(-1.2, -13, 1.2, -2), RECT(-8, -9, -5, -5), RECT(5, -9, 8, -5)] },
+    { n: 'plume', p: [FEATHER(-27), FEATHER(0), FEATHER(27), RECT(-7, -20, 7, -15.5)] },
+    { n: 'grapes', p: [[-10, 9], [0, 9], [10, 9], [-5, 0], [5, 0], [0, -9]].map(function (c) { return RING(c[0], c[1], 5.4); }).concat([RECT(-1.2, 14, 1.2, 20), [[1, 17], [12, 19.5], [8, 12]]]) },
+    { n: 'dice', p: [RECT(-15, -15, 15, 15)], h: [[-7.5, 7.5], [7.5, 7.5], [-7.5, -7.5], [7.5, -7.5], [0, 0]].map(function (c) { return RING(c[0], c[1], 2.8); }) }
+  );
+  // polygones d'une charge, enroulement normalisé (pleins positifs, évidements négatifs): à remplir en règle non nulle
+  var area = function (pl) { var a = 0; for (var k = 0; k < pl.length; k++) { var q = pl[k], r = pl[(k + 1) % pl.length]; a += q[0] * r[1] - r[0] * q[1]; } return a; };
+  function shapesOf(ch) {
+    var fix = function (pl, pos) { return (area(pl) > 0) === pos ? pl : pl.slice().reverse(); };
+    return ch.p.map(function (pl) { return fix(pl, true); }).concat((ch.h || []).map(function (pl) { return fix(pl, false); }));
+  }
   var TINCT = ['#F6EBCB', '#E8C25A', '#2E2112'];                       // crème, or, encre
   function armsOf(i) { i = i == null || i < 0 ? 0 : i; return { name: CHARGES[i % CHARGES.length].n, charge: CHARGES[i % CHARGES.length], tinct: TINCT[Math.floor(i / CHARGES.length) % TINCT.length] }; }
 
@@ -153,9 +186,9 @@
     // blason du joueur sur le champ (en attendant le vrai: une étoile), dans le plan du bouclier; v étiré ×1,33 pour annuler la compression verticale de la figure
     var cp = function (pts) { return 'M' + pts.map(function (q) { var t = S(XC + q[0], YS + dep(q[0]), ZC + q[1]); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z'; };
     var ar = armsOf(ai), edge = ar.tinct === '#2E2112' ? '#F6EBCB' : '#5E3A1A';
-    var d = ar.charge.p.map(function (poly) { return cp(poly.map(function (q) { return [q[0], 5 + 1.33 * q[1]]; })); }).join('');
-    o += '<path d="' + d + '" fill="' + ar.tinct + '" fill-rule="evenodd" stroke="' + edge + '" stroke-opacity=".7" stroke-width="1" stroke-linejoin="round"/>';
-    o += '<path d="' + d + '" fill="url(#svert)" fill-rule="evenodd"/>';
+    var d = shapesOf(ar.charge).map(function (poly) { return cp(poly.map(function (q) { return [q[0], 5 + 1.33 * q[1]]; })); }).join('');
+    o += '<path d="' + d + '" fill="' + ar.tinct + '" fill-rule="nonzero" stroke="' + edge + '" stroke-opacity=".7" stroke-width="1" stroke-linejoin="round"/>';
+    o += '<path d="' + d + '" fill="url(#svert)" fill-rule="nonzero"/>';
     return { sh: sh, body: o };
   }
 
@@ -260,8 +293,8 @@
     /** Écu à plat pour les interfaces (étiquette du joueur, listes): champ à la teinte du royaume, charge de ses armoiries. */
     armsSVG: function (i, hue, px) {
       var ar = armsOf(i), pts = KITE.map(function (q) { return (q[0] * .8).toFixed(1) + ',' + (-q[1] * .8 + 2).toFixed(1); }).join(' ');
-      var d = ar.charge.p.map(function (poly) { return 'M' + poly.map(function (q) { return (q[0] * .8).toFixed(1) + ' ' + (-(q[1] + 3) * .8 + 2).toFixed(1); }).join('L') + 'Z'; }).join('');
-      return '<svg xmlns="http://www.w3.org/2000/svg" width="' + px + '" height="' + (px * 1.15).toFixed(0) + '" viewBox="-46 -40 92 106"><polygon points="' + pts + '" fill="' + hsl(hue, .55, .5) + '" stroke="#2E2112" stroke-width="4" stroke-linejoin="round"/><path d="' + d + '" fill="' + ar.tinct + '" fill-rule="evenodd" stroke="' + (ar.tinct === '#2E2112' ? '#F6EBCB' : '#5E3A1A') + '" stroke-opacity=".7" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+      var d = shapesOf(ar.charge).map(function (poly) { return 'M' + poly.map(function (q) { return (q[0] * .8).toFixed(1) + ' ' + (-(q[1] + 3) * .8 + 2).toFixed(1); }).join('L') + 'Z'; }).join('');
+      return '<svg xmlns="http://www.w3.org/2000/svg" width="' + px + '" height="' + (px * 1.15).toFixed(0) + '" viewBox="-46 -40 92 106"><polygon points="' + pts + '" fill="' + hsl(hue, .55, .5) + '" stroke="#2E2112" stroke-width="4" stroke-linejoin="round"/><path d="' + d + '" fill="' + ar.tinct + '" fill-rule="nonzero" stroke="' + (ar.tinct === '#2E2112' ? '#F6EBCB' : '#5E3A1A') + '" stroke-opacity=".7" stroke-width="1.4" stroke-linejoin="round"/></svg>';
     },
     UNIT_D: 1, CASTLE_D: 1.5, UNIT_LIFT: UNIT.T * K / 200, CASTLE_LIFT: 155 * K / 200,   // hauteur du dessus au-dessus du sol, en d
     onReady: null,
