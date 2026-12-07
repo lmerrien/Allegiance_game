@@ -50,15 +50,28 @@
     return 'M' + f(P1[0]) + ' ' + f(P1[1]) + 'L' + f(Q1[0]) + ' ' + f(Q1[1]) + 'A' + f(r2) + ' ' + f(r2) + ' 0 ' + L2 + ' 0 ' + f(Q2[0]) + ' ' + f(Q2[1])
       + 'L' + f(P2[0]) + ' ' + f(P2[1]) + 'A' + f(r1) + ' ' + f(r1) + ' 0 ' + L1 + ' 0 ' + f(P1[0]) + ' ' + f(P1[1]) + 'Z';
   }
-  function woodDefs(h) {
+  function woodDefs(h, fh) {
+    var fc = fh == null ? h : fh, fw = palette(fc).wall;
     return '<linearGradient id="wbody" x1="0.1" y1="0.9" x2="0.9" y2="0.1"><stop offset="0" stop-color="#EBC48C"/><stop offset=".5" stop-color="#C8935A"/><stop offset="1" stop-color="#8E5E30"/></linearGradient>'
       + '<radialGradient id="wtop" cx="0.35" cy="0.68" r="0.8"><stop offset="0" stop-color="#F3D2A0"/><stop offset=".6" stop-color="#D4A064"/><stop offset="1" stop-color="#A06A38"/></radialGradient>'
       + '<radialGradient id="whead" cx="0.33" cy="0.7" r="0.85"><stop offset="0" stop-color="#F0CD98"/><stop offset=".55" stop-color="#C08A52"/><stop offset="1" stop-color="#7C4F26"/></radialGradient>'
       + '<radialGradient id="whelm" cx="0.33" cy="0.7" r="0.9"><stop offset="0" stop-color="#D2A672"/><stop offset=".55" stop-color="#9A6A36"/><stop offset="1" stop-color="#5E3A1A"/></radialGradient>'
       + '<linearGradient id="whelmd" x1="0.1" y1="0.9" x2="0.9" y2="0.1"><stop offset="0" stop-color="#B98550"/><stop offset="1" stop-color="#6A4220"/></linearGradient>'
-      + '<radialGradient id="shf" cx="0.33" cy="0.7" r="0.9"><stop offset="0" stop-color="' + hsl(h, .72, .76) + '"/><stop offset=".6" stop-color="' + hsl(h, .55, .6) + '"/><stop offset="1" stop-color="' + hsl(h, .5, .42) + '"/></radialGradient>';
+      + '<radialGradient id="shf" cx="0.33" cy="0.7" r="0.9"><stop offset="0" stop-color="' + hsl(fc, .72, .76) + '"/><stop offset=".6" stop-color="' + hsl(fc, .55, .6) + '"/><stop offset="1" stop-color="' + hsl(fc, .5, .42) + '"/></radialGradient>'
+      + '<linearGradient id="shbh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="' + hsl(fc, .6, .68) + '"/><stop offset=".4" stop-color="' + hsl(fc, .48, .47) + '"/><stop offset="1" stop-color="' + hsl(fc, .56, .27) + '"/></linearGradient>'
+      + '<linearGradient id="wlf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="' + fw[0] + '"/><stop offset=".45" stop-color="' + fw[1] + '"/><stop offset="1" stop-color="' + fw[2] + '"/></linearGradient>'
+      + '<linearGradient id="swood" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E9BF86"/><stop offset=".4" stop-color="#C08650"/><stop offset="1" stop-color="#6E4524"/></linearGradient>'
+      + '<linearGradient id="svert" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".25" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient>';
   }
-  function figure(h, simple) {      // coordonnées (x,y,z) relatives au centre du dessus du pion; z vers le haut
+  // écu héraldique (doc 24b, 6 déc.): contour dans le plan du bouclier (u à droite, v en haut), enroulé autour du corps (profondeur dep)
+  var KITE = (function () {
+    var bez = function (p0, p1, p2, p3) { var o = []; for (var k = 1; k <= 14; k++) { var t = k / 14; o.push([0, 1].map(function (i) { return Math.pow(1 - t, 3) * p0[i] + 3 * Math.pow(1 - t, 2) * t * p1[i] + 3 * (1 - t) * t * t * p2[i] + t * t * t * p3[i]; })); } return o; };
+    var pts = [[-27, 37]].concat(bez([-27, 37], [-9, 37], [9, 37], [27, 37]), [[27, 34], [27, -3]], bez([27, -3], [27, -30], [10, -36], [0, -43]), bez([0, -43], [-10, -36], [-27, -30], [-27, -3]), [[-27, 34]]);
+    return pts.map(function (q) { return [q[0] * 0.85, q[1] * 1.15]; });
+  })();
+  var ZC = 46, YS = 28, DEP = 10, dep = function (u) { return DEP * Math.max(0, 1 - Math.pow(u / 23, 2)); };
+  function figure(h, simple, fh) {
+    var flagged = fh != null;      // coordonnées (x,y,z) relatives au centre du dessus du pion; z vers le haut
     var f1 = function (v) { return v.toFixed(1); }, F = FS;
     var S = function (x, y, z) { return [F * x, F * y - KV * F * z]; }, SH = function (x, y, z) { return [F * x + SX * F * z, F * y + SY * F * z]; };
     var EDG = simple ? '' : ' stroke="#5E3A1A" stroke-opacity=".5" stroke-width=".9"';
@@ -71,8 +84,13 @@
     sh += '<path d="M' + bl.map(function (q) { var t = SH(40 + q[0], 26, 118 + q[1]); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z"/>';
     sh += '<path d="' + hull(SH(25, 0, 52), 7.5 * F, SH(38, 26, 52), 6 * F) + '"/>';                                  // bras
     var hs = SH(40, 26, 52); sh += '<circle cx="' + f1(hs[0]) + '" cy="' + f1(hs[1]) + '" r="' + f1(6.5 * F) + '"/>';   // main
-    var e = SH(-30, 17, 32), rr = 32 * F;
-    sh += '<circle r="1" transform="matrix(' + [rr, 0, SX * rr, SY * rr, e[0], e[1]].map(function (v) { return v.toFixed(2); }).join(' ') + ')"/>';
+    sh += '<path d="M' + KITE.map(function (q) { var t = SH(-30 + q[0], YS + dep(q[0]), ZC + q[1]); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z"/>';
+    var PEN = function (P) {          // fanion à queue d'aronde sur la lance, plan vertical y=26 (24b: tenue sous un autre pavillon)
+      var top = [], bot = [], d, w;
+      for (d = 0; d <= 60; d += 4) { w = 106 + 4 * Math.sin(d / 9); top.push(P(40 + d, 26, w + 11 * (1 - d / 62))); bot.push(P(40 + d, 26, w - 11 * (1 - d / 62))); }
+      return top.slice(0, 13).concat([P(90, 26, 106 + 4 * Math.sin(50 / 9))], bot.slice(0, 13).reverse());
+    };
+    if (flagged) sh += '<path d="M' + PEN(SH).map(function (t) { return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z"/>';
     o += '<g clip-path="url(#tc)"><g opacity="0.34" filter="url(#bu)" fill="#14100A">' + sh + '</g></g>';      // une seule densité d'ombre (24b, 6 déc.)
     var x0 = S(40, 26, 0), x1 = S(40, 26, 118), w = F;
     var ln = function (dx, dy, wd, c) { return '<path d="M' + f1(x0[0] + dx) + ' ' + f1(x0[1] + dy) + 'L' + f1(x1[0] + dx) + ' ' + f1(x1[1]) + '" stroke="' + c + '" stroke-width="' + f1(wd * w) + '" stroke-linecap="round" fill="none"/>'; };
@@ -80,6 +98,7 @@
     var hx = x1[0], hy = x1[1], hd = function (sg, c) {
       return '<path d="M' + f1(hx) + ' ' + f1(hy - 22.2) + 'L' + f1(hx + sg * 16.5) + ' ' + f1(hy - .6) + 'L' + f1(hx + sg * 5.1) + ' ' + f1(hy - 4.2) + 'L' + f1(hx + sg * 5.1) + ' ' + f1(hy + 1.5) + 'L' + f1(hx) + ' ' + f1(hy + 1.5) + 'Z" fill="' + c + '" stroke="#5E3A1A" stroke-opacity=".55" stroke-width=".8" stroke-linejoin="round"/>'; };
     o += hd(-1, '#EBC48C') + hd(1, '#B98550');
+    if (flagged) o += '<path d="M' + PEN(S).map(function (t) { return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z" fill="url(#shbh)" stroke="#14100A" stroke-opacity=".55" stroke-width=".9" stroke-linejoin="round"/>';
     var c0 = S(0, 0, 0), c62 = S(0, 0, 62);
     o += '<path d="' + hull(c0, 34 * F, c62, 24 * F) + '" fill="url(#wbody)"' + EDG + '/>';
     o += '<circle cx="' + f1(c62[0]) + '" cy="' + f1(c62[1]) + '" r="' + f1(24 * F) + '" fill="url(#wtop)"' + EDG + '/>';
@@ -88,23 +107,25 @@
     o += '<circle cx="' + f1(hh[0]) + '" cy="' + f1(hh[1]) + '" r="' + f1(6.5 * F) + '" fill="url(#whead)"' + EDG + '/>';
     var hc = S(0, 0, 76), bm = S(0, 0, 74), d = S(0, 0, 86);
     o += '<circle cx="' + f1(hc[0]) + '" cy="' + f1(hc[1]) + '" r="' + f1(15 * F) + '" fill="url(#whead)"' + EDG + '/>';
-    o += '<circle cx="' + f1(bm[0]) + '" cy="' + f1(bm[1]) + '" r="' + f1(21 * F) + '" fill="url(#whelmd)" stroke="#4A2C14" stroke-opacity=".6" stroke-width=".9"/>';
-    o += '<circle cx="' + f1(d[0]) + '" cy="' + f1(d[1]) + '" r="' + f1(17 * F) + '" fill="url(#whelm)" stroke="#4A2C14" stroke-opacity=".55" stroke-width=".9"/>';
+    o += '<circle cx="' + f1(bm[0]) + '" cy="' + f1(bm[1]) + '" r="' + f1(21 * F) + '" fill="url(#' + (flagged ? 'wlf' : 'whelmd') + ')" stroke="#4A2C14" stroke-opacity=".6" stroke-width=".9"/>';
+    o += '<circle cx="' + f1(d[0]) + '" cy="' + f1(d[1]) + '" r="' + f1(17 * F) + '" fill="url(#' + (flagged ? 'shf' : 'whelm') + ')" stroke="#4A2C14" stroke-opacity=".55" stroke-width=".9"/>';
     o += '<path d="M' + f1(d[0]) + ' ' + f1(d[1] - 16 * F) + 'V' + f1(d[1] + 16 * F) + '" stroke="#5E3A1A" stroke-width="' + f1(2.2 * F) + '" opacity=".55" stroke-linecap="round"/>';
     if (!simple) o += '<path d="M' + f1(d[0] - 1.8 * F) + ' ' + f1(d[1] - 13 * F) + 'V' + f1(d[1] + 10 * F) + '" stroke="#EBC48C" stroke-width="1.2" opacity=".6" stroke-linecap="round"/>';
-    var sc = S(-30, 17, 32), rx = 32 * F, ry = 32 * F * KV, el = function (cx, cy, x, y, extra) { return '<ellipse cx="' + f1(cx) + '" cy="' + f1(cy) + '" rx="' + f1(x) + '" ry="' + f1(y) + '" ' + extra + '/>'; };
-    o += el(sc[0] + 3, sc[1] - 4.5, rx, ry, 'fill="#6A4220"');
-    o += el(sc[0], sc[1], rx, ry, 'fill="url(#wbody)" stroke="#5E3A1A" stroke-opacity=".6" stroke-width=".9"');
-    o += el(sc[0], sc[1], rx * .8, ry * .8, 'fill="url(#shf)"');
-    o += el(sc[0], sc[1], rx * .8, ry * .8, 'fill="none" stroke="' + hsl(h, .5, .3) + '" stroke-width="1.3" opacity=".7"');
-    o += el(sc[0] - .5, sc[1] - .5, rx * .26, ry * .26, 'fill="url(#whead)" stroke="#5E3A1A" stroke-opacity=".6" stroke-width=".9"');
+    var kp = function (dz, k) { return 'M' + KITE.map(function (q) { var t = S(-30 + q[0] * k, YS + dep(q[0] * k), ZC + dz + q[1] * k); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z'; };
+    var fc = flagged ? fh : h;
+    o += '<path d="' + kp(0, 1) + '" fill="#6A4220" transform="translate(3 -2)" stroke="#6A4220" stroke-width="1" stroke-linejoin="round"/>';
+    o += '<path d="' + kp(0, 1) + '" fill="url(#swood)" stroke="#5E3A1A" stroke-opacity=".6" stroke-width=".9" stroke-linejoin="round"/>';
+    o += '<path d="' + kp(1, .82) + '" fill="url(#shbh)"/><path d="' + kp(0, 1) + '" fill="url(#svert)"/>';
+    o += '<path d="' + kp(1, .82) + '" fill="none" stroke="' + hsl(fc, .5, .3) + '" stroke-width="1.3" opacity=".7" stroke-linejoin="round"/>';
+    var sc = S(-30, YS + DEP, ZC + 4), rx = 32 * F, ry = 32 * F * KV;
+    o += '<ellipse cx="' + f1(sc[0] - .5) + '" cy="' + f1(sc[1] - .5) + '" rx="' + f1(rx * .26) + '" ry="' + f1(ry * .26) + '" fill="url(#whead)" stroke="#5E3A1A" stroke-opacity=".6" stroke-width=".9"/>';
     return { sh: sh, body: o };
   }
 
-  function unitSVG(p, b, simple, h) {
+  function unitSVG(p, b, simple, h, fh) {
     var R = UNIT.R, wh = UNIT.T * K, ty = -wh;
-    var fg = figure(h, simple);
-    var s = '<defs>' + defsCommon(p, simple) + woodDefs(h) + '<clipPath id="tc"><circle r="94"/></clipPath></defs>';
+    var fg = figure(h, simple, fh);
+    var s = '<defs>' + defsCommon(p, simple) + woodDefs(h, fh) + '<clipPath id="tc"><circle r="94"/></clipPath></defs>';
     // les ombres de la figure continuent sur la table au-delà du pion: tout point est décalé de la hauteur du pion (t·0,707; 17,1 − t·0,667)
     // un seul groupe (opacité .34, flou σ4): pion et figure s'unissent sans surdensité
     s += '<g opacity="0.34" filter="url(#bu)" fill="#14100A">' + capsule(R, UNIT.T) + '<g transform="translate(0 ' + ty.toFixed(2) + ')"><g transform="translate(' + (UNIT.T * SX).toFixed(2) + ' ' + (wh + UNIT.T * SY).toFixed(2) + ')">' + fg.sh + '</g></g></g>';
@@ -134,15 +155,15 @@
 
   // ---- versions petit format (≤ 12 px/d, zoom par défaut de la carte): formes plus grosses, contours francs, ombre raccourcie ----
   var SMALL_ZS = 0.55;                                  // l'ombre portée des figures n'est dessinée qu'à cette fraction de sa longueur
-  function unitSmallSVG(p, b, h) {
+  function unitSmallSVG(p, b, h, fh) {
+    var fc = fh == null ? h : fh;
     var R = UNIT.R, wh = UNIT.T * K, F = FS, ZS = SMALL_ZS, f1 = function (v) { return v.toFixed(1); };
     var S = function (x, y, z) { return [F * x, F * y - KV * F * z]; }, SH = function (x, y, z) { return [F * x + SX * F * z * ZS, F * y + SY * F * z * ZS]; };
     var OUT = ' stroke="#2E1B0C" stroke-opacity=".8" stroke-width="12"';
     var sh = '<path d="' + hull(SH(0, 0, 0), 34 * F, SH(0, 0, 62), 24 * F) + '"/><path d="' + hull(SH(0, 0, 62), 24 * F, SH(0, 0, 86), 20 * F) + '"/>';
     var a = SH(40, 26, 0), bb = SH(40, 26, 118);
     sh += '<path d="M' + f1(a[0]) + ' ' + f1(a[1]) + 'L' + f1(bb[0]) + ' ' + f1(bb[1]) + '" stroke="#14100A" stroke-width="' + f1(9 * F) + '" stroke-linecap="round" fill="none"/>';
-    var e = SH(-30, 17, 32), rr = 38 * F;
-    sh += '<circle r="1" transform="matrix(' + [rr, 0, SX * rr, SY * rr, e[0], e[1]].map(function (v) { return v.toFixed(2); }).join(' ') + ')"/>';
+    sh += '<path d="M' + KITE.map(function (q) { var t = SH(-30 + q[0] * 1.1, YS + dep(q[0] * 1.1), ZC + q[1] * 1.1); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z"/>';
     var ty = -wh, o = '';
     o += '<g transform="translate(0 ' + ty.toFixed(2) + ')"><g transform="translate(' + (UNIT.T * SX).toFixed(2) + ' ' + (wh + UNIT.T * SY).toFixed(2) + ')"><g opacity="0.34" filter="url(#bu)" fill="#14100A">' + sh + '</g></g></g>';
     o += '<g opacity="0.34" filter="url(#bu)" fill="#14100A">' + capsule(R, UNIT.T) + '</g>';
@@ -159,12 +180,12 @@
     o += '<path d="' + hull(g1, 8.5 * F, g2, 7 * F) + '" fill="url(#wbody)"' + OUT + '/>';
     var hc = S(0, 0, 80), d = S(0, 0, 90);
     o += '<circle cx="' + f1(hc[0]) + '" cy="' + f1(hc[1]) + '" r="' + f1(17 * F) + '" fill="url(#whead)"' + OUT + '/>';
-    o += '<circle cx="' + f1(d[0]) + '" cy="' + f1(d[1]) + '" r="' + f1(21 * F) + '" fill="url(#whelm)"' + OUT + '/>';
-    var sc = S(-30, 17, 32), rx = 38 * F, ry = 38 * F * KV;
-    o += '<ellipse cx="' + f1(sc[0]) + '" cy="' + f1(sc[1]) + '" rx="' + f1(rx) + '" ry="' + f1(ry) + '" fill="#C8935A"' + OUT + '/>';
-    o += '<ellipse cx="' + f1(sc[0]) + '" cy="' + f1(sc[1]) + '" rx="' + f1(rx * .78) + '" ry="' + f1(ry * .78) + '" fill="' + hsl(h, .75, .55) + '" stroke="' + hsl(h, .6, .22) + '" stroke-width="10"/>';
+    o += '<circle cx="' + f1(d[0]) + '" cy="' + f1(d[1]) + '" r="' + f1(21 * F) + '" fill="' + (fh == null ? 'url(#whelm)' : hsl(fc, .55, .5)) + '"' + OUT + '/>';
+    var kq = function (dz, k) { return 'M' + KITE.map(function (q) { var t = S(-30 + q[0] * k, YS + dep(q[0] * k), ZC + dz + q[1] * k); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z'; };
+    o += '<path d="' + kq(0, 1.12) + '" fill="#C8935A"' + OUT + ' stroke-linejoin="round"/>';
+    o += '<path d="' + kq(1, .9) + '" fill="' + hsl(fc, .75, .55) + '" stroke="' + hsl(fc, .6, .22) + '" stroke-width="10" stroke-linejoin="round"/>';
     o += '</g>';
-    var defs = '<defs>' + defsCommon(p, true) + woodDefs(h) + '</defs>';
+    var defs = '<defs>' + defsCommon(p, true) + woodDefs(h, fh) + '</defs>';
     return svgWrap([-128, -178, 372, 296], b, defs + o);
   }
 
@@ -200,20 +221,21 @@
   var Pieces = {
     UNIT_D: 1, CASTLE_D: 1.5, UNIT_LIFT: UNIT.T * K / 200, CASTLE_LIFT: 155 * K / 200,   // hauteur du dessus au-dessus du sol, en d
     onReady: null,
-    get: function (kind, hue, sd) {
-      var b = bucketFor(sd), key = kind + '|' + Math.round(hue * 10) + '|' + b, e = cache.get(key);
+    get: function (kind, hue, sd, fh) {
+      if (kind === 'castle' || fh == null || Math.abs(fh - hue) < .05) fh = null;      // fh = teinte du pavillon porté, si différent du joueur
+      var b = bucketFor(sd), key = kind + '|' + Math.round(hue * 10) + '|' + b + (fh == null ? '' : '|f' + Math.round(fh * 10)), e = cache.get(key);
       if (e && e.cv) { e.t = Date.now(); return { cv: e.cv, ox: e.ox, oy: e.oy, f: sd / b }; }
       if (e) return null;                                   // déjà en préparation
       e = { cv: null, t: Date.now() }; cache.set(key, e);
       if (cache.size > MAXC) { var ks = Array.from(cache.keys()); for (var i = 0; i < ks.length / 2; i++) cache.delete(ks[i]); }
-      var simple = b <= SIMPLE_MAX, pl = palette(hue), sp = kind === 'castle' ? (simple ? castleSmallSVG(pl, b, hue) : castleSVG(pl, b, false, hue)) : (simple ? unitSmallSVG(pl, b, hue) : unitSVG(pl, b, false, hue));
+      var simple = b <= SIMPLE_MAX, pl = palette(hue), sp = kind === 'castle' ? (simple ? castleSmallSVG(pl, b, hue) : castleSVG(pl, b, false, hue)) : (simple ? unitSmallSVG(pl, b, hue, fh) : unitSVG(pl, b, false, hue, fh));
       var img = new Image();
       img.onload = function () { var cv = document.createElement('canvas'); cv.width = sp.w; cv.height = sp.h; cv.getContext('2d').drawImage(img, 0, 0, sp.w, sp.h); e.cv = cv; e.ox = sp.ox; e.oy = sp.oy; if (Pieces.onReady) Pieces.onReady(); };
       img.onerror = function () { cache.delete(key); };
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sp.svg);
       return null;
     },
-    svg: function (kind, hue, b) { var simple = b <= SIMPLE_MAX, pl = palette(hue); return (kind === 'castle' ? (simple ? castleSmallSVG(pl, b, hue) : castleSVG(pl, b, false, hue)) : (simple ? unitSmallSVG(pl, b, hue) : unitSVG(pl, b, false, hue))).svg; }   // pour les tests
+    svg: function (kind, hue, b, fh) { var simple = b <= SIMPLE_MAX, pl = palette(hue); return (kind === 'castle' ? (simple ? castleSmallSVG(pl, b, hue) : castleSVG(pl, b, false, hue)) : (simple ? unitSmallSVG(pl, b, hue, fh) : unitSVG(pl, b, false, hue, fh))).svg; }   // pour les tests
   };
   window.Pieces = Pieces;
 })();
