@@ -2605,7 +2605,7 @@ function applyFlags(log){
     if(!d.alive || d.flagOrder==null) return;
     var key=flagKeyOf(d);
     if(key===(d.flag||null)) return;
-    if(!flagAllowed(d)){ log.push('Banner refused for '+d.name+': a banner changes only if the move crosses a province border, the army is outside every province, or it stays in a province of its own player.'); return; }
+    // Allégeance (7 Dec 2026): the banner is an order of its own, incompatible with a move (the army stands still), so no border rule.
     plan.push({d:d,key:key}); co[d.id]=key||d.owner;
   });
   plan.forEach(function(p){ tryFlag(p.d,p.key,co,log); });

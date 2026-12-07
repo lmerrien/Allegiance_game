@@ -192,6 +192,7 @@ export class MapView {
   /** Destination en vigueur pour une armée (en d), ou null si elle tient. Un ordre du tour l'emporte sur la marche en cours. */
   destination(name: string): [number, number] | null {
     const a = this.disc(name); if (!a) return null;
+    if (this.orders.some((q) => q.army === name && (q.op === 'claim' || q.op === 'build' || q.op === 'disband' || q.op === 'flag'))) return null;   // un ordre sur place: pas de marche
     const o = this.orders.find((q) => q.op === 'move' && q.army === name);
     if (o) return Math.hypot(o.x! - a.x / D, o.y! - a.y / D) < 0.1 ? null : [o.x!, o.y!];
     return a.goto ? [a.goto.x / D, a.goto.y / D] : null;
@@ -199,7 +200,7 @@ export class MapView {
   private setMove(name: string, x: number, y: number) {
     const a = this.disc(name); if (!a) return;
     x = Math.max(0.5, Math.min(this.WD - 0.5, x)); y = Math.max(0.5, Math.min(this.WD - 0.5, y));
-    const rest = this.orders.filter((q) => !(q.army === name && (q.op === 'move' || q.op === 'claim' || q.op === 'build' || q.op === 'disband')));   // marcher annule claim/build/disband (la bannière reste)
+    const rest = this.orders.filter((q) => !(q.army === name && (q.op === 'move' || q.op === 'claim' || q.op === 'build' || q.op === 'disband' || q.op === 'flag')));   // marcher annule claim, build, disband et bannière
     this.orders = [...rest, { op: 'move', army: name, x: +x.toFixed(2), y: +y.toFixed(2) }];
     this.changed();
   }
@@ -263,7 +264,8 @@ export class MapView {
   /** Un order de la bannière / du claim / de la construction / de la dissolution pour toutes les armées choisies. */
   private giveOrder(id: ChipId, names: string[], extra?: { color?: string; kind?: string }) {
     const op = id === 'banner' ? 'flag' : id;
-    const rest = this.orders.filter((q) => !(q.op === op && q.army && names.includes(q.army)));
+    // les quatre ordres s'excluent entre eux et avec la marche: l'armée reste sur place
+    const rest = this.orders.filter((q) => !(q.army && names.includes(q.army) && (q.op === 'move' || q.op === op)));
     const add: Order[] = names.map((army) => id === 'banner' ? { op: 'flag', army, color: extra!.color } : id === 'claim' ? { op: 'claim', army, r: 2 } : id === 'build' ? { op: 'build', army, kind: extra!.kind } : { op: 'disband', army, on: true });
     this.orders = [...rest, ...add]; this.pop = null; this.changed();
   }
