@@ -43,6 +43,7 @@ export interface MapOptions {
   maxTiles?: number;
   onOrders?: (orders: Order[]) => void;             // la liste d'ordres a changé (à enregistrer)
   onSelect?: (armies: string[]) => void;
+  onTip?: (ev: 'select' | 'move' | 'banner' | 'stack') => void;   // moments where a one-time tip may show
   onTouchMap?: () => void;                          // premier geste sur la carte (pour ranger le tiroir)
 }
 
@@ -162,7 +163,7 @@ export class MapView {
   }
 
   select(names: string | string[] | null) {
-    this.sel = new Set(names == null ? [] : Array.isArray(names) ? names : [names]); this.pop = null; this.toast = null; this.picking = null; this.lowerNames = null;
+    this.sel = new Set(names == null ? [] : Array.isArray(names) ? names : [names]); if (this.sel.size === 1) this.opt.onTip?.('select'); this.pop = null; this.toast = null; this.picking = null; this.lowerNames = null;
     this.opt.onSelect?.([...this.sel]); this.refreshAvail(); this.schedule();
   }
 
@@ -208,7 +209,7 @@ export class MapView {
     x = Math.max(0.5, Math.min(this.WD - 0.5, x)); y = Math.max(0.5, Math.min(this.WD - 0.5, y));
     const rest = this.orders.filter((q) => !(q.army === name && (q.op === 'move' || q.op === 'claim' || q.op === 'build' || q.op === 'disband' || q.op === 'flag')));   // marcher annule claim, build, disband et bannière
     this.orders = [...rest, { op: 'move', army: name, x: +x.toFixed(2), y: +y.toFixed(2) }];
-    this.changed();
+    this.changed(); this.opt.onTip?.('move');
   }
   /** Annule la marche: retire l'ordre du tour; si l'armée marchait déjà (tour précédent), ordre de tenir sur place. */
   cancelMove(name: string) {
@@ -300,6 +301,7 @@ export class MapView {
     if (id === 'claim') this.giveOrder('claim', names);
     else if (id === 'disband') this.giveOrder('disband', names);
     else if (id === 'banner') {
+      this.opt.onTip?.('banner');
       const ch = this.bannerChoices(names[0]);
       this.pop = { kind: 'banner', items: ch.map((k) => ({ key: k, label: k, color: this.keyColor(k) })).concat([{ key: '__pick', label: t.pick }]) };
     } else {
@@ -493,7 +495,7 @@ export class MapView {
     }
     if (st) {
       if (st.list.some((a: any) => this.sel.has(a.name))) { this.select(null); return; }       // retoucher une pile choisie: la lâcher
-      if (!this.sel.size) { this.select(st.list.map((a: any) => a.name)); return; }           // rien de choisi: on choisit toute la pile
+      if (!this.sel.size) { this.select(st.list.map((a: any) => a.name)); if (st.list.length >= 2) this.opt.onTip?.('stack'); return; }           // rien de choisi: on choisit toute la pile
       // des armées sont déjà choisies: toucher une autre armée = ordre de marche vers elle (il faut d'abord lâcher les premières)
     }
     if (this.sel.size) { const w = this.toWorld(p.x, p.y); for (const n of this.sel) this.setMove(n, w[0], w[1]); }
@@ -660,7 +662,7 @@ export class MapView {
       const x0 = this.X(a.fx / D), y0 = this.Y(a.fy / D) - lift, x1 = this.X(a.x / D), y1 = this.Y(a.y / D) - lift, L = Math.hypot(x1 - x0, y1 - y0);
       const ux = (x1 - x0) / L, uy = (y1 - y0) / L, an = Math.atan2(uy, ux), c = hue(this.keys.indexOf(a.owner));
       ctx.save(); ctx.globalAlpha = a.owner === this.opt.seat ? 0.75 : 0.6; ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineCap = 'round'; ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1 - ux * 4, y1 - uy * 4); ctx.stroke();      // départ: petit rond creux; arrivée: pointe
+      ctx.setLineDash([7, 6]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1 - ux * 4, y1 - uy * 4); ctx.stroke(); ctx.setLineDash([]);      // trait pointillé; départ: petit rond creux; arrivée: pointe
       ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x0, y0, 3.5, 0, 6.3); ctx.stroke();
       const h = 9; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - h * Math.cos(an - 0.45), y1 - h * Math.sin(an - 0.45));
       ctx.lineTo(x1 - h * Math.cos(an + 0.45), y1 - h * Math.sin(an + 0.45)); ctx.closePath(); ctx.fill();

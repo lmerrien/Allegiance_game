@@ -64,6 +64,15 @@ export const en = {
     lowerHint: 'Press and hold the seal to lower the banner.',
     lowered: 'Banner lowered.',
   },
+  tips: {
+    pick: 'Tap an army to select it. Tap it again to deselect.',
+    order: 'Tap somewhere on the map to order the march.',
+    cancel: 'To cancel the march, tap the same place again.',
+    deselect: 'To deselect everything, press and hold anywhere on the map.',
+    banner: 'Choose a banner to support another realm.',
+    stack: 'A tap selects every unit of the stack. To choose one unit, press and hold.',
+    dismiss: 'Got it',
+  },
   notice: {
     byBanner: 'Realm {0} lowered the banner on your army {1}.',
     byArmy: 'Realm {0} lowered your banner on its army {1}.',

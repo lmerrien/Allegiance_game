@@ -5,6 +5,7 @@
   import { api, NoAnswer, type GameState, type Notice, type Order } from '../lib/api';
   import { MapView, hue } from '../map/MapView';
   import { t as T } from '../lib/i18n';
+  import { tipSeen, tipMark, resetTips } from '../lib/tips';
   const t = T();
 
   let { seat, token, intro = false }: { seat: string; token: string; intro?: boolean } = $props();
@@ -25,6 +26,18 @@
   let busy = $state(false);
   let now = $state(Date.now());
   let timer = 0, saveT = 0, noteTimer = 0;
+  let tip = $state<string | null>(null);
+  let tipT = 0;
+  function showTip(id: string) {
+    if (tipSeen(seat, id)) return;
+    tipMark(seat, id); tip = id; clearTimeout(tipT); tipT = window.setTimeout(() => { if (tip === id) tip = null; }, 11000);
+  }
+  function onTip(ev: 'select' | 'move' | 'banner' | 'stack') {
+    if (ev === 'select') { tipMark(seat, 'pick'); if (tip === 'pick') tip = null; showTip('order'); }
+    else if (ev === 'stack') { tipMark(seat, 'pick'); showTip('stack'); }
+    else if (ev === 'banner') showTip('banner');
+    else { tipMark(seat, 'order'); tipMark(seat, 'pick'); if (!tipSeen(seat, 'cancel')) showTip('cancel'); else showTip('deselect'); }
+  }
   let notices = $state<Notice[]>([]);
   let dismissed = $state<string[]>([]);
   const shown = $derived(notices.filter((n) => !dismissed.includes(n.at + n.army)));
@@ -79,12 +92,14 @@
     map = new MapView(canvas, {
       seat, token, maxScale: 40, maxTiles: 90,
       onOrders: persist,
+      onTip,
       onTouchMap: () => { if (open) open = false; sheet = null; },
     });
     if (new URLSearchParams(location.search).has('debug')) (window as any).__mv = map;   // test hook (?debug)
     await map.loadTiles();
     await load();
     if (intro) map.intro(3600, 26); else map.centreOnSeat(26);
+    setTimeout(() => showTip('pick'), intro ? 4000 : 800);
     timer = window.setInterval(() => (now = Date.now()), 15000);
     await pollNotices(); noteTimer = window.setInterval(pollNotices, 6000);
   });
@@ -99,7 +114,7 @@
   }
   async function restart() {
     if (busy) return; busy = true;
-    try { const s = await api.demo.reset(seat); location.replace('/?' + new URLSearchParams({ seat: s.seat, token: s.token, layout: 'phone', intro: '1' })); }
+    try { resetTips(); const s = await api.demo.reset(seat); location.replace('/?' + new URLSearchParams({ seat: s.seat, token: s.token, layout: 'phone', intro: '1' })); }
     catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : e.message; busy = false; }
   }
   function cancelOrder(o: Order) { if (o.army) map?.cancelMove(o.army); orders = map!.orders; }
@@ -116,6 +131,9 @@
   <div class="btns">
     <button class="exec" disabled={busy || !S} onclick={endTurn}>{busy ? t.table.marching : t.table.exec}</button>
   </div>
+  {#if tip}
+    <div class="tip" role="status"><span>{(t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
+  {/if}
   {#if status && !busy}<div class="status">{status}</div>{/if}
   {#if shown.length}
     <div class="notes">
@@ -194,6 +212,8 @@
   .exec:active { transform: translateY(2px); box-shadow: 0 1px 0 #4d0f07; } .exec[disabled] { opacity: .75; }
   .status { position: absolute; left: 50%; top: calc(56px + env(safe-area-inset-top)); transform: translateX(-50%); background: #4d0f07ee; color: #F4EAD0; padding: 6px 12px; border-radius: 3px; font-size: 14px; }
 
+  .tip { position: absolute; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #F4EAD0f5; color: #4A1B0C; border: 1px solid #993C1D; border-radius: 3px; padding: 8px 8px 8px 12px; font: 16px 'IM Fell English', serif; box-shadow: 0 3px 10px #000a; z-index: 5; }
+  .tip button { background: #993C1D; color: #F4EAD0; border: 0; border-radius: 3px; padding: 6px 10px; font: 14px 'IM Fell English', serif; white-space: nowrap; }
   .notes { position: absolute; left: 10px; right: 10px; top: calc(100px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
   .note { pointer-events: auto; display: flex; justify-content: space-between; gap: 10px; align-items: center; background: #F4EAD0f2; color: #4A1B0C; border: 1px solid #993C1D; border-radius: 3px; padding: 6px 8px 6px 12px; font: 15px 'IM Fell English', serif; box-shadow: 0 2px 8px #0008; }
   .note button { background: none; border: 0; font-size: 22px; line-height: 1; color: #4A1B0C; padding: 2px 6px; }
