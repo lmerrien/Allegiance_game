@@ -64,3 +64,18 @@ function disband(ctx: CanvasRenderingContext2D) {
   ctx.beginPath(); ctx.moveTo(10.5, -11); ctx.lineTo(4.4, -9.4); ctx.lineTo(6.2, -7.2); ctx.closePath(); ctx.fill(); ctx.stroke();     // spearhead
   ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-3.5, -5.5); ctx.lineTo(-6.5, -7.5); ctx.moveTo(-1, -7); ctx.lineTo(-1.5, -10.5); ctx.moveTo(-6, -3) ; ctx.lineTo(-9.5, -3.5); ctx.stroke(); // splinters
 }
+
+/** The wax seal of an act (not an order): a square red button apart from the ring, with a ring that fills while the finger holds it (p = 0..1). */
+export function drawSeal(ctx: CanvasRenderingContext2D, x: number, y: number, p: number) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.fillRect(-15, -14, 34, 34); ctx.restore();
+  ctx.lineCap = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(46,33,18,.28)'; ctx.beginPath(); ctx.arc(0, 0, 27, 0, 6.3); ctx.stroke();
+  if (p > 0) { ctx.strokeStyle = '#993C1D'; ctx.beginPath(); ctx.arc(0, 0, 27, -Math.PI / 2, -Math.PI / 2 + Math.min(1, p) * 6.2832); ctx.stroke(); }
+  ctx.beginPath(); const rr = (ctx as any).roundRect; if (rr) rr.call(ctx, -17, -17, 34, 34, 8); else ctx.rect(-17, -17, 34, 34);
+  ctx.fillStyle = p > 0 ? '#B04A28' : '#993C1D'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#4A1B0C'; ctx.stroke();
+  const pale = '#FAECE7'; ctx.strokeStyle = pale; ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(-8, -11); ctx.lineTo(-8, 11); ctx.stroke();                                                      // pole
+  ctx.beginPath(); ctx.moveTo(-8, -10); ctx.lineTo(8, -6.5); ctx.lineTo(4.5, -1); ctx.lineTo(8, 4.5); ctx.lineTo(-8, 3); ctx.closePath(); ctx.fillStyle = 'rgba(250,236,231,.35)'; ctx.fill(); ctx.stroke();   // limp cloth
+  ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(-12, 12); ctx.lineTo(12, -12); ctx.stroke();                              // struck through
+  ctx.restore();
+}

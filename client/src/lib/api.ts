@@ -8,6 +8,7 @@ export interface Order { op: string; army?: string; building?: unknown; x?: numb
 /** What the server says about one army's four orders (see engine `avail`): on = currently ordered, ok = may be ordered (or cancelled), why = reason when not. */
 export interface OrderState { on: boolean; ok: boolean; why: string | null }
 export interface Avail { banner: OrderState; claim: OrderState; build: OrderState; disband: OrderState; buildKinds?: string[]; moving: boolean; flag: string | null }
+export interface Notice { kind: 'lower'; turn: number; army: string; to: string; by: string; banner: string; owner: string; at: string }
 export interface GameState { turn: number; deadline: string | null; report: string[] | null; state: any }
 
 export class ApiError extends Error {
@@ -46,6 +47,8 @@ export const api = {
   sendOrders: (seat: string, token: string, orders: Order[], turn?: number) =>
     post<{ ok: boolean; turn: number; count: number }>('orders', { seat, token, orders, turn }, true),   // remplace toute la liste: sans danger à répéter
   avail: (seat: string, token: string, army: string, orders: Order[]) => post<Avail>('avail', { seat, token, army, orders }),
+  act: (seat: string, token: string, act: 'lower', army: string) => post<{ ok: boolean; army: string; was: string; shown: string }>('act', { seat, token, act, army }, false),   // an act is never retried blindly
+  notices: (seat: string, token: string) => call<{ turn: number; notices: Notice[] }>('notices' + qs({ seat, token })),
   demo: {
     info: () => call<DemoInfo>('demo'),
     start: (seat?: string) => post<Seat>('demo/start', { seat }),

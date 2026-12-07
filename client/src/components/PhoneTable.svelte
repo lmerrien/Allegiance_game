@@ -2,7 +2,7 @@
   // La table du téléphone: la carte occupe tout l'écran; cinq objets rangés dans un tiroir de bois.
   // Les ordres se donnent sur la carte (tirer une armée); le tiroir ne sert qu'aux documents.
   import { onMount, onDestroy } from 'svelte';
-  import { api, NoAnswer, type GameState, type Order } from '../lib/api';
+  import { api, NoAnswer, type GameState, type Notice, type Order } from '../lib/api';
   import { MapView, hue } from '../map/MapView';
   import { t as T } from '../lib/i18n';
   const t = T();
@@ -24,7 +24,20 @@
   let saving = $state(false);
   let busy = $state(false);
   let now = $state(Date.now());
-  let timer = 0, saveT = 0;
+  let timer = 0, saveT = 0, noteTimer = 0;
+  let notices = $state<Notice[]>([]);
+  let dismissed = $state<string[]>([]);
+  const shown = $derived(notices.filter((n) => !dismissed.includes(n.at + n.army)));
+  const noteText = (n: Notice) => (n.by === n.owner ? t.notice.byArmy : t.notice.byBanner).replace('{0}', n.by).replace('{1}', n.army);
+  // Notices of acts done by the other party (e.g. a banner lowered): fetched every few seconds; a new one also refreshes the board so the colour change shows.
+  async function pollNotices() {
+    try {
+      const r = await api.notices(seat, token);
+      const fresh = r.notices.length !== notices.length;
+      notices = r.notices;
+      if (fresh && map && !busy) await load(false);
+    } catch { /* hors ligne: on réessaie au prochain passage */ }
+  }
 
   const myIndex = $derived(keys.indexOf(seat));
   const left = $derived.by(() => {
@@ -68,12 +81,14 @@
       onOrders: persist,
       onTouchMap: () => { if (open) open = false; sheet = null; },
     });
+    if (new URLSearchParams(location.search).has('debug')) (window as any).__mv = map;   // test hook (?debug)
     await map.loadTiles();
     await load();
     if (intro) map.intro(3600, 26); else map.centreOnSeat(26);
     timer = window.setInterval(() => (now = Date.now()), 15000);
+    await pollNotices(); noteTimer = window.setInterval(pollNotices, 6000);
   });
-  onDestroy(() => { clearInterval(timer); clearTimeout(saveT); map?.destroy(); });
+  onDestroy(() => { clearInterval(timer); clearInterval(noteTimer); clearTimeout(saveT); map?.destroy(); });
 
   function pick(p: Prop) { sheet = sheet === p ? null : p; }
 
@@ -102,6 +117,13 @@
     <button class="exec" disabled={busy || !S} onclick={endTurn}>{busy ? t.table.marching : t.table.exec}</button>
   </div>
   {#if status && !busy}<div class="status">{status}</div>{/if}
+  {#if shown.length}
+    <div class="notes">
+      {#each shown as n (n.at + n.army)}
+        <div class="note"><span>{noteText(n)}</span><button aria-label={t.notice.dismiss} onclick={() => (dismissed = [...dismissed, n.at + n.army])}>×</button></div>
+      {/each}
+    </div>
+  {/if}
 
   {#if sheet}
     <div class="sheet" role="dialog">
@@ -172,6 +194,9 @@
   .exec:active { transform: translateY(2px); box-shadow: 0 1px 0 #4d0f07; } .exec[disabled] { opacity: .75; }
   .status { position: absolute; left: 50%; top: calc(56px + env(safe-area-inset-top)); transform: translateX(-50%); background: #4d0f07ee; color: #F4EAD0; padding: 6px 12px; border-radius: 3px; font-size: 14px; }
 
+  .notes { position: absolute; left: 10px; right: 10px; top: calc(100px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+  .note { pointer-events: auto; display: flex; justify-content: space-between; gap: 10px; align-items: center; background: #F4EAD0f2; color: #4A1B0C; border: 1px solid #993C1D; border-radius: 3px; padding: 6px 8px 6px 12px; font: 15px 'IM Fell English', serif; box-shadow: 0 2px 8px #0008; }
+  .note button { background: none; border: 0; font-size: 22px; line-height: 1; color: #4A1B0C; padding: 2px 6px; }
   .drawer { position: absolute; left: 0; right: 0; bottom: 0; transform: translateY(calc(100% - 0px)); transition: transform .35s cubic-bezier(.3,.8,.3,1);
     background: url(/img/wood.jpg) center/cover, #4A3220; border-top: 3px solid #1a0f06; box-shadow: 0 -6px 18px #000a; padding-bottom: env(safe-area-inset-bottom); }
   .drawer.open { transform: none; }

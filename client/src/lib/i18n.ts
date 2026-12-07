@@ -61,6 +61,13 @@ export const en = {
     dropped: 'Banner order dropped: the march no longer crosses a border.',
     kinds: { garrison: 'Garrison', castle: 'Castle', walls: 'Walls' } as Record<string, string>,
     crowns: 'crowns',
+    lowerHint: 'Press and hold the seal to lower the banner.',
+    lowered: 'Banner lowered.',
+  },
+  notice: {
+    byBanner: 'Realm {0} lowered the banner on your army {1}.',
+    byArmy: 'Realm {0} lowered your banner on its army {1}.',
+    dismiss: 'Dismiss',
   },
 };
 export type Text = typeof en;
