@@ -14,19 +14,28 @@ export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch('/api/' + path, {
-    cache: 'no-store',
-    ...init,
-    headers: init?.body ? { 'Content-Type': 'application/json', ...(init.headers || {}) } : init?.headers,
-  });
+/** Network failure (no answer at all): the browser's own message is "Load failed" / "Failed to fetch"; we say it plainly. */
+export class NoAnswer extends Error { constructor() { super('no answer'); } }
+
+async function call<T>(path: string, init?: RequestInit, retry = !init?.method): Promise<T> {   // lectures: une reprise; écritures: seulement si demandé
+  let res: Response;
+  try {
+    res = await fetch('/api/' + path, {
+      cache: 'no-store',
+      ...init,
+      headers: init?.body ? { 'Content-Type': 'application/json', ...(init.headers || {}) } : init?.headers,
+    });
+  } catch {
+    if (retry) { await new Promise((r) => setTimeout(r, 1500)); return call<T>(path, init, false); }   // une seule reprise
+    throw new NoAnswer();
+  }
   let body: any = null;
   try { body = await res.json(); } catch { /* réponse vide */ }
   if (!res.ok) throw new ApiError((body && body.error) || res.statusText || 'erreur', res.status);
   return body as T;
 }
-const post = <T>(path: string, data?: unknown) =>
-  call<T>(path, { method: 'POST', body: data === undefined ? undefined : JSON.stringify(data) });
+const post = <T>(path: string, data?: unknown, retry = false) =>
+  call<T>(path, { method: 'POST', body: data === undefined ? undefined : JSON.stringify(data) }, retry);
 const qs = (o: Record<string, string>) => '?' + new URLSearchParams(o).toString();
 
 export const api = {
@@ -35,12 +44,12 @@ export const api = {
   state: () => call<GameState>('state'),
   orders: (seat: string, token: string) => call<{ turn: number; orders: Order[] }>('orders' + qs({ seat, token })),
   sendOrders: (seat: string, token: string, orders: Order[], turn?: number) =>
-    post<{ ok: boolean; turn: number; count: number }>('orders', { seat, token, orders, turn }),
+    post<{ ok: boolean; turn: number; count: number }>('orders', { seat, token, orders, turn }, true),   // remplace toute la liste: sans danger à répéter
   avail: (seat: string, token: string, army: string, orders: Order[]) => post<Avail>('avail', { seat, token, army, orders }),
   demo: {
     info: () => call<DemoInfo>('demo'),
     start: () => post<Seat>('demo/start'),
     reset: () => post<Seat>('demo/reset'),
-    resolve: (token: string) => post<any>('demo/resolve', { token }),
+    resolve: (token: string) => post<any>('demo/resolve', { token }, false),
   },
 };

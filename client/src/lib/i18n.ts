@@ -16,6 +16,7 @@ export const en = {
     exec: 'End turn',
     marching: 'The lords are marching…',
     notSaved: 'Orders not saved: ',
+    noAnswer: 'The server did not answer. Your orders are saved; try again.',
     closeSheet: 'Close',
     closeDrawer: 'Put the drawer away',
     openDrawer: 'Open the drawer',

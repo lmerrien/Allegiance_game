@@ -2,7 +2,7 @@
   // La table du téléphone: la carte occupe tout l'écran; cinq objets rangés dans un tiroir de bois.
   // Les ordres se donnent sur la carte (tirer une armée); le tiroir ne sert qu'aux documents.
   import { onMount, onDestroy } from 'svelte';
-  import { api, type GameState, type Order } from '../lib/api';
+  import { api, NoAnswer, type GameState, type Order } from '../lib/api';
   import { MapView, hue } from '../map/MapView';
   import { t as T } from '../lib/i18n';
   const t = T();
@@ -47,7 +47,7 @@
     saveT = window.setTimeout(async () => {
       saving = true;
       try { await api.sendOrders(seat, token, list, S?.turn); status = ''; }
-      catch (e: any) { status = t.table.notSaved + e.message; }
+      catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : t.table.notSaved + e.message; }
       finally { saving = false; }
     }, 350);
   }
@@ -80,12 +80,12 @@
   async function endTurn() {
     if (busy) return; busy = true; status = t.table.marching;
     try { clearTimeout(saveT); await api.sendOrders(seat, token, orders, S?.turn); await api.demo.resolve(token); await load(true); status = ''; sheet = null; open = false; }
-    catch (e: any) { status = e.message; } finally { busy = false; }
+    catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : e.message; } finally { busy = false; }
   }
   async function restart() {
     if (busy) return; busy = true;
     try { const s = await api.demo.reset(); location.replace('/?' + new URLSearchParams({ seat: s.seat, token: s.token, layout: 'phone', intro: '1' })); }
-    catch (e: any) { status = e.message; busy = false; }
+    catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : e.message; busy = false; }
   }
   function cancelOrder(o: Order) { if (o.army) map?.cancelMove(o.army); orders = map!.orders; }
 </script>
