@@ -719,7 +719,7 @@ export class MapView {
     for (const it of f.items) { ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(it.x, it.y); ctx.stroke(); }
     ctx.setLineDash([]);
     for (const it of f.items) {
-      const sp = Pieces.get('unit', hueDeg(Math.max(0, it.i)), sd, it.fi != null && it.fi >= 0 ? hueDeg(it.fi) : undefined), lift = (Pieces.UNIT_LIFT || 0) * 40;
+      const sp = Pieces.get('unit', hueDeg(Math.max(0, it.i)), sd, it.fi != null && it.fi >= 0 ? hueDeg(it.fi) : undefined, it.fi != null && it.fi >= 0 ? it.fi : Math.max(0, it.i)), lift = (Pieces.UNIT_LIFT || 0) * 40;
       ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.filter = 'blur(3px)'; ctx.beginPath(); ctx.ellipse(it.x + 4, it.y + 3, 22, 12, 0, 0, 6.3); ctx.fill(); ctx.restore();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (sp) ctx.drawImage(sp.cv, it.x * dpr - sp.ox * sp.f, it.y * dpr - sp.oy * sp.f, sp.cv.width * sp.f, sp.cv.height * sp.f);
@@ -747,7 +747,7 @@ export class MapView {
         ctx.beginPath(); ctx.ellipse((px + 4) * dpr, (py + 2) * dpr, 0.55 * sd, 0.3 * sd, 0, 0, 6.2832); ctx.fill(); ctx.restore();
         px -= 2; py -= 5;
       }
-      const sp = Pieces.get(it.k, hueDeg(Math.max(0, it.i)), sd, it.fi != null && it.fi >= 0 ? hueDeg(it.fi) : undefined);   // shield, helmet and pennon in the banner's colour
+      const sp = Pieces.get(it.k, hueDeg(Math.max(0, it.i)), sd, it.fi != null && it.fi >= 0 ? hueDeg(it.fi) : undefined, it.fi != null && it.fi >= 0 ? it.fi : Math.max(0, it.i));   // arms of the shown banner   // shield, helmet and pennon in the banner's colour
       if (sp) ctx.drawImage(sp.cv, px * dpr - sp.ox * sp.f, py * dpr - sp.oy * sp.f, sp.cv.width * sp.f, sp.cv.height * sp.f);
       else {
         const lift = (it.k === 'castle' ? Pieces.CASTLE_LIFT : Pieces.UNIT_LIFT) * s, r = (it.k === 'castle' ? 0.75 : 0.5) * sd;

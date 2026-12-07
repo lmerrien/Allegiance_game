@@ -72,7 +72,45 @@
     return pts.map(function (q) { return [q[0] * UW, q[1] * VS]; });
   })();
   var dep = function (u) { return DEP * Math.max(0, 1 - Math.pow(u / HW, 2)); };
-  function figure(h, simple, fh) {
+  // ---- armoiries: une charge simple (16 formes) et une teinte (crème, or, encre), déduites du rang du royaume. La teinte du champ est celle de la bannière. ----
+  // Chaque charge: liste de polygones fermés dans un carré de ±20 (u à droite, v en haut); plusieurs polygones = évidés (règle pair-impair).
+  var ARC = function (cx, cy, r, n, a0, a1) { var o = []; for (var k = 0; k <= n; k++) { var a = a0 + (a1 - a0) * k / n; o.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return o; };
+  var RING = function (cx, cy, r) { return ARC(cx, cy, r, 24, 0, 2 * Math.PI); };
+  var STAR = function (n, R, r) { var o = []; for (var k = 0; k < 2 * n; k++) { var a = Math.PI * k / n; o.push([(k % 2 ? r : R) * Math.sin(a), (k % 2 ? r : R) * Math.cos(a)]); } return o; };
+  // croissant = cercle de rayon 19 moins un cercle décalé de rayon 16 (arc extérieur, puis arc intérieur parcouru en sens inverse)
+  var CRESCENT = function () {
+    var ro = 19, ri = 16, cx = 8, cy = 5, N = 48, out = [], inn = [];
+    for (var k = 0; k < N; k++) { var a = 2 * Math.PI * k / N, q = [ro * Math.cos(a), ro * Math.sin(a)]; if (Math.hypot(q[0] - cx, q[1] - cy) >= ri) out.push(q); }
+    for (var k2 = 0; k2 < N; k2++) { var a2 = 2 * Math.PI * k2 / N, q2 = [cx + ri * Math.cos(a2), cy + ri * Math.sin(a2)]; if (Math.hypot(q2[0], q2[1]) <= ro) inn.push(q2); }
+    var d = function (u, v) { return Math.hypot(u[0] - v[0], u[1] - v[1]); };
+    // le tableau de l'arc extérieur peut être coupé au passage de 0°: on le recale pour qu'il soit contigu
+    for (var t = 0; t < out.length && d(out[out.length - 1], out[0]) < 4; t++) out.push(out.shift());
+    var a1 = inn.concat(), a2r = inn.concat().reverse();
+    var cost = function (l) { return d(out[out.length - 1], l[0]) + d(l[l.length - 1], out[0]); };
+    return out.concat(cost(a1) <= cost(a2r) ? a1 : a2r);
+  };
+  var CHARGES = [
+    { n: 'star', p: [STAR(5, 21, 9)] },
+    { n: 'cross', p: [[[-6, 20], [6, 20], [6, 6], [20, 6], [20, -6], [6, -6], [6, -20], [-6, -20], [-6, -6], [-20, -6], [-20, 6], [-6, 6]]] },
+    { n: 'saltire', p: [[[-17, 20], [-9, 20], [0, 8], [9, 20], [17, 20], [17, 14], [8, 0], [17, -14], [17, -20], [9, -20], [0, -8], [-9, -20], [-17, -20], [-17, -14], [-8, 0], [-17, 14]]] },
+    { n: 'chevron', p: [[[-20, -4], [0, 16], [20, -4], [20, -16], [0, 4], [-20, -16]]] },
+    { n: 'crescent', p: [CRESCENT()] },
+    { n: 'roundel', p: [RING(0, 0, 15)] },
+    { n: 'ring', p: [RING(0, 0, 19), RING(0, 0, 10)] },
+    { n: 'lozenge', p: [[[0, 21], [14, 0], [0, -21], [-14, 0]]] },
+    { n: 'bend', p: [[[-20, 12], [-12, 20], [20, -12], [12, -20]]] },
+    { n: 'pale', p: [[[-7, 21], [7, 21], [7, -21], [-7, -21]]] },
+    { n: 'tower', p: [[[-14, -18], [-14, 10], [-14, 18], [-9, 18], [-9, 12], [-3, 12], [-3, 18], [3, 18], [3, 12], [9, 12], [9, 18], [14, 18], [14, 10], [14, -18], [4, -18], [4, -8], [-4, -8], [-4, -18]]] },
+    { n: 'pile', p: [[[-17, 20], [17, 20], [0, -20]]] },
+    { n: 'trefoil', p: [RING(0, 11, 8.5), RING(-10, -8, 8.5), RING(10, -8, 8.5)] },
+    { n: 'star8', p: [STAR(8, 21, 10)] },
+    { n: 'crown', p: [[[-19, -14], [-19, 10], [-9, 0], [0, 16], [9, 0], [19, 10], [19, -14]]] },
+    { n: 'sun', p: [RING(0, 0, 9)].concat([0, 1, 2, 3, 4, 5, 6, 7].map(function (k) { var a = Math.PI * k / 4, c = Math.cos(a), s = Math.sin(a); return [[12.5 * c - 4.5 * s, 12.5 * s + 4.5 * c], [22 * c, 22 * s], [12.5 * c + 4.5 * s, 12.5 * s - 4.5 * c]]; })) }
+  ];
+  var TINCT = ['#F6EBCB', '#E8C25A', '#2E2112'];                       // crème, or, encre
+  function armsOf(i) { i = i == null || i < 0 ? 0 : i; return { name: CHARGES[i % CHARGES.length].n, charge: CHARGES[i % CHARGES.length], tinct: TINCT[Math.floor(i / CHARGES.length) % TINCT.length] }; }
+
+  function figure(h, simple, fh, ai) {
     var flagged = fh != null;      // coordonnées (x,y,z) relatives au centre du dessus du pion; z vers le haut
     var f1 = function (v) { return v.toFixed(1); }, F = FS;
     var S = function (x, y, z) { return [F * x, F * y - KV * F * z]; }, SH = function (x, y, z) { return [F * x + SX * F * z, F * y + SY * F * z]; };
@@ -114,15 +152,16 @@
     o += '<path d="' + kp(1, .82) + '" fill="none" stroke="' + hsl(fc, .5, .3) + '" stroke-width="1.3" opacity=".7" stroke-linejoin="round"/>';
     // blason du joueur sur le champ (en attendant le vrai: une étoile), dans le plan du bouclier; v étiré ×1,33 pour annuler la compression verticale de la figure
     var cp = function (pts) { return 'M' + pts.map(function (q) { var t = S(XC + q[0], YS + dep(q[0]), ZC + q[1]); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z'; };
-    var star = []; for (var k = 0; k < 10; k++) { var rr = k % 2 === 0 ? 21 : 9; star.push([rr * Math.sin(Math.PI * k / 5), 5 + 1.33 * rr * Math.cos(Math.PI * k / 5)]); }
-    o += '<path d="' + cp(star) + '" fill="#F6EBCB" stroke="#5E3A1A" stroke-opacity=".7" stroke-width="1" stroke-linejoin="round"/>';
-    o += '<path d="' + cp(star) + '" fill="url(#svert)"/>';
+    var ar = armsOf(ai), edge = ar.tinct === '#2E2112' ? '#F6EBCB' : '#5E3A1A';
+    var d = ar.charge.p.map(function (poly) { return cp(poly.map(function (q) { return [q[0], 5 + 1.33 * q[1]]; })); }).join('');
+    o += '<path d="' + d + '" fill="' + ar.tinct + '" fill-rule="evenodd" stroke="' + edge + '" stroke-opacity=".7" stroke-width="1" stroke-linejoin="round"/>';
+    o += '<path d="' + d + '" fill="url(#svert)" fill-rule="evenodd"/>';
     return { sh: sh, body: o };
   }
 
-  function unitSVG(p, b, simple, h, fh) {
+  function unitSVG(p, b, simple, h, fh, ai) {
     var R = UNIT.R, wh = UNIT.T * K, ty = -wh;
-    var fg = figure(h, simple, fh);
+    var fg = figure(h, simple, fh, ai);
     var s = '<defs>' + defsCommon(p, simple) + woodDefs(h, fh) + '<clipPath id="tc"><circle r="94"/></clipPath></defs>';
     // les ombres de la figure continuent sur la table au-delà du pion: tout point est décalé de la hauteur du pion (t·0,707; 17,1 − t·0,667)
     // un seul groupe (opacité .34, flou σ4): pion et figure s'unissent sans surdensité
@@ -217,23 +256,30 @@
   var cache = new Map(), MAXC = 600;
   function bucketFor(sd) { for (var i = 0; i < BUCKETS.length; i++) if (BUCKETS[i] * 1.15 >= sd) return BUCKETS[i]; return BUCKETS[BUCKETS.length - 1]; }
   var Pieces = {
+    arms: armsOf,   // {name, charge, tinct} du royaume de rang i
+    /** Écu à plat pour les interfaces (étiquette du joueur, listes): champ à la teinte du royaume, charge de ses armoiries. */
+    armsSVG: function (i, hue, px) {
+      var ar = armsOf(i), pts = KITE.map(function (q) { return (q[0] * .8).toFixed(1) + ',' + (-q[1] * .8 + 2).toFixed(1); }).join(' ');
+      var d = ar.charge.p.map(function (poly) { return 'M' + poly.map(function (q) { return (q[0] * .8).toFixed(1) + ' ' + (-(q[1] + 3) * .8 + 2).toFixed(1); }).join('L') + 'Z'; }).join('');
+      return '<svg xmlns="http://www.w3.org/2000/svg" width="' + px + '" height="' + (px * 1.15).toFixed(0) + '" viewBox="-46 -40 92 106"><polygon points="' + pts + '" fill="' + hsl(hue, .55, .5) + '" stroke="#2E2112" stroke-width="4" stroke-linejoin="round"/><path d="' + d + '" fill="' + ar.tinct + '" fill-rule="evenodd" stroke="' + (ar.tinct === '#2E2112' ? '#F6EBCB' : '#5E3A1A') + '" stroke-opacity=".7" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+    },
     UNIT_D: 1, CASTLE_D: 1.5, UNIT_LIFT: UNIT.T * K / 200, CASTLE_LIFT: 155 * K / 200,   // hauteur du dessus au-dessus du sol, en d
     onReady: null,
-    get: function (kind, hue, sd, fh) {
+    get: function (kind, hue, sd, fh, ai) {
       if (kind === 'castle' || fh == null || Math.abs(fh - hue) < .05) fh = null;      // fh = teinte du pavillon porté, si différent du joueur
-      var b = bucketFor(sd), key = kind + '|' + Math.round(hue * 10) + '|' + b + (fh == null ? '' : '|f' + Math.round(fh * 10)), e = cache.get(key);
+      var b = bucketFor(sd), key = kind + '|' + Math.round(hue * 10) + '|' + b + (fh == null ? '' : '|f' + Math.round(fh * 10)) + (kind === 'castle' || ai == null ? '' : '|a' + ai), e = cache.get(key);
       if (e && e.cv) { e.t = Date.now(); return { cv: e.cv, ox: e.ox, oy: e.oy, f: sd / b }; }
       if (e) return null;                                   // déjà en préparation
       e = { cv: null, t: Date.now() }; cache.set(key, e);
       if (cache.size > MAXC) { var ks = Array.from(cache.keys()); for (var i = 0; i < ks.length / 2; i++) cache.delete(ks[i]); }
-      var simple = b <= SIMPLE_MAX, pl = palette(hue), sp = kind === 'castle' ? (simple ? castleSmallSVG(pl, b, hue) : castleSVG(pl, b, false, hue)) : (simple ? unitSmallSVG(pl, b, hue, fh) : unitSVG(pl, b, false, hue, fh));
+      var simple = b <= SIMPLE_MAX, pl = palette(hue), sp = kind === 'castle' ? (simple ? castleSmallSVG(pl, b, hue) : castleSVG(pl, b, false, hue)) : (simple ? unitSmallSVG(pl, b, hue, fh) : unitSVG(pl, b, false, hue, fh, ai));
       var img = new Image();
       img.onload = function () { var cv = document.createElement('canvas'); cv.width = sp.w; cv.height = sp.h; cv.getContext('2d').drawImage(img, 0, 0, sp.w, sp.h); e.cv = cv; e.ox = sp.ox; e.oy = sp.oy; if (Pieces.onReady) Pieces.onReady(); };
       img.onerror = function () { cache.delete(key); };
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sp.svg);
       return null;
     },
-    svg: function (kind, hue, b, fh) { var simple = b <= SIMPLE_MAX, pl = palette(hue); return (kind === 'castle' ? (simple ? castleSmallSVG(pl, b, hue) : castleSVG(pl, b, false, hue)) : (simple ? unitSmallSVG(pl, b, hue, fh) : unitSVG(pl, b, false, hue, fh))).svg; }   // pour les tests
+    svg: function (kind, hue, b, fh, ai) { var simple = b <= SIMPLE_MAX, pl = palette(hue); return (kind === 'castle' ? (simple ? castleSmallSVG(pl, b, hue) : castleSVG(pl, b, false, hue)) : (simple ? unitSmallSVG(pl, b, hue, fh) : unitSVG(pl, b, false, hue, fh, ai))).svg; }   // pour les tests
   };
   window.Pieces = Pieces;
 })();

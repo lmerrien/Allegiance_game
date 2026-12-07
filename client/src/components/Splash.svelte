@@ -34,7 +34,6 @@
 
   let seats = $state<{ seat: string; index: number }[]>([]);
   onMount(async () => { try { seats = (await api.demo.info()).seats ?? []; } catch { /* un seul siège par défaut */ } });
-  const swatch = (i: number) => `hsl(${((i * 137.508) % 360).toFixed(1)} 58% 47%)`;   // même teinte que la bannière du royaume sur la carte
 
   function pick(v: Layout) { layout = v; saveLayout(v); }
 
@@ -83,7 +82,7 @@
           <div class="seats">
             {#each seats as s (s.seat)}
               <button class="enter seat" onclick={() => enter(s.seat)} disabled={busy}>
-                <span class="sw" style="background:{swatch(s.index)}"></span>{busy ? '…' : t.splash.realm + ' ' + s.seat}
+                <span class="sw">{@html (window as any).Pieces.armsSVG(s.index, (s.index * 137.508) % 360, 24)}</span>{busy ? '…' : t.splash.realm + ' ' + s.seat}
               </button>
             {/each}
           </div>
@@ -143,7 +142,7 @@
   .choose { font: italic 500 clamp(16px, 2vw, 20px) 'Cormorant Garamond', 'IM Fell English', serif; color: #5a4220; margin: 0 0 10px; }
   .seats { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
   .seat { display: inline-flex; align-items: center; gap: 10px; padding: 14px 26px; }
-  .sw { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #f6e8c2; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); flex: none; }
+  .sw { display: inline-flex; line-height: 0; flex: none; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
   .foot { font: italic 14px 'IM Fell English', serif; color: #7a6338; margin: 16px 0 0; }
   .err { font: italic 15px 'IM Fell English', serif; color: #8a2a1a; margin: 12px 0 0; }
   .switch { font: italic 14px 'IM Fell English', serif; color: #7a6338; margin: 6px 0 0; }
