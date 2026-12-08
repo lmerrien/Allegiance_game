@@ -315,6 +315,7 @@
   function bucketFor(sd) { for (var i = 0; i < BUCKETS.length; i++) if (BUCKETS[i] * 1.15 >= sd) return BUCKETS[i]; return BUCKETS[BUCKETS.length - 1]; }
   var Pieces = {
     arms: armsOf,   // {name, charge, tinct} du royaume de rang i
+    shapes: function (i) { return shapesOf(armsOf(i).charge); },   // charge polygons (±21, y up), fill non-zero
     /** Écu à plat pour les interfaces (étiquette du joueur, listes): champ à la teinte du royaume, charge de ses armoiries. */
     armsSVG: function (i, hue, px) {
       var ar = armsOf(i), pts = KITE.map(function (q) { return (q[0] * .8).toFixed(1) + ',' + (-q[1] * .8 + 2).toFixed(1); }).join(' ');

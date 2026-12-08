@@ -12,7 +12,7 @@ import { TileStore } from './tiles';
 import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail } from '../lib/api';
-import { drawSeal, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawBannerMark, drawDisbandMark, drawSeal, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -642,9 +642,45 @@ export class MapView {
     this.drawOrders();
     this.drawClaims();
     this.drawPieces();
+    this.drawOrderMarks();
     this.drawDrops();
     this.drawRing();
     this.drawFan();
+  }
+
+  /** Pending banner and disband orders: one mark per distinct order beside the army, upper right, with a count when only part of a pile shares it. Claim and march have their own drawing. */
+  private drawOrderMarks() {
+    const spots = new Map<string, { g: Stack; marks: Map<string, number>; sel: boolean }>();
+    for (const g of this.stacks) for (const a of g.list) {
+      const o = this.orders.find((q) => q.army === a.name && (q.op === 'flag' || q.op === 'disband'));
+      if (!o) continue;
+      const at = Math.round(g.x) + '|' + Math.round(g.y), key = o.op === 'disband' ? '' : String(o.color === 'none' ? this.opt.seat : o.color);
+      const spot = spots.get(at) ?? { g, marks: new Map<string, number>(), sel: false };
+      spot.marks.set(key, (spot.marks.get(key) ?? 0) + 1); spot.sel ||= this.sel.has(a.name); spots.set(at, spot);
+    }
+    if (!spots.size) return;
+    const ctx = this.ctx, s = this.view.s, k = Math.max(0.8, Math.min(1.6, s / 30));    // never under about 20 px high
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    for (const [at, { g, marks, sel }] of spots) {
+      const here = this.stacks.filter((q) => Math.round(q.x) + '|' + Math.round(q.y) === at).reduce((t, q) => t + q.list.length, 0);
+      // an army near the left edge has its order ring on the right: its mark moves to the left while it is selected
+      const side = sel && g.x < Math.max(g.r, 17) + 2 * CHIP_R + 20 ? -1 : 1;
+      let x = g.x + side * (g.r * 0.8 + 8 + 11 * k);
+      const y = g.y - g.r * 0.8 - 8 * k - (sel ? 5 : 0);
+      for (const [key, n] of marks) {
+        if (!key) drawDisbandMark(ctx, x, y, k);
+        else {
+          const i = Math.max(0, this.keys.indexOf(key));
+          drawBannerMark(ctx, x, y, k, hue(i), s >= 14 ? { tinct: Pieces.arms(i).tinct, shapes: Pieces.shapes(i) } : null);
+        }
+        if (n > 1 && n < here) {          // the pile's own numeral already says it when all share the order
+          const bx = x + 9 * k, by = y + 8 * k;
+          ctx.beginPath(); ctx.arc(bx, by, 7, 0, 6.3); ctx.fillStyle = '#F2B92C'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = INK; ctx.font = '600 10px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText(String(n), bx, by + 3.5);
+        }
+        x += side * 24 * k;
+      }
+    }
   }
 
   /** L'anneau: quatre puces à places fixes autour de l'armée choisie (d'un seul côté, celui où il y a de la place). */
