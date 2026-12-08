@@ -69,6 +69,12 @@ def optionA2():
     bot=[(x0+L*i/N, yt+27+yc(i/N)+hb(i/N)) for i in range(N+1)]
     un=0.78; notch=(x0+L*un, yt+27+yc(un))
     P=top+[notch]+bot[::-1]
+    PS=P                                   # shadow polygon: NOT updated (flag raised)
+    EX=28
+    ex=lambda u: EX*(1-0.18*u)
+    top=[(x0+L*i/N, yt+27+yc(i/N)-hh(i/N)-ex(i/N)) for i in range(N+1)]
+    nu=un; notch=(x0+L*nu, ((yt+27+yc(nu)-hh(nu)-ex(nu))+(yt+27+yc(nu)+hb(nu)))/2)
+    P=top+[notch]+bot[::-1]
     print('PARAMS x0=%.3f yt=%.3f L=%g'%(x0,yt,L))
     D+=ringmask('mW',CX,YF,114,150)
     D+=ringmask('mP',CX,YF,114,150,8,54,22.5)
@@ -86,7 +92,7 @@ def optionA2():
         return (x+SX*z, YG+SY*z)
     m0=gs(px,py); m1=gs(px,py-104)
     msh='<path d="M%.1f %.1f L%.1f %.1f" stroke="#14100A" stroke-width="13.2" stroke-linecap="round" fill="none"/>'%(m0[0],m0[1],m1[0],m1[1])
-    fsh='<path d="M'+' L'.join('%.1f %.1f'%gs(*p) for p in P)+' Z" fill="#14100A"/>'
+    fsh='<path d="M'+' L'.join('%.1f %.1f'%gs(*p) for p in PS)+' Z" fill="#14100A"/>'
     S+='<g opacity="0.34" filter="url(#bs)"><path d="%s" fill="#14100A"/><path d="%s" fill="#14100A"/>%s%s</g>'%(sh,hull(k1,KR,k2,KR),msh,fsh)
     S+='<circle cx="%.1f" cy="%.1f" r="150" fill="#14100A" opacity="0.6" filter="url(#bc)"/>'%(CX+4.5,YG-4.5)
     S+='<circle cx="%g" cy="%.2f" r="150" fill="#0F1B33"/><path d="%s" fill="url(#wlb)"/>'%(CX,YG,wallpath(CX,150,YG,YF))
@@ -106,7 +112,7 @@ def optionA2():
     S+='<circle cx="%g" cy="%.2f" r="%g" fill="url(#bevb)"/><circle cx="%g" cy="%.2f" r="%g" fill="#3F67A8"/>'%(CX,yk1,KR,CX,yk1,KR-12)
     dK=-Z(KZ-WZ); dKm=-Z(KT-WZ)
     S+=sweeps('Lk',dK,dKm)+'<use href="#Tk" y="%.2f"/>'%dKm
-    S+='<path d="M%g %.1f V%.1f" stroke="#3A2A14" stroke-width="13.2" stroke-linecap="round"/>'%(px,py,py-104)
+    S+='<path d="M%g %.1f V%.1f" stroke="#3A2A14" stroke-width="13.2" stroke-linecap="round"/>'%(px,py,py-104-EX)
     d='M'+' L'.join('%.1f %.1f'%p for p in P)+' Z'
     S+='<path d="%s" fill="#6F93C9"/>'%d
     S+='@ARMS@'
