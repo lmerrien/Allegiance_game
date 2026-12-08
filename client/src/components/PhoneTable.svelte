@@ -2,9 +2,9 @@
   // La table du téléphone: la carte occupe tout l'écran; cinq objets rangés dans un tiroir de bois.
   // Les ordres se donnent sur la carte (tirer une armée); le tiroir ne sert qu'aux documents.
   import { onMount, onDestroy } from 'svelte';
-  import { api, NoAnswer, type GameState, type Notice, type Order } from '../lib/api';
-  import { MapView, hue } from '../map/MapView';
-  import { t as T } from '../lib/i18n';
+  import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge } from '../lib/api';
+  import { MapView, hue, type Ask } from '../map/MapView';
+  import { t as T, domain } from '../lib/i18n';
   import { tipSeen, tipMark, resetTips } from '../lib/tips';
   const t = T();
 
@@ -40,12 +40,47 @@
   }
   let notices = $state<Notice[]>([]);
   let dismissed = $state<string[]>([]);
-  const shown = $derived(notices.filter((n) => !dismissed.includes(n.at + n.army)));
-  const noteText = (n: Notice) => (n.by === n.owner ? t.notice.byArmy : t.notice.byBanner).replace('{0}', n.by).replace('{1}', n.army);
+  const noteKey = (n: Notice) => n.at + (n.army ?? n.kind);
+  let pledges = $state<Pledge[]>([]);
+  function keepPledges(list: Pledge[]) { pledges = list; map?.setPledges(list); }
+  // "X pledges to you" lasts only while a pledge from X is waiting.
+  const shown = $derived(notices.filter((n) => !dismissed.includes(noteKey(n)) && (n.kind !== 'pledge' || pledges.some((p) => p.from === n.by && p.to === seat))));
+  const fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((acc, x, i) => acc.replace(`{${i}}`, String(x)), s);
+  const noteText = (n: Notice) => n.kind === 'lower'
+    ? fill(n.by === n.owner ? t.notice.byArmy : t.notice.byBanner, n.by, n.army!)
+    : fill(t.notice[n.kind], n.by, domain(n.title!));
+
+  // Pledge: a hint while a gesture is under way, then a written confirmation before anything is sent.
+  let ask = $state<Ask | null>(null);
+  let hint = $state<'pickLiege' | 'pickTitle' | null>(null);
+  let sending = $state(false);
+  const card = $derived.by(() => {
+    if (!ask) return null;
+    const p = t.pledge;
+    if (ask.kind === 'pledge') return { title: fill(p.askPledge, domain(ask.name), ask.to), yes: p.doPledge, no: p.cancel, lines: [fill(p.withIt, ask.provinces, ask.to),
+      ...(ask.leaves ? [fill(p.willLeave, ask.leaves)] : []), ...(ask.ownLiege ? [fill(p.leavesOwn, domain(ask.ownLiege))] : [])] };
+    if (ask.kind === 'accept') return { title: fill(p.askAccept, ask.from), yes: p.doAccept, no: p.notNow,
+      lines: [fill(p.willReport, domain(ask.name), domain(ask.targetName), ask.provinces), ...(ask.leaves ? [fill(p.theyLeave, ask.leaves)] : [])] };
+    return { title: fill(p.askWithdraw, domain(ask.name), ask.to), yes: p.doWithdraw, no: p.keep, lines: [] as string[] };
+  });
+  function dropAsk() { ask = null; map?.clearPledge(); }
+  async function confirmAsk() {
+    if (!ask || sending) return;
+    const a = ask; sending = true;
+    try {
+      const r = await api.pledgeAct(seat, token, a.kind === 'pledge' ? { act: 'pledge', title: a.title, to: a.to }
+        : a.kind === 'accept' ? { act: 'accept', id: a.id, target: a.target } : { act: 'withdraw', id: a.id });
+      navigator.vibrate?.(30); dropAsk(); status = '';
+      keepPledges(r.pledges);
+      if (a.kind === 'accept') await load(false);
+    } catch (e: any) { dropAsk(); status = e instanceof NoAnswer ? t.table.noAnswer : e.message; setTimeout(() => (status = ''), 5000); }
+    finally { sending = false; }
+  }
   // Notices of acts done by the other party (e.g. a banner lowered): fetched every few seconds; a new one also refreshes the board so the colour change shows.
   async function pollNotices() {
     try {
-      const r = await api.notices(seat, token);
+      const [r, pl] = await Promise.all([api.notices(seat, token), api.pledges(seat, token)]);
+      keepPledges(pl.pledges);
       const fresh = r.notices.length !== notices.length;
       notices = r.notices;
       if (fresh && map && !busy) await load(false);
@@ -94,6 +129,8 @@
       onOrders: persist,
       onTip,
       onTouchMap: () => { if (open) open = false; sheet = null; },
+      onAsk: (a) => (ask = a),
+      onHint: (h) => (hint = h),
     });
     if (new URLSearchParams(location.search).has('debug')) (window as any).__mv = map;   // test hook (?debug)
     await map.loadTiles();
@@ -134,11 +171,24 @@
   {#if tip}
     <div class="tip" role="status"><span>{(t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
   {/if}
+  {#if hint && !ask}<div class="hint" role="status">{t.pledge[hint]}</div>{/if}
+  {#if card}
+    <div class="veil">
+      <div class="card" role="alertdialog" aria-modal="true" aria-label={card.title}>
+        <h3>{card.title}</h3>
+        {#each card.lines as l}<p>{l}</p>{/each}
+        <div class="choice">
+          <button class="no" disabled={sending} onclick={dropAsk}>{card.no}</button>
+          <button class="yes" disabled={sending} onclick={confirmAsk}>{card.yes}</button>
+        </div>
+      </div>
+    </div>
+  {/if}
   {#if status && !busy}<div class="status">{status}</div>{/if}
   {#if shown.length}
     <div class="notes">
-      {#each shown as n (n.at + n.army)}
-        <div class="note"><span>{noteText(n)}</span><button aria-label={t.notice.dismiss} onclick={() => (dismissed = [...dismissed, n.at + n.army])}>×</button></div>
+      {#each shown as n (noteKey(n))}
+        <div class="note"><span>{noteText(n)}</span><button aria-label={t.notice.dismiss} onclick={() => (dismissed = [...dismissed, noteKey(n)])}>×</button></div>
       {/each}
     </div>
   {/if}
@@ -217,6 +267,15 @@
   .notes { position: absolute; left: 10px; right: 10px; top: calc(100px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
   .note { pointer-events: auto; display: flex; justify-content: space-between; gap: 10px; align-items: center; background: #F4EAD0f2; color: #4A1B0C; border: 1px solid #993C1D; border-radius: 3px; padding: 6px 8px 6px 12px; font: 15px 'IM Fell English', serif; box-shadow: 0 2px 8px #0008; }
   .note button { background: none; border: 0; font-size: 22px; line-height: 1; color: #4A1B0C; padding: 2px 6px; }
+  .hint { position: absolute; left: 12px; right: 12px; bottom: calc(40px + env(safe-area-inset-bottom)); text-align: center; background: #4d0f07ee; color: #F4EAD0; padding: 8px 12px; border-radius: 3px; font: 15px 'IM Fell English', serif; pointer-events: none; z-index: 4; }
+  .veil { position: absolute; inset: 0; background: #140c0466; display: grid; place-items: center; padding: 20px; z-index: 10; }
+  .card { width: 100%; max-width: 340px; padding: 18px; background: url(/img/parchment.jpg) center/cover, #F4EAD0; border: 1px solid #6B4A20; border-radius: 4px; box-shadow: 0 8px 28px #000c; font: 16px 'IM Fell English', serif; }
+  .card h3 { margin: 0 0 8px; font: 19px 'Uncial Antiqua', serif; line-height: 1.3; color: #4d0f07; }
+  .card p { margin: 6px 0; }
+  .choice { display: flex; gap: 10px; margin-top: 16px; }
+  .choice button { flex: 1; padding: 12px; border-radius: 4px; font: 16px 'Uncial Antiqua', serif; }
+  .choice .yes { background: #8E1A0E; color: #F4EAD0; border: 1px solid #4d0f07; }
+  .choice .no { background: none; color: #4d0f07; border: 1px solid #6B4A20; }
   .drawer { position: absolute; left: 0; right: 0; bottom: 0; transform: translateY(calc(100% - 0px)); transition: transform .35s cubic-bezier(.3,.8,.3,1);
     background: url(/img/wood.jpg) center/cover, #4A3220; border-top: 3px solid #1a0f06; box-shadow: 0 -6px 18px #000a; padding-bottom: env(safe-area-inset-bottom); }
   .drawer.open { transform: none; }

@@ -10,7 +10,8 @@ export interface ClaimPreview { ok: boolean; why?: string | null; cells?: number
 /** What the server says about one army's four orders (see engine `avail`): on = currently ordered, ok = may be ordered (or cancelled), why = reason when not. */
 export interface OrderState { on: boolean; ok: boolean; why: string | null }
 export interface Avail { banner: OrderState; claim: OrderState; build: OrderState; disband: OrderState; buildKinds?: string[]; moving: boolean; flag: string | null }
-export interface Notice { kind: 'lower'; turn: number; army: string; to: string; by: string; banner: string; owner: string; at: string }
+export interface Notice { kind: 'lower' | 'pledge' | 'withdraw' | 'accept' | 'left'; turn: number; to: string; by: string; at: string; army?: string; banner?: string; owner?: string; title?: string }
+export interface Pledge { id: number; from: string; to: string; tid: string }
 export interface GameState { turn: number; deadline: string | null; report: string[] | null; state: any }
 
 export class ApiError extends Error {
@@ -51,6 +52,9 @@ export const api = {
   claimPreview: (seat: string, token: string, army: string, pts: [number, number][]) => post<ClaimPreview>('claim-preview', { seat, token, army, pts }),
   avail: (seat: string, token: string, army: string, orders: Order[]) => post<Avail>('avail', { seat, token, army, orders }),
   act: (seat: string, token: string, act: 'lower', army: string) => post<{ ok: boolean; army: string; was: string; shown: string }>('act', { seat, token, act, army }, false),   // an act is never retried blindly
+  pledges: (seat: string, token: string) => call<{ turn: number; pledges: Pledge[] }>('pledges' + qs({ seat, token })),
+  pledgeAct: (seat: string, token: string, data: { act: 'pledge'; title: string; to: string } | { act: 'withdraw'; id: number } | { act: 'accept'; id: number; target: string }) =>
+    post<{ ok: boolean; pledges: Pledge[] }>('act', { seat, token, ...data }, false),
   notices: (seat: string, token: string) => call<{ turn: number; notices: Notice[] }>('notices' + qs({ seat, token })),
   demo: {
     info: () => call<DemoInfo>('demo'),

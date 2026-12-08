@@ -11,8 +11,8 @@
 import { TileStore } from './tiles';
 import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
 import { api } from '../lib/api';
-import type { GameState, Order, Avail } from '../lib/api';
-import { drawSeal, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import type { GameState, Order, Avail, Pledge } from '../lib/api';
+import { drawSeal, drawLetter, drawPledgeSeal, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -48,6 +48,11 @@ function cellShape(cells: number[], gw: number): Shape {
   return { edge, fill };
 }
 interface Hit { x: number; y: number; r: number; act: () => void; hold?: string[] }
+/** What the written confirmation card must say before a pledge act is sent. */
+export type Ask =
+  | { kind: 'pledge'; title: string; name: string; to: string; provinces: number; leaves: string | null; ownLiege: string | null }
+  | { kind: 'accept'; id: number; target: string; targetName: string; from: string; name: string; provinces: number; leaves: string | null }
+  | { kind: 'withdraw'; id: number; name: string; to: string };
 const HOLD_MS = 800;                                  // press-and-hold time of an act's seal
 
 export interface MapOptions {
@@ -59,6 +64,8 @@ export interface MapOptions {
   onSelect?: (armies: string[]) => void;
   onTip?: (ev: 'select' | 'move' | 'banner' | 'stack') => void;   // moments where a one-time tip may show
   onTouchMap?: () => void;                          // premier geste sur la carte (pour ranger le tiroir)
+  onAsk?: (ask: Ask) => void;                       // a pledge act awaits the written confirmation
+  onHint?: (hint: 'pickLiege' | 'pickTitle' | null) => void;
 }
 
 export class MapView {
@@ -108,6 +115,15 @@ export class MapView {
   private drops: { x: number; y: number; fi: number; t0: number }[] = [];   // banners falling off an army
   private picking: string[] | null = null;        // « choisir sur la carte »: armées auxquelles on donnera la bannière touchée
 
+  // pledge: title of mine being offered; castle whose titles are shown; received pledge being read
+  private pledges: Pledge[] = [];
+  private offering: string | null = null;
+  private bsel: number | null = null;
+  private reading: Pledge | null = null;
+  private provGrid: Int16Array | null = null;
+  private lit = new Map<string, { shape: Shape; n: number }>();
+  private shields = new Map<number, HTMLImageElement>();
+
   constructor(private canvas: HTMLCanvasElement, private opt: MapOptions) {
     this.ctx = canvas.getContext('2d')!;
     this.maxScale = opt.maxScale ?? 80;
@@ -156,6 +172,14 @@ export class MapView {
     const rgb = [...Array(keys.length).keys()].map((i) => hslRgb(hueDeg(i), .58, .47));
     this.wash = realmWash(land, GW, rgb); this.borders = borderPaths(land, GW, keys.length);
     for (const n of [...this.sel]) if (!S.state.discs.some((d: any) => d.name === n)) this.sel.delete(n);
+    this.provGrid = null; this.lit.clear();
+    if (this.offering && this.titles()[this.offering]?.holder !== this.opt.seat) this.endPledge();
+    this.schedule();
+  }
+
+  setPledges(list: Pledge[]) {
+    this.pledges = list;
+    if (this.reading && !list.some((p) => p.id === this.reading!.id)) this.endPledge();
     this.schedule();
   }
 
@@ -184,6 +208,7 @@ export class MapView {
 
   select(names: string | string[] | null) {
     this.claimDraw = null;
+    this.endPledge();
     this.sel = new Set(names == null ? [] : Array.isArray(names) ? names : [names]); if (this.sel.size === 1) this.opt.onTip?.('select'); this.pop = null; this.toast = null; this.picking = null; this.lowerNames = null;
     this.opt.onSelect?.([...this.sel]); this.refreshAvail(); this.schedule();
   }
@@ -485,6 +510,139 @@ export class MapView {
     return best;
   }
 
+  // ---------- serment (pledge): titres, lettres, liens ----------
+  private titles(): Record<string, any> { return this.S?.state.led?.titles || {}; }
+  private building(id: number) { return this.S?.state.structures.find((b: any) => b.id === id); }
+  private titlesSeatedAt(id: number): string[] { const T = this.titles(); return Object.keys(T).filter((k) => T[k].seat === id).sort((a, b) => T[b].rank - T[a].rank); }
+  /** A title and every title below it. */
+  private covered(tid: string): string[] {
+    const T = this.titles(), out = [tid];
+    for (let i = 0; i < out.length; i++) for (const k in T) if (String(T[k].parent) === out[i] && !out.includes(k)) out.push(k);
+    return out;
+  }
+  private liegeOf(tid: string): any { const T = this.titles(), p = T[tid]?.parent; return p == null ? null : T[p] || null; }
+  /** The castle that stands for a realm: the seat of its highest title, else any of its buildings. */
+  private capitalOf(realm: string) {
+    const T = this.titles(), best = Object.keys(T).filter((k) => T[k].holder === realm).sort((a, b) => T[b].rank - T[a].rank)[0];
+    return (best && this.building(T[best].seat)) || this.S?.state.structures.find((b: any) => b.owner === realm);
+  }
+  private provincesOf(tid: string): { shape: Shape; n: number } {
+    let hit = this.lit.get(tid); if (hit) return hit;
+    const gw = this.WD * 8;
+    if (!this.provGrid) { const a = this.S!.state.prov, g = new Int16Array(gw * gw); let k = 0; for (let i = 0; i < a.length; i += 2) { g.fill(a[i], k, k + a[i + 1]); k += a[i + 1]; } this.provGrid = g; }
+    const T = this.titles(), ids = new Set<number>(this.covered(tid).map((k) => T[k].province).filter((p) => p != null).map(Number));
+    const cells: number[] = []; for (let c = 0; c < this.provGrid.length; c++) if (ids.has(this.provGrid[c])) cells.push(c);
+    hit = { shape: cellShape(cells, gw), n: ids.size }; this.lit.set(tid, hit); return hit;
+  }
+  private endPledge() {
+    if (this.offering || this.reading) this.opt.onHint?.(null);
+    this.offering = null; this.reading = null; this.bsel = null; this.schedule();
+  }
+  /** Drop whatever pledge gesture is under way (after the card is answered). */
+  clearPledge() { this.endPledge(); }
+
+  /** My own title is picked: next, the liege's castle. */
+  private offer(tid: string) {
+    this.select(null); this.offering = tid; this.opt.onHint?.('pickLiege'); this.schedule();
+  }
+  private askPledge(to: string) {
+    const tid = this.offering!, T = this.titles(), L = this.liegeOf(tid);
+    this.opt.onAsk?.({ kind: 'pledge', title: tid, name: T[tid].name, to, provinces: this.provincesOf(tid).n,
+      leaves: L && L.holder !== this.opt.seat && L.holder !== to ? L.holder : null, ownLiege: L && L.holder === this.opt.seat ? L.name : null });
+  }
+  private tapLetter(p: Pledge) {
+    const T = this.titles();
+    this.select(null);
+    if (p.from === this.opt.seat) { this.opt.onAsk?.({ kind: 'withdraw', id: p.id, name: T[p.tid]?.name || '', to: p.to }); return; }
+    this.reading = p; this.opt.onHint?.('pickTitle'); this.schedule();
+  }
+  private askAccept(target: string) {
+    const p = this.reading!, T = this.titles(), L = this.liegeOf(p.tid);
+    this.opt.onAsk?.({ kind: 'accept', id: p.id, target, targetName: T[target].name, from: p.from, name: T[p.tid].name, provinces: this.provincesOf(p.tid).n,
+      leaves: L && L.holder !== this.opt.seat ? L.holder : null });
+  }
+  private buildingAt(p: { x: number; y: number }): any {
+    let best: any = null, bd = 1e9; const s = this.view.s;
+    for (const b of this.S!.state.structures) {
+      const d = Math.hypot(this.X(b.x / D) - p.x, this.Y(b.y / D) - 0.35 * s - p.y);
+      if (d < Math.max(HIT, 0.9 * s) && d < bd) { best = b; bd = d; }
+    }
+    return best;
+  }
+
+  private shield(realm: string): HTMLImageElement {
+    const i = Math.max(0, this.keys.indexOf(realm));
+    let im = this.shields.get(i);
+    if (!im) { im = new Image(); im.onload = () => this.schedule(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(Pieces.armsSVG(i, hueDeg(i), 64)); this.shields.set(i, im); }
+    return im;
+  }
+  /** A row of title shields, each with its name, centred above (cx, y). act: what a tap on a shield does (none = shown only). */
+  private drawTitles(tids: string[], cx: number, y: number, act?: (tid: string) => void) {
+    const ctx = this.ctx, T = this.titles(), w = 92, tot = tids.length * w;
+    const x0 = Math.max(4, Math.min(this.cw - tot - 4, cx - tot / 2)), top = Math.max(54, y);
+    tids.forEach((tid, k) => {
+      const x = x0 + k * w + w / 2, t = T[tid], im = this.shield(t.holder);
+      if (act) { ctx.beginPath(); ctx.arc(x, top + 18, 24, 0, 6.3); ctx.fillStyle = 'rgba(244,234,208,.92)'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.stroke(); }
+      if (im.complete && im.naturalWidth) ctx.drawImage(im, x - 15, top, 30, 35);
+      ctx.save(); ctx.font = '11px "IM Fell English", serif'; ctx.textAlign = 'center';
+      const [kind, ...rest] = String(t.name).split(' of '), lines = rest.length ? [kind + ' of', rest.join(' of ')] : [kind];
+      const lw = Math.min(w - 4, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 10);
+      ctx.fillStyle = 'rgba(244,234,208,.94)'; ctx.fillRect(x - lw / 2, top + 44, lw, lines.length * 12 + 5);
+      ctx.fillStyle = INK; lines.forEach((l, n) => ctx.fillText(l, x, top + 55 + n * 12, w - 8)); ctx.restore();
+      if (act) this.hits.push({ x, y: top + 22, r: 30, act: () => act(tid) });
+    });
+  }
+  private cord(a: any, b: any, color: string, strong: boolean) {
+    const ctx = this.ctx, x0 = this.X(a.x / D), y0 = this.Y(a.y / D), x1 = this.X(b.x / D), y1 = this.Y(b.y / D);
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - Math.min(60, Math.hypot(x1 - x0, y1 - y0) * 0.18);
+    ctx.save(); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(mx, my, x1, y1); ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(46,33,18,.55)'; ctx.lineWidth = strong ? 4.5 : 3; ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = strong ? 2.5 : 1.5; ctx.stroke(); ctx.restore();
+  }
+  /** Allegiance on the map: pennants on vassal castles, cords, sealed letters, title shields and the pledge seal. */
+  private drawAllegiance() {
+    if (!this.S) return;
+    const ctx = this.ctx, s = this.view.s, T = this.titles(), me = this.opt.seat;
+    const quiet = !!(this.fan || this.pop || this.picking || this.claimDraw);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (s >= 9) for (const tid in T) {                  // a vassal's seat carries its liege's arms
+      const L = this.liegeOf(tid), b = this.building(T[tid].seat); if (!L || !b || L.holder === T[tid].holder) continue;
+      const x = this.X(b.x / D) + 0.7 * s, y = this.Y(b.y / D) - 0.9 * s, w = Math.max(14, Math.min(24, 0.7 * s)), im = this.shield(L.holder);
+      if (im.complete && im.naturalWidth) ctx.drawImage(im, x - w / 2, y - w / 2, w, w * 1.15);
+    }
+    const lit = this.offering || this.reading?.tid;
+    if (lit && T[lit]) this.paintShape(this.provincesOf(lit).shape, Math.max(0, this.keys.indexOf(T[lit].holder)), 0.38, 2.6, false);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const bsel = this.bsel != null ? this.building(this.bsel) : null;
+    if (bsel && !quiet) for (const tid of this.titlesSeatedAt(bsel.id)) {      // cords up to the liege and down to the vassals
+      const L = this.liegeOf(tid), lb = L && this.building(L.seat); if (lb && lb !== bsel) this.cord(bsel, lb, '#E8C25A', true);
+      for (const k in T) if (String(T[k].parent) === tid) { const vb = this.building(T[k].seat); if (vb && vb !== bsel) this.cord(vb, bsel, '#E8C25A', false); }
+    }
+    const stacked: Record<string, number> = {};
+    for (const p of this.pledges) {
+      const t = T[p.tid], from = t && this.building(t.seat), to = this.capitalOf(p.to); if (!from || !to) continue;
+      this.cord(from, to, '#F4EAD0', false);
+      const k = (stacked[to.id] = (stacked[to.id] || 0) + 1) - 1;
+      const x = this.X(to.x / D) - Math.max(26, 0.9 * s) - k * 34, y = this.Y(to.y / D) - Math.max(20, 0.8 * s);
+      drawLetter(ctx, x, y, this.reading?.id === p.id);
+      if (!quiet) this.hits.push({ x, y, r: 22, act: () => this.tapLetter(p) });
+    }
+    if (quiet) return;
+    if (this.reading) {                                 // my titles, any of which may receive it
+      const cap = this.capitalOf(me), mine = Object.keys(T).filter((k) => T[k].holder === me).sort((a, b) => T[b].rank - T[a].rank);
+      if (cap) this.drawTitles(mine, this.X(cap.x / D), this.Y(cap.y / D) - Math.max(20, 0.8 * s) - 108, (tid) => this.askAccept(tid));
+    }
+    if (!bsel) return;
+    const bx = this.X(bsel.x / D), by = this.Y(bsel.y / D), tids = this.titlesSeatedAt(bsel.id);
+    const above = by - Math.max(22, 0.9 * s) - (this.sel.size ? 128 : 80);       // clear of the order ring when the garrison is selected too
+    if (tids.length) this.drawTitles(tids, bx, above, bsel.owner === me && !this.offering ? (tid) => this.offer(tid) : undefined);
+    if (this.offering && bsel.owner !== me) {
+      const sy = Math.min(this.ch - 90, by + Math.max(34, 0.8 * s) + 18);
+      drawPledgeSeal(ctx, bx, sy);
+      this.hits.push({ x: bx, y: sy, r: 28, act: () => this.askPledge(bsel.owner) });
+    }
+  }
+
   // ---------- gestes ----------
   private ownStackAt(p: { x: number; y: number }): Stack | null {
     let best: Stack | null = null, bd = 1e9;
@@ -600,7 +758,21 @@ export class MapView {
       this.fan = null; if (hit) this.select([hit.name]); else this.schedule();
       return;
     }
+    if (this.offering) {                             // looking for the liege: a castle of another realm; anything else gives up
+      const b = this.buildingAt(p);
+      if (b && b.owner !== this.opt.seat) { this.bsel = b.id; this.schedule(); } else this.endPledge();
+      return;
+    }
+    if (this.reading) { this.endPledge(); return; }
     const st = this.ownStackAt(p), cross = this.crossAt(p);
+    if (!this.sel.size) {                            // a castle shows its titles (mine can then be offered); armies inside are selected too
+      const b = this.buildingAt(p);
+      if (b && !(b.owner !== this.opt.seat && this.wearerAt(p))) {
+        if (st && st.inb === b) { this.select(st.list.map((a: any) => a.name)); this.bsel = b.id; if (st.list.length >= 2) this.opt.onTip?.('stack'); this.schedule(); return; }
+        if (!st) { this.bsel = this.bsel === b.id ? null : b.id; this.lowerNames = null; this.schedule(); return; }
+      }
+    }
+    if (this.bsel != null) { this.bsel = null; this.schedule(); }
     const fw = !st && !this.sel.size ? this.wearerAt(p) : null;                 // an army of another realm flying my banner: offer the seal
     if (fw) { this.lowerNames = fw.list.filter((a: any) => this.lowerable(a)).map((a: any) => a.name); this.toast = null; this.schedule(); return; }
     if (this.lowerNames) { this.lowerNames = null; this.schedule(); }
@@ -644,6 +816,7 @@ export class MapView {
     this.drawPieces();
     this.drawDrops();
     this.drawRing();
+    this.drawAllegiance();
     this.drawFan();
   }
 

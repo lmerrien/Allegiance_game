@@ -79,3 +79,24 @@ export function drawSeal(ctx: CanvasRenderingContext2D, x: number, y: number, p:
   ctx.strokeStyle = pale; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-12, 12); ctx.lineTo(12, -12); ctx.stroke();   // struck through
   ctx.restore();
 }
+
+/** A folded letter closed by a red wax seal: a pledge in waiting. Drawn centred on (0,0), about 30 × 22. */
+export function drawLetter(ctx: CanvasRenderingContext2D, x: number, y: number, strong: boolean) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.fillRect(-13, -8, 30, 22); ctx.restore();
+  ink(ctx, strong ? 2.4 : 1.4); ctx.fillStyle = PANEL; ctx.beginPath(); ctx.rect(-15, -11, 30, 22); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-15, -11); ctx.lineTo(0, 2); ctx.lineTo(15, -11); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 2, 5.5, 0, 6.3); ctx.fillStyle = '#993C1D'; ctx.fill(); ctx.strokeStyle = '#4A1B0C'; ctx.stroke();
+  ctx.restore();
+}
+
+/** The pledge act's seal: square and red like every act, with a letter on it. A tap opens the written confirmation. */
+export function drawPledgeSeal(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.fillRect(-15, -14, 34, 34); ctx.restore();
+  ctx.beginPath(); const rr = (ctx as any).roundRect; if (rr) rr.call(ctx, -17, -17, 34, 34, 8); else ctx.rect(-17, -17, 34, 34);
+  ctx.fillStyle = '#993C1D'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#4A1B0C'; ctx.stroke();
+  const pale = '#FAECE7'; ctx.strokeStyle = pale; ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.rect(-11, -8, 22, 16); ctx.moveTo(-11, -8); ctx.lineTo(0, 2); ctx.lineTo(11, -8); ctx.stroke();
+  ctx.restore();
+}
