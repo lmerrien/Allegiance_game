@@ -7,7 +7,7 @@
 
 <script lang="ts">
   // A document laid on the table: a sheet of the same paper as the map (same deckled edge, same ink),
-  // rolled at the top and bottom, with an illuminated capital, unrolling from top to bottom. Reusable by every menu.
+  // rolled at the top and bottom, with an illuminated capital, unrolling from top to bottom and rolling back up when closed. Reusable by every menu.
   import type { Snippet } from 'svelte';
   import { deckle } from '../lib/deckle';
 
@@ -18,14 +18,43 @@
   let late = $state(false);
   $effect(() => { const id = setTimeout(() => (late = true), 1200); return () => clearTimeout(id); });
 
+  let shown = $state(false);                                          // once laid out it stays, even if `ready` goes back while closing
+  $effect(() => { if (ready || late) shown = true; });
+
+  // Closing: the bottom roll climbs back up, from wherever the sheet is. A script animation, so it takes over from the CSS one.
+  // It runs however the sheet is dismissed (cross, map, drawer, end of turn); reopening half-way cancels it.
+  const ROLL = 420;
+  let rolling: Animation[] = [];
+  // Svelte keeps the sheet in place for as long as this says; the movement itself is started by the events below,
+  // which fire at every closing (a transition function is only asked once, so a second closing would not move).
+  const linger = (_: Element) => ({ duration: shown && !matchMedia('(prefers-reduced-motion: reduce)').matches ? ROLL : 0 });
+  const instant = (_: Element) => ({ duration: 0 });
+  function rollUp(e: Event) {
+    const node = e.currentTarget as HTMLElement;
+    const doc = node.querySelector<HTMLElement>('.doc'), sheet = node.querySelector<HTMLElement>('.unroll'), roll = node.querySelector<HTMLElement>('.bottom');
+    if (!doc || !sheet || !roll || !linger(node).duration) return;
+    const how: KeyframeAnimationOptions = { duration: ROLL, easing: 'cubic-bezier(.5,.05,.7,.4)', fill: 'forwards' };
+    const clip = getComputedStyle(sheet).clipPath, from = getComputedStyle(roll).bottom;
+    doc.style.pointerEvents = 'none';
+    rolling = [
+      sheet.animate([{ clipPath: clip === 'none' ? 'inset(0px -8px 0px -8px)' : clip }, { clipPath: 'inset(0px -8px calc(100% - 24px) -8px)' }], how),
+      roll.animate([{ bottom: from }, { bottom: 'calc(100% - 36px)' }], how),
+      doc.animate([{ opacity: 1 }, { opacity: 1, offset: .82 }, { opacity: 0 }], { duration: ROLL, fill: 'forwards' }),
+    ];
+  }
+  function stay(e: Event) {
+    rolling.forEach((a) => a.cancel()); rolling = [];
+    (e.currentTarget as HTMLElement).querySelector<HTMLElement>('.doc')?.style.removeProperty('pointer-events');
+  }
+
   let w = $state(0), h = $state(0);
   // The map sheet's own deckled edge; its top and bottom are hidden under the rolls.
   const edge = $derived(w > 40 && h > 60 ? deckle(w - 8, h - 4, 33) : '');
   const uid = $props.id();
 </script>
 
-<div class="wrap">
-  <div class="doc" class:waiting={!ready && !late} role="dialog" aria-label={initial + title} bind:clientWidth={w} bind:clientHeight={h}
+<div class="wrap" in:instant|global out:linger|global onintrostart={stay} onoutrostart={rollUp}>
+  <div class="doc" class:waiting={!shown} role="dialog" aria-label={initial + title} bind:clientWidth={w} bind:clientHeight={h}
     style:--paper="url({PAPER})" style:--pw="{PW}px" style:--ph="{PH}px">
     <div class="unroll">
       {#if edge}
