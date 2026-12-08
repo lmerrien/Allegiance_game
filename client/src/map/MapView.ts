@@ -779,10 +779,11 @@ export class MapView {
       const x0 = this.X(a.fx / D), y0 = this.Y(a.fy / D) - lift, x1 = this.X(a.x / D), y1 = this.Y(a.y / D) - lift, L = Math.hypot(x1 - x0, y1 - y0);
       const ux = (x1 - x0) / L, uy = (y1 - y0) / L, an = Math.atan2(uy, ux), c = hue(this.keys.indexOf(a.owner));
       ctx.save(); ctx.globalAlpha = a.owner === this.opt.seat ? 0.75 : 0.6; ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineCap = 'round'; ctx.lineWidth = 2.6;
-      ctx.setLineDash([7, 6]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1 - ux * 4, y1 - uy * 4); ctx.stroke(); ctx.setLineDash([]);      // trait pointillé; départ: petit rond creux; arrivée: pointe
+      const rim = Math.max(14, 0.5 * s + 4), tx = x1 - ux * rim, ty = y1 - uy * rim;      // la pointe s'arrête au bord du pion, pour rester visible
+      if (L > rim + 6) { ctx.setLineDash([7, 6]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(tx - ux * 6, ty - uy * 6); ctx.stroke(); ctx.setLineDash([]); }      // trait pointillé; départ: petit rond creux; arrivée: pointe
       ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x0, y0, 3.5, 0, 6.3); ctx.stroke();
-      const h = 9; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - h * Math.cos(an - 0.45), y1 - h * Math.sin(an - 0.45));
-      ctx.lineTo(x1 - h * Math.cos(an + 0.45), y1 - h * Math.sin(an + 0.45)); ctx.closePath(); ctx.fill();
+      const h = 11; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - h * Math.cos(an - 0.45), ty - h * Math.sin(an - 0.45));
+      ctx.lineTo(tx - h * Math.cos(an + 0.45), ty - h * Math.sin(an + 0.45)); ctx.closePath(); ctx.fill();
       ctx.restore();
     }
   }
