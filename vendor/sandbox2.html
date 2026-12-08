@@ -591,13 +591,100 @@ function partUnchallenged(pid,forColor){
   return true;
 }
 
+/* ---- Allégeance: the proposed claim (one tap, no drawing) ----
+   Six points on the 2.5 d circle, unevenly spaced, joined by straight lines. A foreign building or army cuts the shape
+   with a straight edge in front of it. The result is one piece, without holes (the 1 d circle itself is never cut).
+   The points depend only on the turn, the army and where it stands, so asking again gives the same shape. */
+function claimRandom(d){
+  var key=turnNo+'|'+d.name+'|'+Math.round(d.x)+'|'+Math.round(d.y), h=2166136261;
+  for(var i=0;i<key.length;i++){ h^=key.charCodeAt(i); h=Math.imul(h,16777619); }
+  return function(){ h=(h+0x6D2B79F5)|0; var t=Math.imul(h^(h>>>15),1|h); t^=t+Math.imul(t^(t>>>7),61|t); return ((t^(t>>>14))>>>0)/4294967296; };
+}
+function cutPoly(pts,cx,cy,ux,uy,h){      // keep the side where (p-c).u <= h
+  var out=[];
+  function f(p){ return (p[0]-cx)*ux+(p[1]-cy)*uy-h; }
+  for(var i=0;i<pts.length;i++){
+    var a=pts[i], b=pts[(i+1)%pts.length], fa=f(a), fb=f(b);
+    if(fa<=0) out.push(a);
+    if(fa*fb<0){ var t=fa/(fa-fb); out.push([a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1])]); }
+  }
+  return out;
+}
+function claimPolygon(d){
+  var rnd=claimRandom(d), step=Math.PI/3, a0=rnd()*2*Math.PI, pts=[], i;
+  for(i=0;i<6;i++){ var a=a0+i*step+(rnd()*0.6-0.3)*step; pts.push([d.x+CLAIM_MAX*Math.cos(a), d.y+CLAIM_MAX*Math.sin(a)]); }
+  function cut(x,y,rad){
+    var k=Math.hypot(x-d.x,y-d.y); if(k<1 || k-rad>=CLAIM_MAX) return;
+    pts=cutPoly(pts,d.x,d.y,(x-d.x)/k,(y-d.y)/k,k-rad);
+  }
+  var standing=null;
+  structures.forEach(function(st){
+    if(st.owner===shown(d)) return;
+    if(!standing && Math.hypot(st.x-d.x,st.y-d.y)<=0.25*D){ standing=st; return; }
+    cut(st.x, st.y, BR/Math.cos(Math.PI/buildingSides(st.kind))+CELL);
+  });
+  discs.forEach(function(e){ if(e.alive && shown(e)!==shown(d)) cut(e.x, e.y, R); });
+  return pts;
+}
+function mainPiece(d,cells){             // the 4-connected part under the army
+  var left=new Set(cells), best=null, bestScore=-1;
+  while(left.size){
+    var first=left.values().next().value, part=[first], under=0; left.delete(first);
+    for(var i=0;i<part.length;i++){
+      var c=part[i], gx=c%GW, gy=(c-gx)/GW;
+      if(Math.hypot(gx*CELL+CELL/2-d.x, gy*CELL+CELL/2-d.y)<=R) under++;
+      [gx>0?c-1:-1, gx<GW-1?c+1:-1, gy>0?c-GW:-1, gy<GH-1?c+GW:-1].forEach(function(n){ if(n>=0 && left.has(n)){ left.delete(n); part.push(n); } });
+    }
+    var score=under*1e6+part.length;
+    if(score>bestScore){ bestScore=score; best=part; }
+  }
+  return new Set(best||[]);
+}
+function holesOf(cells){                 // ground enclosed by the claim, one list of cells per hole
+  if(!cells.size) return [];
+  var x0=GW, x1=0, y0=GH, y1=0;
+  cells.forEach(function(c){ var x=c%GW, y=(c-x)/GW; x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); });
+  x0--; x1++; y0--; y1++;
+  var w=x1-x0+1, h=y1-y0+1, seen=new Uint8Array(w*h), holes=[];
+  cells.forEach(function(c){ var x=c%GW, y=(c-x)/GW; seen[(y-y0)*w+x-x0]=1; });
+  function fill(s){
+    var part=[s]; seen[s]=1;
+    for(var i=0;i<part.length;i++){
+      var x=part[i]%w, y=(part[i]-x)/w;
+      for(var dy=-1;dy<=1;dy++) for(var dx=-1;dx<=1;dx++){
+        var nx=x+dx, ny=y+dy; if(nx<0||ny<0||nx>=w||ny>=h) continue;
+        var n=ny*w+nx; if(!seen[n]){ seen[n]=1; part.push(n); }
+      }
+    }
+    return part;
+  }
+  fill(0);                               // the outside
+  for(var i=0;i<w*h;i++) if(!seen[i]) holes.push(fill(i).map(function(q){ var x=q%w; return ((q-x)/w+y0)*GW+x+x0; }));
+  return holes;
+}
+function autoClaimCells(d,targetIdx){
+  var cells=mainPiece(d, claimCells(d.x,d.y,{kind:'poly',pts:claimPolygon(d)},targetIdx));
+  function at(c){ var gx=c%GW; return [gx*CELL+CELL/2-d.x, (c-gx)/GW*CELL+CELL/2-d.y]; }
+  for(var pass=0; pass<4; pass++){
+    var holes=holesOf(cells); if(!holes.length) break;
+    holes.forEach(function(hole){        // trim with a straight edge just short of the hole
+      var near=null, k=1e9;
+      hole.forEach(function(c){ var p=at(c), q=Math.hypot(p[0],p[1]); if(q<k){ k=q; near=p; } });
+      if(k<=CELL) return;
+      cells.forEach(function(c){ var p=at(c); if(Math.hypot(p[0],p[1])>CLAIM_MIN && (p[0]*near[0]+p[1]*near[1])/k > k-CELL) cells.delete(c); });
+    });
+    cells=mainPiece(d,cells);
+  }
+  return cells;
+}
+
 function issueClaim(d,shape,dry){      // dry: only judge (no state change); returns {ok,why,cells,target}
   function refuse(msg){ if(dry) return {ok:false, why:msg}; claimMsg(msg,true); return false; }
   if(buildOf(d)) return refuse('This army is building. Cancel the build first.');
-  var able=claimable(d, shape.pts ? shape.pts[0] : null);
+  var able=claimable(d, shape.pts ? shape.pts[0] : shape.at);
   if(!able.ok) return refuse(able.why||'Cannot claim from there.');
   var tgt=able.target;
-  var cells=claimCells(d.x,d.y,shape,tgt);
+  var cells=shape.kind==='auto' ? autoClaimCells(d,tgt) : claimCells(d.x,d.y,shape,tgt);
   if(!cells.size) return refuse('Nothing to claim there.');
   // C13 - a claim includes a building only if the claiming army is inside it; any other
   // building whose footprint the claimed area touches refuses the claim.
@@ -614,7 +701,7 @@ function issueClaim(d,shape,dry){      // dry: only judge (no state change); ret
   if(blocked) return refuse('The claim touches a '+blocked.kind+' the army is not inside. Move into it, or claim further away.');
   var intruder=claimAreaOccupied(cells, shown(d));
   if(intruder) return refuse('A '+pname(shown(intruder))+' army is standing in that ground. A claim cannot be started over it \u2014 drive it off, or claim elsewhere.');
-  if(dry) return {ok:true, why:null, cells:cells, target:tgt};
+  if(dry) return {ok:true, why:null, cells:cells, target:tgt, cands:able.cands};
   claims=claims.filter(function(cl){ return cl.armyId!==d.id; });
   d.ax=0; d.ay=0; d.ord=0;            // a claim takes the army's order for the turn
   claims.push({id:claimSeq++, armyId:d.id, forColor:shown(d), targetIdx:tgt,

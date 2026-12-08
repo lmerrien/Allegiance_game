@@ -4,9 +4,9 @@ export interface Meta { game: string; exists: boolean; turn?: number; deadline?:
 export interface DemoInfo { demo: boolean; seat: string | null; seats?: { seat: string; index: number }[] }
 export interface Seat { seat: string; token: string; turn?: number }
 /** Un ordre tel que le serveur le range (lib/router.js): op = 'move' | 'claim' | … */
-export interface Order { op: string; army?: string; building?: unknown; x?: number; y?: number; r?: number; kind?: string; color?: unknown; on?: unknown; pts?: [number, number][] }
-/** The server's verdict on a traced claim: ok + the grid cells it would take (gw cells per row, 8 per d), or why not. */
-export interface ClaimPreview { ok: boolean; why?: string | null; cells?: number[]; gw?: number }
+export interface Order { op: string; army?: string; building?: unknown; x?: number; y?: number; r?: number; kind?: string; color?: unknown; on?: unknown; at?: [number, number] }
+/** The claim the server proposes: ok + the grid cells it would take (gw cells per row, 8 per d), or why not. target/cands: owner index of the ground (0 = open land). */
+export interface ClaimPreview { ok: boolean; why?: string | null; cells?: number[]; gw?: number; target?: number; cands?: number[] }
 /** What the server says about one army's four orders (see engine `avail`): on = currently ordered, ok = may be ordered (or cancelled), why = reason when not. */
 export interface OrderState { on: boolean; ok: boolean; why: string | null }
 export interface Avail { banner: OrderState; claim: OrderState; build: OrderState; disband: OrderState; buildKinds?: string[]; moving: boolean; flag: string | null }
@@ -56,7 +56,7 @@ export const api = {
   orders: (seat: string, token: string) => call<{ turn: number; orders: Order[] }>('orders' + qs({ seat, token })),
   sendOrders: (seat: string, token: string, orders: Order[], turn?: number) =>
     post<{ ok: boolean; turn: number; count: number }>('orders', { seat, token, orders, turn }, true),   // remplace toute la liste: sans danger à répéter
-  claimPreview: (seat: string, token: string, army: string, pts: [number, number][]) => post<ClaimPreview>('claim-preview', { seat, token, army, pts }),
+  claimPreview: (seat: string, token: string, army: string, at?: [number, number]) => post<ClaimPreview>('claim-preview', { seat, token, army, at }),
   avail: (seat: string, token: string, army: string, orders: Order[]) => post<Avail>('avail', { seat, token, army, orders }),
   act: (seat: string, token: string, act: 'lower', army: string) => post<{ ok: boolean; army: string; was: string; shown: string }>('act', { seat, token, act, army }, false),   // an act is never retried blindly
   treasury: (seat: string, token: string, orders: Order[]) => post<Treasury>('treasury', { seat, token, orders }, true),   // read only
