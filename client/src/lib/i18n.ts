@@ -76,6 +76,7 @@ export const en = {
     dismiss: 'Got it',
   },
   pledge: {
+    startOwn: 'To pledge, start at your own castle: tap it, then tap your title.',
     pickLiege: 'Tap the castle of the player you want as your liege.',
     pickTitle: 'Tap the title of yours that will receive this pledge.',
     askPledge: 'Pledge your {0} to Realm {1}?',

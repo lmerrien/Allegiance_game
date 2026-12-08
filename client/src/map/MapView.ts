@@ -65,7 +65,7 @@ export interface MapOptions {
   onTip?: (ev: 'select' | 'move' | 'banner' | 'stack') => void;   // moments where a one-time tip may show
   onTouchMap?: () => void;                          // premier geste sur la carte (pour ranger le tiroir)
   onAsk?: (ask: Ask) => void;                       // a pledge act awaits the written confirmation
-  onHint?: (hint: 'pickLiege' | 'pickTitle' | null) => void;
+  onHint?: (hint: 'pickLiege' | 'pickTitle' | 'startOwn' | null) => void;
 }
 
 export class MapView {
@@ -589,7 +589,7 @@ export class MapView {
       const lw = Math.min(w - 4, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 10);
       ctx.fillStyle = 'rgba(244,234,208,.94)'; ctx.fillRect(x - lw / 2, top + 44, lw, lines.length * 12 + 5);
       ctx.fillStyle = INK; lines.forEach((l, n) => ctx.fillText(l, x, top + 55 + n * 12, w - 8)); ctx.restore();
-      if (act) this.hits.push({ x, y: top + 22, r: 30, act: () => act(tid) });
+      if (act) this.hits.push({ x, y: top + 34, r: 40, act: () => act(tid) });   // shield and name
     });
   }
   private cord(a: any, b: any, color: string, strong: boolean) {
@@ -635,7 +635,8 @@ export class MapView {
     if (!bsel) return;
     const bx = this.X(bsel.x / D), by = this.Y(bsel.y / D), tids = this.titlesSeatedAt(bsel.id);
     const above = by - Math.max(22, 0.9 * s) - (this.sel.size ? 128 : 80);       // clear of the order ring when the garrison is selected too
-    if (tids.length) this.drawTitles(tids, bx, above, bsel.owner === me && !this.offering ? (tid) => this.offer(tid) : undefined);
+    if (tids.length) this.drawTitles(tids, bx, above, bsel.owner === me ? (tid) => this.offer(tid)
+      : this.offering ? () => this.askPledge(bsel.owner) : () => this.opt.onHint?.('startOwn'));
     if (this.offering && bsel.owner !== me) {
       const sy = Math.min(this.ch - 90, by + Math.max(34, 0.8 * s) + 18);
       drawPledgeSeal(ctx, bx, sy);

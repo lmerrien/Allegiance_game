@@ -52,7 +52,9 @@
 
   // Pledge: a hint while a gesture is under way, then a written confirmation before anything is sent.
   let ask = $state<Ask | null>(null);
-  let hint = $state<'pickLiege' | 'pickTitle' | null>(null);
+  let hint = $state<'pickLiege' | 'pickTitle' | 'startOwn' | null>(null);
+  let hintT = 0;
+  function showHint(h: typeof hint) { clearTimeout(hintT); hint = h; if (h === 'startOwn') hintT = window.setTimeout(() => (hint = null), 4500); }
   let sending = $state(false);
   const card = $derived.by(() => {
     if (!ask) return null;
@@ -130,7 +132,7 @@
       onTip,
       onTouchMap: () => { if (open) open = false; sheet = null; },
       onAsk: (a) => (ask = a),
-      onHint: (h) => (hint = h),
+      onHint: showHint,
     });
     if (new URLSearchParams(location.search).has('debug')) (window as any).__mv = map;   // test hook (?debug)
     await map.loadTiles();
