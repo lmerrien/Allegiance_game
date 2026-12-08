@@ -591,8 +591,8 @@ function partUnchallenged(pid,forColor){
   return true;
 }
 
-function issueClaim(d,shape){
-  function refuse(msg){ claimMsg(msg,true); return false; }
+function issueClaim(d,shape,dry){      // dry: only judge (no state change); returns {ok,why,cells,target}
+  function refuse(msg){ if(dry) return {ok:false, why:msg}; claimMsg(msg,true); return false; }
   if(buildOf(d)) return refuse('This army is building. Cancel the build first.');
   var able=claimable(d, shape.pts ? shape.pts[0] : null);
   if(!able.ok) return refuse(able.why||'Cannot claim from there.');
@@ -614,6 +614,7 @@ function issueClaim(d,shape){
   if(blocked) return refuse('The claim touches a '+blocked.kind+' the army is not inside. Move into it, or claim further away.');
   var intruder=claimAreaOccupied(cells, shown(d));
   if(intruder) return refuse('A '+pname(shown(intruder))+' army is standing in that ground. A claim cannot be started over it \u2014 drive it off, or claim elsewhere.');
+  if(dry) return {ok:true, why:null, cells:cells, target:tgt};
   claims=claims.filter(function(cl){ return cl.armyId!==d.id; });
   d.ax=0; d.ay=0; d.ord=0;            // a claim takes the army's order for the turn
   claims.push({id:claimSeq++, armyId:d.id, forColor:shown(d), targetIdx:tgt,

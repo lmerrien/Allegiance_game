@@ -32,7 +32,21 @@ function hslRgb(h: number, sat: number, l: number): number[] {
 export const hue = (i: number, a = 1) => `hsla(${hueDeg(i).toFixed(1)},58%,47%,${a})`;
 
 interface Stack { list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number; fi: number; up: number }
-type Mode = 'none' | 'pan' | 'pinch' | 'army' | 'cross' | 'chip' | 'hold';
+type Mode = 'none' | 'pan' | 'pinch' | 'army' | 'cross' | 'chip' | 'hold' | 'claim';
+type Shape = { edge: Path2D; fill: Path2D };
+/** Contour (traits pointillés) et surface d'un ensemble de cellules de la grille (8 par d), dans le repère du monde en d. */
+function cellShape(cells: number[], gw: number): Shape {
+  const set = new Set(cells), edge = new Path2D(), fill = new Path2D(), k = 1 / 8;
+  for (const c of cells) {
+    const gx = c % gw, gy = (c - gx) / gw, x = gx * k, y = gy * k;
+    fill.rect(x, y, k + 0.004, k + 0.004);
+    if (gx === 0 || !set.has(c - 1)) { edge.moveTo(x, y); edge.lineTo(x, y + k); }
+    if (!set.has(c + 1)) { edge.moveTo(x + k, y); edge.lineTo(x + k, y + k); }
+    if (!set.has(c - gw)) { edge.moveTo(x, y); edge.lineTo(x + k, y); }
+    if (!set.has(c + gw)) { edge.moveTo(x, y + k); edge.lineTo(x + k, y + k); }
+  }
+  return { edge, fill };
+}
 interface Hit { x: number; y: number; r: number; act: () => void; hold?: string[] }
 const HOLD_MS = 800;                                  // press-and-hold time of an act's seal
 
@@ -75,6 +89,12 @@ export class MapView {
   private lp = 0;                                   // minuterie de l'appui long
   private fan: { x: number; y: number; items: { name: string; x: number; y: number; i: number; fi?: number }[] } | null = null;   // éventail de choix d'une pile
   private preview: { army: string; x: number; y: number } | null = null;
+  // claim: tracé en cours (armée, points en d, ce que le serveur en dit), formes des claims du tour et des claims en cours
+  private claimDraw: { army: string; pts: [number, number][]; shape: Shape | null; ok: boolean; seq: number } | null = null;
+  private claimTimer = 0;
+  private claimShapes = new Map<string, Shape>();      // clé: armée|tracé
+  private claimAsked = new Set<string>();
+  private standing = new Map<string, Shape>();
   private introRaf = 0;
   // anneau d'ordres
   private av = new Map<string, Avail>();            // réponse du serveur par armée choisie
@@ -125,7 +145,7 @@ export class MapView {
   setState(S: GameState, keys: string, animate = false) {
     const old = new Map<string, [number, number]>();
     if (animate && this.S) for (const d of this.S.state.discs) old.set(d.name, [d.x, d.y]);
-    this.S = S; this.keys = keys; this.pop = null; this.picking = null; this.toast = null; this.lowerNames = null; this.endHold();
+    this.standing.clear(); this.S = S; this.keys = keys; this.pop = null; this.picking = null; this.toast = null; this.lowerNames = null; this.endHold();
     if (animate) {
       let moved = 0;
       for (const d of S.state.discs) { const o = old.get(d.name); if (o) { d.px = o[0]; d.py = o[1]; if (o[0] !== d.x || o[1] !== d.y) moved++; } }
@@ -139,7 +159,7 @@ export class MapView {
     this.schedule();
   }
 
-  setOrders(orders: Order[]) { this.orders = orders; this.refreshAvail(); this.schedule(); }
+  setOrders(orders: Order[]) { this.orders = orders; this.refreshAvail(); this.ensureShapes(); this.schedule(); }
 
   /** Centre la vue sur le château du joueur (ou le centre du monde) à l'échelle s. */
   centreOnSeat(s = 26) {
@@ -163,6 +183,7 @@ export class MapView {
   }
 
   select(names: string | string[] | null) {
+    this.claimDraw = null;
     this.sel = new Set(names == null ? [] : Array.isArray(names) ? names : [names]); if (this.sel.size === 1) this.opt.onTip?.('select'); this.pop = null; this.toast = null; this.picking = null; this.lowerNames = null;
     this.opt.onSelect?.([...this.sel]); this.refreshAvail(); this.schedule();
   }
@@ -218,7 +239,7 @@ export class MapView {
     this.orders = a.goto ? [...rest, { op: 'move', army: name, x: +(a.x / D).toFixed(2), y: +(a.y / D).toFixed(2) }] : rest;
     this.changed();
   }
-  private changed() { this.opt.onOrders?.(this.orders); this.refreshAvail(); this.schedule(); }
+  private changed() { this.opt.onOrders?.(this.orders); this.refreshAvail(); this.ensureShapes(); this.schedule(); }
 
   // ---------- anneau d'ordres ----------
   /** Demande au serveur ce que chaque armée choisie peut recevoir comme ordre (avec les ordres en cours). */
@@ -267,6 +288,90 @@ export class MapView {
     if (id === 'banner') this.noteRecent(String(extra!.color));
     this.orders = [...rest, ...add]; this.pop = null; this.changed();
   }
+  // ---------- claim: tracé au doigt, jugé par le serveur ----------
+  private startClaim(name: string) {
+    this.pop = null; this.claimDraw = { army: name, pts: [], shape: null, ok: false, seq: 0 };
+    this.say(T().ring.claimHint);
+  }
+  private tracePts(pts: [number, number][]): [number, number][] {
+    const step = Math.max(1, Math.ceil(pts.length / 60));
+    const out = pts.filter((_, i) => i % step === 0).map((q) => [+q[0].toFixed(2), +q[1].toFixed(2)] as [number, number]);
+    return out;
+  }
+  private askClaim() {
+    const cd = this.claimDraw; if (!cd || cd.pts.length < 3 || !this.opt.token) return;
+    clearTimeout(this.claimTimer);
+    const seq = ++cd.seq, pts = this.tracePts(cd.pts);
+    this.claimTimer = window.setTimeout(async () => {
+      try {
+        const r = await api.claimPreview(this.opt.seat, this.opt.token!, cd.army, pts);
+        if (this.claimDraw !== cd || seq !== cd.seq) return;
+        cd.ok = !!r.ok; cd.shape = r.ok && r.cells ? cellShape(r.cells, r.gw!) : null; this.schedule();
+      } catch { /* hors ligne: pas d'aperçu */ }
+    }, 120);
+  }
+  private async finishClaim() {
+    const cd = this.claimDraw; if (!cd || !cd.pts.length || !this.opt.token) return;
+    clearTimeout(this.claimTimer); const seq = ++cd.seq, pts = this.tracePts(cd.pts);
+    try {
+      const r = await api.claimPreview(this.opt.seat, this.opt.token, cd.army, pts);
+      if (this.claimDraw !== cd || seq !== cd.seq) return;
+      if (!r.ok) { this.say(r.why || T().ring.claimRefused); cd.pts = []; cd.shape = null; this.schedule(); return; }
+      const rest = this.orders.filter((q) => !(q.army === cd.army && (q.op === 'move' || q.op === 'claim')));
+      this.claimShapes.set(cd.army + '|' + JSON.stringify(pts), cellShape(r.cells!, r.gw!));
+      this.orders = [...rest, { op: 'claim', army: cd.army, pts }];
+      this.claimDraw = null; this.pop = null; this.changed();
+    } catch { this.say(T().ring.loading); }
+  }
+  /** Les claims déjà ordonnés (rechargés du serveur) n'ont pas encore de forme: on la demande. */
+  private ensureShapes() {
+    if (!this.opt.token) return;
+    for (const q of this.orders) {
+      if (q.op !== 'claim' || !q.pts || !q.army) continue;
+      const key = q.army + '|' + JSON.stringify(q.pts); if (this.claimShapes.has(key) || this.claimAsked.has(key)) continue;
+      this.claimAsked.add(key);
+      api.claimPreview(this.opt.seat, this.opt.token, q.army, q.pts).then((r) => { if (r.ok && r.cells) { this.claimShapes.set(key, cellShape(r.cells, r.gw!)); this.schedule(); } }).catch(() => this.claimAsked.delete(key));
+    }
+  }
+  private paintShape(sh: Shape, i: number, fillA: number, lw: number, dash: boolean) {
+    const ctx = this.ctx, s = this.view.s;
+    ctx.save(); ctx.translate(-this.view.x * s, -this.view.y * s); ctx.scale(s, s);
+    ctx.globalAlpha = fillA; ctx.fillStyle = hue(i); ctx.fill(sh.fill);
+    ctx.globalAlpha = 0.95; ctx.strokeStyle = hue(i); ctx.lineWidth = lw / s; ctx.lineJoin = 'round'; ctx.setLineDash(dash ? [6 / s, 4 / s] : []); ctx.stroke(sh.edge);
+    ctx.restore();
+  }
+  /** Zones réclamées: claims en cours (traits pointillés + pastilles de durée), claim ordonné ce tour, tracé en cours. */
+  private drawClaims() {
+    if (!this.S) return;
+    const ctx = this.ctx, s = this.view.s, me = this.keys.indexOf(this.opt.seat), gw = this.WD * 8;
+    for (const cl of this.S.state.claims || []) {
+      let sh = this.standing.get(cl.id); if (!sh) { sh = cellShape(cl.cells, gw); this.standing.set(cl.id, sh); }
+      const i = this.keys.indexOf(cl.forColor), mineC = cl.forColor === this.opt.seat;
+      this.paintShape(sh, i, mineC ? 0.16 : 0.08, mineC ? 2.4 : 1.7, true);
+      const a = this.S.state.discs.find((d: any) => d.id === cl.armyId); if (!a) continue;
+      const n = cl.takes?.length ? 3 : cl.targetIdx > 0 ? 2 : 1, ax = this.X(a.x / D), ay = this.Y(a.y / D) - 0.62 * s - 7;
+      for (let k = 0; k < n; k++) {
+        const x = ax + (k - (n - 1) / 2) * 10; ctx.beginPath(); ctx.arc(x, ay, 3.4, 0, 6.2832);
+        ctx.fillStyle = k < (cl.turns || 0) ? hue(i) : 'rgba(250,244,226,.9)'; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = hue(i); ctx.stroke();
+      }
+    }
+    for (const q of this.orders) {
+      if (q.op !== 'claim' || !q.pts || !q.army) continue;
+      const sh = this.claimShapes.get(q.army + '|' + JSON.stringify(q.pts)); if (sh) this.paintShape(sh, me, 0.22, 2.6, true);
+    }
+    const cd = this.claimDraw; if (!cd) return;
+    const a = this.disc(cd.army); if (!a) return;
+    const cx = this.X(a.x / D), cy = this.Y(a.y / D);
+    ctx.save(); ctx.strokeStyle = hue(me); ctx.lineWidth = 1.6; ctx.setLineDash([4, 5]); ctx.globalAlpha = 0.9;
+    for (const r of [1, 2.5]) { ctx.beginPath(); ctx.arc(cx, cy, r * s, 0, 6.2832); ctx.stroke(); }
+    ctx.restore();
+    if (cd.shape) this.paintShape(cd.shape, me, 0.3, 2.2, false);
+    if (cd.pts.length > 1) {
+      ctx.save(); ctx.beginPath(); cd.pts.forEach((q, k) => (k ? ctx.lineTo(this.X(q[0]), this.Y(q[1])) : ctx.moveTo(this.X(q[0]), this.Y(q[1]))));
+      ctx.strokeStyle = 'rgba(40,24,12,.85)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); ctx.restore();
+    }
+  }
+
   private cancelOrder(id: ChipId, names: string[]) {
     const op = id === 'banner' ? 'flag' : id;
     this.orders = this.orders.filter((q) => !(q.op === op && q.army && names.includes(q.army))); this.pop = null; this.changed();
@@ -295,10 +400,11 @@ export class MapView {
 
   private tapChip(id: ChipId, names: string[]) {
     this.endPick();
+    if (id === 'claim' && this.claimDraw) { this.claimDraw = null; this.schedule(); return; }     // retaper la puce: on renonce au tracé
     const t = T().ring, cs = this.chipState(id, names);
     if (cs.look === 'on') { this.cancelOrder(id, names); return; }
     if (cs.look === 'grey') { if (cs.why) this.say(cs.why); return; }
-    if (id === 'claim') this.giveOrder('claim', names);
+    if (id === 'claim') this.startClaim(names[0]);
     else if (id === 'disband') this.giveOrder('disband', names);
     else if (id === 'banner') {
       this.opt.onTip?.('banner');
@@ -410,8 +516,11 @@ export class MapView {
     this.opt.onTouchMap?.();
     const hh = this.pts.size === 1 ? this.hitAt(p) : null;
     if (hh) { this.mode = hh.hold ? 'hold' : 'chip'; this.g0 = { p, moved: false, t: performance.now() }; if (hh.hold) this.startHold(hh.hold); return; }
+    if (this.claimDraw && this.pts.size === 1) {     // tracé d'un claim: le doigt dessine la zone
+      this.mode = 'claim'; this.claimDraw.pts = [this.toWorld(p.x, p.y)]; this.claimDraw.shape = null; this.claimDraw.ok = false; this.g0 = { p, moved: false }; this.schedule(); return;
+    }
     if (this.pts.size === 2) {                       // deuxième doigt: zoom, on oublie l'ordre en cours de tracé
-      this.preview = null; clearTimeout(this.lp); this.fan = null;
+      this.preview = null; if (this.claimDraw) { this.claimDraw.pts = []; this.claimDraw.shape = null; } clearTimeout(this.lp); this.fan = null;
       const [a, b] = [...this.pts.values()];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       this.mode = 'pinch'; this.g0 = { dist: Math.hypot(a.x - b.x, a.y - b.y), w: this.toWorld(mid.x, mid.y), s: this.view.s };
@@ -425,6 +534,12 @@ export class MapView {
     if (!this.pts.has(e.pointerId)) return;
     const p = this.local(e); this.pts.set(e.pointerId, p);
     const g = this.g0; if (!g) return;
+    if (this.mode === 'claim') {
+      const cd = this.claimDraw; if (!cd) return; g.moved = true;
+      const w = this.toWorld(p.x, p.y), last = cd.pts[cd.pts.length - 1];
+      if (cd.pts.length < 120 && Math.hypot(w[0] - last[0], w[1] - last[1]) > 0.08) { cd.pts.push(w); this.askClaim(); }
+      this.schedule(); return;
+    }
     if (this.mode === 'chip') { if (Math.hypot(p.x - g.p.x, p.y - g.p.y) > 10) g.moved = true; return; }
     if (this.mode === 'hold') { if (Math.hypot(p.x - g.p.x, p.y - g.p.y) > 14) { g.moved = true; this.endHold(); } return; }
     if (this.mode === 'pinch' && this.pts.size >= 2) {
@@ -444,6 +559,7 @@ export class MapView {
     const g = this.g0, mode = this.mode; clearTimeout(this.lp);
     if (mode === 'pinch') { if (!this.pts.size) { this.mode = 'none'; this.g0 = null; } return; }
     this.mode = 'none'; this.g0 = null;
+    if (mode === 'claim') { this.finishClaim(); return; }
     if (mode === 'hold') { const early = !!this.hold; this.endHold(); if (early && !g.moved && performance.now() - g.t < 350) this.say(T().ring.lowerHint); return; }
     if (mode === 'chip') { const h = !g.moved && this.hitAt(this.local(e)); if (h) h.act(); return; }
     if (!g || g.moved || g.long || mode !== 'pan') return;
@@ -524,6 +640,7 @@ export class MapView {
     this.drawReach();
     this.drawTrails();
     this.drawOrders();
+    this.drawClaims();
     this.drawPieces();
     this.drawDrops();
     this.drawRing();

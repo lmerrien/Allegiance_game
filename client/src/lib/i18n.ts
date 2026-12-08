@@ -53,6 +53,8 @@ export const en = {
     busy: 'Already ordered: {0}. Cancel it first.',
     levy: 'A levied army keeps its lord\u2019s banner.',
     names: { banner: 'a banner', claim: 'a claim', build: 'a build', disband: 'disbanding' } as Record<string, string>,
+    claimHint: 'Drag a finger around the ground you want, between the two circles. Lift to place the claim; a simple tap takes the smallest circle.',
+    claimRefused: 'That ground cannot be claimed from here.',
     oneArmy: 'Choose a single army for this order (long-press the stack).',
     pick: 'pick on map',
     pickHint: 'Tap any land, army or castle to take its banner.',
