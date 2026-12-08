@@ -33,16 +33,17 @@ export function hangingBanner(ctx: CanvasRenderingContext2D, crest: string, ink 
 }
 function banner(ctx: CanvasRenderingContext2D, crest: string) { hangingBanner(ctx, crest); }
 
-/** Marked field: a patch of ground with a short stake (not a pole with cloth: it must not read as a flag). */
+/** Claimed field: a patch of ground with a pennant planted in it. */
 function claim(ctx: CanvasRenderingContext2D) {
   ctx.beginPath(); ctx.moveTo(-11, 4); ctx.bezierCurveTo(-12, -1, -5, -2.5, 0, -2); ctx.bezierCurveTo(6, -2.5, 12, 0, 11, 5); ctx.bezierCurveTo(8, 10, -7, 10.5, -11, 4); ctx.closePath();
   ctx.fillStyle = '#A9BE72'; ctx.fill(); ink(ctx, 1); ctx.setLineDash([2.2, 2]); ctx.stroke(); ctx.setLineDash([]);
   ctx.strokeStyle = 'rgba(46,33,18,.5)'; ctx.lineWidth = 0.8;
   for (const [tx, ty] of [[-6, 6], [6.5, 3], [-1, 8]]) { ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - 0.8, ty - 2.2); ctx.moveTo(tx, ty); ctx.lineTo(tx + 0.9, ty - 2); ctx.stroke(); }   // grass tufts
-  ctx.fillStyle = 'rgba(20,12,4,.3)'; ctx.beginPath(); ctx.ellipse(2.6, 3.8, 3.4, 1.3, 0, 0, 6.3); ctx.fill();                          // stake shadow
-  ctx.beginPath(); ctx.moveTo(-1.7, -8); ctx.lineTo(1.7, -8); ctx.lineTo(1.7, 2); ctx.lineTo(0, 4.2); ctx.lineTo(-1.7, 2); ctx.closePath();   // short stake, pointed foot
-  ctx.fillStyle = '#9A6A36'; ctx.fill(); ink(ctx, 1); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-1.7, -8); ctx.lineTo(1.7, -8); ctx.strokeStyle = '#E3C48A'; ctx.lineWidth = 0.9; ctx.stroke();
+  ctx.fillStyle = 'rgba(20,12,4,.3)'; ctx.beginPath(); ctx.ellipse(1.6, 4.4, 4.2, 1.4, 0, 0, 6.3); ctx.fill();                          // pole shadow
+  ctx.beginPath(); ctx.moveTo(-2.5, 4.4); ctx.lineTo(-2.5, -11.5); ctx.strokeStyle = '#6B4520'; ctx.lineWidth = 1.9; ctx.lineCap = 'round'; ctx.stroke();   // pole planted in the ground
+  ctx.beginPath(); ctx.moveTo(-1.6, -11); ctx.lineTo(9.5, -8); ctx.lineTo(-1.6, -4.2); ctx.closePath();                                    // pennant flying right
+  ctx.fillStyle = '#C4472B'; ctx.fill(); ink(ctx, 1); ctx.stroke();
+  ctx.fillStyle = '#E3C48A'; ctx.beginPath(); ctx.arc(-2.5, -12, 1.3, 0, 6.3); ctx.fill();
 }
 
 /** Small keep: tower with battlements and a door. */
