@@ -13,6 +13,14 @@ export interface Avail { banner: OrderState; claim: OrderState; build: OrderStat
 export interface Notice { kind: 'lower'; turn: number; army: string; to: string; by: string; banner: string; owner: string; at: string }
 export interface GameState { turn: number; deadline: string | null; report: string[] | null; state: any }
 
+/** The seat's war chest (server: engine `treasury`). held = in the chest now; chest = after this turn's one-off costs. */
+export interface Treasury {
+  turn: number; held: number; chest: number; spent: { op: string; kind: string | null; army: string | null; cost: number }[];
+  provinces: { name: string; land: number; income: number }[]; buildings: { name: string; kind: string; upkeep: number; building?: boolean }[];
+  joining: { name: string; land: number; income: number }[];   // ground that joins a province when the turn runs
+  income: number; upkeep: number; armies: number; raising: number; leaving: number; armyUpkeep: number; nextArmy: number;
+}
+
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
@@ -51,6 +59,7 @@ export const api = {
   claimPreview: (seat: string, token: string, army: string, pts: [number, number][]) => post<ClaimPreview>('claim-preview', { seat, token, army, pts }),
   avail: (seat: string, token: string, army: string, orders: Order[]) => post<Avail>('avail', { seat, token, army, orders }),
   act: (seat: string, token: string, act: 'lower', army: string) => post<{ ok: boolean; army: string; was: string; shown: string }>('act', { seat, token, act, army }, false),   // an act is never retried blindly
+  treasury: (seat: string, token: string, orders: Order[]) => post<Treasury>('treasury', { seat, token, orders }, true),   // read only
   notices: (seat: string, token: string) => call<{ turn: number; notices: Notice[] }>('notices' + qs({ seat, token })),
   demo: {
     info: () => call<DemoInfo>('demo'),

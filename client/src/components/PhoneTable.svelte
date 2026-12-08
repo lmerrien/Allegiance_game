@@ -2,6 +2,8 @@
   // La table du téléphone: la carte occupe tout l'écran; cinq objets rangés dans un tiroir de bois.
   // Les ordres se donnent sur la carte (tirer une armée); le tiroir ne sert qu'aux documents.
   import { onMount, onDestroy } from 'svelte';
+  import Parchment from './Parchment.svelte';
+  import TreasuryDoc from './TreasuryDoc.svelte';
   import { api, NoAnswer, type GameState, type Notice, type Order } from '../lib/api';
   import { MapView, hue } from '../map/MapView';
   import { t as T } from '../lib/i18n';
@@ -20,6 +22,8 @@
   let keys = $state('');
   let orders = $state<Order[]>([]);
   let sheet = $state<Prop | null>(null);
+  let chestReady = $state(false);
+  $effect(() => { if (sheet !== 'chest') chestReady = false; });
   let open = $state(true);
   let status = $state('');
   let saving = $state(false);
@@ -60,10 +64,7 @@
     const h = Math.floor(ms / 36e5), m = Math.floor(ms % 36e5 / 6e4);
     return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
   });
-  const me = $derived(S?.state.led?.players?.[seat]);
-  const armies = $derived(S ? S.state.discs.filter((d: any) => d.owner === seat) : []);
   const moveOrders = $derived(orders.filter((o) => o.op === 'move'));
-  const land = $derived(map && myIndex >= 0 ? Math.round((map.landByRealm[myIndex + 1] || 0) / 64) : 0);
 
   function badge(p: Prop): number { return p === 'scroll' ? orders.length : 0; }
 
@@ -131,7 +132,7 @@
   <div class="btns">
     <button class="exec" disabled={busy || !S} onclick={endTurn}>{busy ? t.table.marching : t.table.exec}</button>
   </div>
-  {#if tip}
+  {#if tip && !sheet}
     <div class="tip" role="status"><span>{(t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
   {/if}
   {#if status && !busy}<div class="status">{status}</div>{/if}
@@ -143,7 +144,12 @@
     </div>
   {/if}
 
-  {#if sheet}
+  {#if sheet === 'chest'}
+    <Parchment initial={t.treasury.title[0]} title={t.treasury.title.slice(1)} subtitle={t.treasury.subtitle}
+      colour="#8B5E34" closeLabel={t.table.closeSheet} onclose={() => (sheet = null)} ready={chestReady}>
+      <TreasuryDoc {seat} {token} {orders} turn={S?.turn} onready={() => (chestReady = true)} />
+    </Parchment>
+  {:else if sheet}
     <div class="sheet" role="dialog">
       <button class="x" aria-label={t.table.closeSheet} onclick={() => (sheet = null)}>×</button>
       {#if sheet === 'scroll'}
@@ -159,12 +165,6 @@
           </ul>
           <p class="soon">{t.table.savedNote}</p>
         {/if}
-      {:else if sheet === 'chest'}
-        <h2>{t.table.treasuryTitle}</h2>
-        <div class="row"><span>{t.table.treasury}</span><b>{me ? me.treasury : '?'} {t.table.crowns}</b></div>
-        <div class="row"><span>{t.table.armies}</span><b>{armies.length}</b></div>
-        <div class="row"><span>{t.table.lands}</span><b>{land} d²</b></div>
-        <p class="soon">{t.table.treasurySoon}</p>
       {:else if sheet === 'pile'}
         <h2>{t.table.dispatches} {S?.turn}</h2>
         {#if S?.report?.length}<ul>{#each S.report as l}<li>{l}</li>{/each}</ul>

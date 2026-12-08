@@ -273,7 +273,7 @@ var compInfo=[];                      // {id,color,grounded,count}
 var structures=[], structSeq=1;       // {id,kind,owner,x,y}
 var claims=[], claimSeq=1;
 var raises=[], raiseSeq=1, selB=null, raiseMsgText='', raiseMsgWarn=false;
-var RAISE_COST=0;      // A §3, 13 (5 Nov): raising an army is free; upkeep from the next opening is what limits it
+var RAISE_COST=0;      // A §3, 13 (5 Nov): raising an army is free; upkeep, paid at the end of each turn, is what limits it
 var builds=[], buildSeq=1, buildPreview=null, buildMsgText='', buildMsgWarn=false;
 var terrDirty=true;
 var terrCv=document.createElement('canvas'); terrCv.width=W; terrCv.height=H;
@@ -979,7 +979,7 @@ function issueRaise(st){
   if(!ck.ok){ raiseMsg(ck.why||'Cannot raise an army here.',true); return false; }
   LED.players[st.owner].treasury=round1(LED.players[st.owner].treasury-RAISE_COST);   // taken when the order is given
   raises.push({id:raiseSeq++, structId:st.id, owner:st.owner, cost:RAISE_COST});
-  raiseMsg('Army ordered. It appears inside the '+st.kind+' when the turn ends; its upkeep starts with the next turn.',false);
+  raiseMsg('Army ordered. It appears inside the '+st.kind+' when the turn ends; its upkeep is paid with this turn’s.',false);
   draw(); return true;
 }
 function cancelRaise(st){
@@ -2300,6 +2300,30 @@ function assignNewGround(finished,log){
 }
 
 /* --- per-turn steps --- */
+/* Allégeance: upkeep is settled at the close of the turn, after income (it was taken at the opening).
+   Armies raised and buildings finished this turn pay now; armies destroyed during the turn pay nothing. */
+function payUpkeep(log){
+  var n=discs.length;
+  KEYS.split('').forEach(function(k){
+    var own=discs.filter(function(a){ return a.alive && a.owner===k; });
+    var fixed=0; structures.forEach(function(b){ if(b.owner===k) fixed+=UPKEEP_B[b.kind]||0; });
+    var P=LED.players[k];
+    while(own.length && P.treasury < fixed+armyUpkeep(own.length)){
+      var last=0; own.forEach(function(a){ if((a.acq||0)>last) last=a.acq||0; });
+      var batch=own.filter(function(a){ return (a.acq||0)===last; });          // acquired between the same two closes: they go together
+      own=own.filter(function(a){ return (a.acq||0)!==last; });
+      batch.forEach(function(gone){
+        gone.alive=false; gone.goto=null; gone.ord=0;
+        claims=claims.filter(function(cl){ return cl.armyId!==gone.id; }); delete LED.claim_prov[gone.name]; builds=builds.filter(function(b){ return b.armyId!==gone.id; });
+      });
+      log.push(k+' cannot pay: '+batch.map(function(a){ return a.name; }).join(', ')+' disbanded'+(batch.length>1?' together (acquired in the same turn)':''));
+    }
+    var up=fixed+armyUpkeep(own.length);
+    P.upkeep=up; P.treasury=round1(Math.max(0, P.treasury-up));
+  });
+  discs=discs.filter(function(a){ return a.alive; });
+  if(discs.length!==n) snapshot();
+}
 function disbandArmies(log){
   discs.forEach(function(a){
     if(!a.alive || !a.disband) return;
@@ -2317,24 +2341,6 @@ function gamePre(log){
   resolveFounds(log);
   absorb(log);
   applyLevies(log);
-  KEYS.split('').forEach(function(k){
-    var own=discs.filter(function(a){ return a.alive && a.owner===k; });
-    var fixed=0; structures.forEach(function(b){ if(b.owner===k) fixed+=UPKEEP_B[b.kind]||0; });
-    var P=LED.players[k];
-    while(own.length && P.treasury < fixed+armyUpkeep(own.length)){
-      var last=0; own.forEach(function(a){ if((a.acq||0)>last) last=a.acq||0; });
-      var batch=own.filter(function(a){ return (a.acq||0)===last; });          // acquired between the same two openings: they go together
-      own=own.filter(function(a){ return (a.acq||0)!==last; });
-      batch.forEach(function(gone){
-        gone.alive=false; gone.goto=null; gone.ord=0;
-        claims=claims.filter(function(cl){ return cl.armyId!==gone.id; }); delete LED.claim_prov[gone.name]; builds=builds.filter(function(b){ return b.armyId!==gone.id; });
-      });
-      log.push(k+' cannot pay: '+batch.map(function(a){ return a.name; }).join(', ')+' disbanded'+(batch.length>1?' together (acquired at the same opening)':''));
-    }
-    var up=fixed+armyUpkeep(own.length);
-    P.upkeep=up; P.treasury=Math.max(0, P.treasury-up);
-  });
-  discs=discs.filter(function(a){ return a.alive; });
   BEFORE={}; structures.forEach(function(b){ BEFORE[b.id]=b.owner; });
 }
 
@@ -2355,6 +2361,7 @@ function gamePost(log){
     var P=LED.players[k]; P.income=round1(inc[k]);
     P.treasury=round1(P.treasury+inc[k]);
   });
+  payUpkeep(log);
   discs.forEach(function(a){ if(!LED.claim_prov[a.name]) return; });
 }
 
@@ -2385,7 +2392,7 @@ function realmStats(){
   });
   KEYS.split('').forEach(function(k){
     var s=st[k]; s.land=s.land/64; s.upkeep=s.fixed+armyUpkeep(s.armies);
-    s.short = s.treasury < s.upkeep;
+    s.short = s.treasury + s.income < s.upkeep;
   });
   return st;
 }
@@ -2495,7 +2502,7 @@ function transferLevy(x,L){                                 // the vassal renoun
     if(d.levy===L){ d.owner=L; d.levy=null; d.levyReq=null; d.flag=null; d.flagOrder=null; d.acq=turnNo; got.push(d.name); }
     else if(d.levyReq===L) d.levyReq=null;
   });
-  if(got.length) actLog(L+' keeps the levy of '+x+': '+got.join(', ')+' become '+L+'’s armies for good; '+L+' pays their upkeep from the next opening');
+  if(got.length) actLog(L+' keeps the levy of '+x+': '+got.join(', ')+' become '+L+'’s armies for good; '+L+' pays their upkeep from the end of this turn');
 }
 function leftLiege(x,Lold){ if(Lold && x!==Lold && !isDirectVassal(x,Lold)) transferLevy(x,Lold); }   // after a renunciation-like exit
 function applyLevies(log){                                  // at the opening
@@ -2775,7 +2782,7 @@ function renderRealms(){
   });
   var short=KEYS.split('').filter(function(k){ return st[k].short; });
   $('shortNote').hidden=!short.length;
-  $('shortNote').textContent=short.length ? 'Cannot cover next upkeep: '+short.join(', ')+'. At the start of the turn the most recently acquired armies are disbanded, together with all those acquired at the same opening, until the realm can pay.' : '';
+  $('shortNote').textContent=short.length ? 'Cannot cover the upkeep: '+short.join(', ')+'. At the end of the turn the most recently acquired armies are disbanded, together with all those acquired in the same turn, until the realm can pay.' : '';
 }
 
 function orderText(d){
@@ -2927,7 +2934,7 @@ function renderBuild(arm){
     h+='<p class="note">'+(why?esc(why):'The building stands where the army stands. Hold still and out of contact; the cost is taken now.')+'</p>';
     if(!why){
       var rsb=realmStats()[d.owner], left=LED.players[d.owner].treasury-BUILD[kinds[0]].cost;
-      if(left<rsb.upkeep) h+='<p class="note warn">After paying '+BUILD[kinds[0]].cost+' écus, '+Math.floor(left)+' would remain, short of next turn’s upkeep of '+rsb.upkeep.toFixed(0)+'. Armies would be disbanded when the turn opens.</p>';
+      if(left+rsb.income<rsb.upkeep) h+='<p class="note warn">After paying '+BUILD[kinds[0]].cost+' écus, '+Math.floor(left)+' would remain which, with this turn’s income, is short of the upkeep of '+rsb.upkeep.toFixed(0)+'. Armies would be disbanded when the turn ends.</p>';
     }
   }
   if(buildMsgText) h+='<p class="note'+(buildMsgWarn?' warn':'')+'">'+esc(buildMsgText)+'</p>';
@@ -2951,10 +2958,10 @@ function renderRaise(arm){
       h+='<p class="note">An army is being raised here. It appears inside the building at the end of this turn.</p><div class="btns"><button id="bRaiseCancel">Cancel'+(ex.cost?' · refund '+ex.cost+' écus':'')+'</button></div>';
     } else {
       h+='<div class="btns"><button id="bRaise" class="'+(ck.ok?'primary':'off')+'" aria-disabled="'+(!ck.ok)+'">Raise an army · '+(RAISE_COST?RAISE_COST+' écus':'free')+'</button></div>';
-      h+='<p class="note">'+(ck.ok?'One per building per turn. It appears inside the building when the turn ends; its upkeep starts with the next turn.':esc(ck.why||''))+'</p>';
+      h+='<p class="note">'+(ck.ok?'One per building per turn. It appears inside the building when the turn ends; its upkeep is paid with this turn’s.':esc(ck.why||''))+'</p>';
       if(ck.ok){
         var rs=realmStats()[st.owner], left=LED.players[st.owner].treasury-RAISE_COST, up=rs.fixed+armyUpkeep(rs.armies+1);
-        if(left<up) h+='<p class="note warn">With the new army, next turn’s upkeep is '+up.toFixed(0)+' against '+Math.floor(left)+' écus in the treasury now (this turn’s income is added first). If it falls short, the most recently raised armies go first.</p>';
+        if(left<up) h+='<p class="note warn">With the new army, upkeep is '+up.toFixed(0)+' against '+Math.floor(left)+' écus in the treasury before this turn’s income. If it falls short, the most recently raised armies go first.</p>';
       }
     }
   }
