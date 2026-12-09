@@ -592,7 +592,7 @@ function partUnchallenged(pid,forColor){
 }
 
 /* ---- Allégeance: the proposed claim (one tap, no drawing) ----
-   Six points on the 2.5 d circle, unevenly spaced, joined by straight lines. A foreign building or army cuts the shape
+   Corners on the 2.5 d circle, unevenly spaced (six all round; next to own ground, the points where the circle leaves it plus corners outside it). A foreign building or army cuts the shape
    with a straight edge in front of it. The result is one piece, without holes (the 1 d circle itself is never cut).
    The points depend only on the turn, the army and where it stands, so asking again gives the same shape. */
 function claimRandom(d){
@@ -611,8 +611,25 @@ function cutPoly(pts,cx,cy,ux,uy,h){      // keep the side where (p-c).u <= h
   return out;
 }
 function claimPolygon(d){
-  var rnd=claimRandom(d), step=Math.PI/3, a0=rnd()*2*Math.PI, pts=[], i;
-  for(i=0;i<6;i++){ var a=a0+i*step+(rnd()*0.6-0.3)*step; pts.push([d.x+CLAIM_MAX*Math.cos(a), d.y+CLAIM_MAX*Math.sin(a)]); }
+  var rnd=claimRandom(d), TAU=2*Math.PI, N=720, own=colIdx(shown(d)), ang=[], pts=[], i;
+  // where the 2.5 d circle runs over the player's own ground
+  var onOwn=[]; for(i=0;i<N;i++){ var q=cellAt(d.x+CLAIM_MAX*Math.cos((i+0.5)*TAU/N), d.y+CLAIM_MAX*Math.sin((i+0.5)*TAU/N)); onOwn.push(q>=0 && land[q]===own); }
+  var nOut=onOwn.filter(function(v){ return !v; }).length;
+  if(nOut===0 || nOut===N){                                   // no own ground on the circle: six uneven points all round
+    var step=TAU/6, a0=rnd()*TAU; for(i=0;i<6;i++) ang.push(a0+i*step+(rnd()*0.6-0.3)*step);
+  } else {
+    // the claim extends own ground: the points where the circle leaves it are corners of the shape,
+    // the other corners are spread unevenly over the part of the circle that lies outside own ground
+    for(i=0;i<N;i++) if(onOwn[i]!==onOwn[(i+1)%N]) ang.push((i+1)*TAU/N);
+    // a corner in the middle of each stretch over own ground (cut off again by the clipping): it keeps the claim up to the border
+    var s0=0; while(onOwn[s0] && s0<N) s0++;                    // a start outside own ground
+    for(i=0;i<N;){ var j=(s0+i)%N; if(!onOwn[j]){ i++; continue; } var len=0; while(len<N && onOwn[(j+len)%N]) len++; ang.push((j+len/2)*TAU/N); i+=len; }
+    var out=[]; for(i=0;i<N;i++) if(!onOwn[i]) out.push(i);
+    var extra=Math.max(1,Math.round(6*nOut/N)), st=out.length/extra;
+    for(i=0;i<extra;i++){ var pos=(i+0.5)*st+(rnd()*0.6-0.3)*st; ang.push((out[Math.max(0,Math.min(out.length-1,Math.floor(pos)))]+0.5)*TAU/N); }
+    ang.sort(function(x,y){ return x-y; });
+  }
+  ang.forEach(function(a){ pts.push([d.x+CLAIM_MAX*Math.cos(a), d.y+CLAIM_MAX*Math.sin(a)]); });
   function cut(x,y,rad){
     var k=Math.hypot(x-d.x,y-d.y); if(k<1 || k-rad>=CLAIM_MAX) return;
     pts=cutPoly(pts,d.x,d.y,(x-d.x)/k,(y-d.y)/k,k-rad);
