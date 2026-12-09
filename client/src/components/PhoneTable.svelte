@@ -92,15 +92,22 @@
     finally { sending = false; }
   }
   // Acts done by the other party (e.g. a banner lowered) are polled every few seconds; a new one refreshes the board so the colour change shows.
+  // A new turn on the server (closed by another player, by the deadline, or by us while the page was in the background) also reloads the board, with the march.
+  let polling = false;
   async function pollNotices() {
+    if (polling) return; polling = true;
     try {
       const [r, pl] = await Promise.all([api.notices(seat, token), api.pledges(seat, token)]);
       keepPledges(pl.pledges);
       const fresh = r.notices.length !== notices.length;
       notices = r.notices;
-      if (fresh && map && !busy) await load(false);
+      const newTurn = !!S && r.turn !== S.turn;
+      if ((fresh || newTurn) && map && !busy) await load(newTurn);
     } catch { /* hors ligne: on réessaie au prochain passage */ }
+    finally { polling = false; }
   }
+  // Back from another app or a locked screen: the phone paused the page, so check at once instead of waiting for the next poll.
+  function onVisible() { if (document.visibilityState === 'visible' && map) void pollNotices(); }
 
   const left = $derived.by(() => {
     if (!S?.deadline) return '';
@@ -150,14 +157,36 @@
     setTimeout(() => showTip('pick'), intro ? 4000 : 800);
     timer = window.setInterval(() => (now = Date.now()), 15000);
     await pollNotices(); noteTimer = window.setInterval(pollNotices, 6000);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pageshow', onVisible);
   });
-  onDestroy(() => { clearInterval(timer); clearInterval(noteTimer); clearTimeout(saveT); map?.destroy(); });
+  onDestroy(() => {
+    clearInterval(timer); clearInterval(noteTimer); clearTimeout(saveT); map?.destroy();
+    document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('pageshow', onVisible);
+  });
 
   function pick(p: Prop) { sheet = sheet === p ? null : p; }
 
+  // Resolving takes about a minute. If the phone drops the request (the browser was sent to the background), the server goes on:
+  // keep the lords marching and watch for the new turn instead of reporting a failure.
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  async function waitForTurn(from: number, ms = 300000): Promise<boolean> {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      await sleep(4000);
+      try { if ((await api.notices(seat, token)).turn !== from) return true; } catch { /* still offline: keep waiting */ }
+    }
+    return false;
+  }
   async function endTurn() {
     if (busy) return; busy = true; status = t.table.marching;
-    try { clearTimeout(saveT); await api.sendOrders(seat, token, orders, S?.turn); await api.demo.resolve(token); await load(true); status = ''; sheet = null; open = false; }
+    const from = S?.turn ?? 0;
+    try {
+      clearTimeout(saveT); await api.sendOrders(seat, token, orders, S?.turn);
+      try { await api.demo.resolve(token); }
+      catch (e) { if (!(e instanceof NoAnswer) || !(await waitForTurn(from))) throw e; }
+      await load(true); status = ''; sheet = null; open = false;
+    }
     catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : e.message; } finally { busy = false; }
   }
   async function restart() {
