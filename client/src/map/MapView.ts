@@ -410,6 +410,18 @@ export class MapView {
   }
   private say(text: string) { this.toast = { text, until: performance.now() + 3200 }; this.pop = null; this.schedule(); setTimeout(() => this.schedule(), 3300); }
 
+  /** The order on the spot (banner, claim, build, disband) already given to one of these armies, if any, as a key of ring.names. */
+  private standingOrder(names: string[]): string | null {
+    const op = ['flag', 'claim', 'build', 'disband'].find((o) => this.orders.some((q) => q.op === o && q.army && names.includes(q.army)));
+    return op ? (op === 'flag' ? 'banner' : op) : null;
+  }
+  /** A march is refused while an order on the spot stands: the armies are selected so its gold chip shows, with the reason. */
+  private refuseMarch(names: string[]): boolean {
+    const busy = this.standingOrder(names); if (!busy) return false;
+    if (names.length !== this.sel.size || names.some((n) => !this.sel.has(n))) this.select(names);
+    this.say(T().ring.busy.replace('{0}', T().ring.names[busy]));
+    return true;
+  }
   /** État d'une puce pour l'ensemble des armées choisies. */
   private chipState(id: ChipId, names: string[]): { look: ChipLook; why: string | null } {
     const t = T().ring, has = (op: string) => names.filter((n) => this.orders.some((q) => q.op === op && q.army === n)).length;
@@ -716,7 +728,7 @@ export class MapView {
     if (this.pts.size > 2) return;
     clearTimeout(this.lp); this.lp = window.setTimeout(this.longPress, 480);
     const grab = this.grabAt(p);
-    if (grab) { this.mode = grab.kind; this.g0 = { p, moved: false, long: false, names: grab.names, touch: e.pointerType === 'touch' }; return; }
+    if (grab) { this.mode = grab.kind; this.g0 = { p, moved: false, long: false, kind: grab.kind, names: grab.names, touch: e.pointerType === 'touch' }; return; }
     this.mode = 'pan'; this.g0 = { p, vx: this.view.x, vy: this.view.y, moved: false, long: false };
   };
   /** What a press can drag: the cross of a selected army's march (its destination moves), or one of my armies (a new march).
@@ -769,7 +781,11 @@ export class MapView {
     if (this.mode === 'army' || this.mode === 'cross') {          // a march being dragged
       if (g.long) return;
       if (!g.moved && Math.hypot(p.x - g.p.x, p.y - g.p.y) <= DRAG_START) return;
-      if (!g.moved) { g.moved = true; clearTimeout(this.lp); this.toast = null; navigator.vibrate?.(8); }
+      if (!g.moved) {
+        clearTimeout(this.lp);
+        if (g.kind !== 'cross' && this.refuseMarch(g.names)) { g.long = true; return; }   // another order stands: no arrow, the rest of the gesture is ignored
+        g.moved = true; this.toast = null; navigator.vibrate?.(8);
+      }
       g.last = p;
       const w = this.dragPoint(p, g.touch); this.preview = { armies: g.names, x: w[0], y: w[1] }; this.schedule();
       this.edgeScroll();
@@ -800,6 +816,7 @@ export class MapView {
       for (const n of names) if (this.destination(n)) this.cancelMove(n);
       this.schedule(); return;
     }
+    if (this.refuseMarch(names)) return;                                      // never replaces a pending order on the spot
     if (names.length !== this.sel.size || names.some((n) => !this.sel.has(n))) this.select(names);
     for (const n of names) this.setMove(n, w[0], w[1]);
   }
