@@ -7,7 +7,6 @@
   import { api } from '../lib/api';
   import { onMount } from 'svelte';
   import { t as T } from '../lib/i18n';
-  import { resetTips } from '../lib/tips';
   const t = T();
   import { currentLayout, saveLayout, type Layout } from '../lib/device';
 
@@ -42,7 +41,6 @@
     if (busy) return;
     busy = true; error = '';
     try {
-      resetTips();
       const s = await api.demo.start(seat);
       leaving = true;
       setTimeout(() => onEnter(s.seat, s.token, layout), 650);
