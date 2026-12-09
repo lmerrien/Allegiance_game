@@ -12,7 +12,7 @@ import { TileStore } from './tiles';
 import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail, Pledge } from '../lib/api';
-import { drawLowerChip, drawPledgeChip, drawLetter, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawLowerChip, drawPledgeChip, onKnightLoad, drawLetter, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -125,6 +125,7 @@ export class MapView {
   private shields = new Map<number, HTMLImageElement>();
 
   constructor(private canvas: HTMLCanvasElement, private opt: MapOptions) {
+    onKnightLoad(() => this.schedule());
     this.ctx = canvas.getContext('2d')!;
     this.maxScale = opt.maxScale ?? 80;
     this.tiles = new TileStore(() => this.schedule(), opt.maxTiles ?? 120, 1);
