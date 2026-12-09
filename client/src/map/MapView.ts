@@ -277,14 +277,14 @@ export class MapView {
     x = Math.max(0.5, Math.min(this.WD - 0.5, x)); y = Math.max(0.5, Math.min(this.WD - 0.5, y));
     const rest = this.orders.filter((q) => !(q.army === name && (q.op === 'move' || q.op === 'claim' || q.op === 'build' || q.op === 'disband' || q.op === 'flag')));   // marcher annule claim, build, disband et bannière
     this.orders = [...rest, { op: 'move', army: name, x: +x.toFixed(2), y: +y.toFixed(2) }];
-    this.changed(); this.opt.onTip?.('move');
+    this.toast = null; this.changed(); this.opt.onTip?.('move');
   }
   /** Annule la marche: retire l'ordre du tour; si l'armée marchait déjà (tour précédent), ordre de tenir sur place. */
   cancelMove(name: string) {
     const a = this.disc(name); if (!a) return;
     const rest = this.orders.filter((q) => !(q.op === 'move' && q.army === name));
     this.orders = a.goto ? [...rest, { op: 'move', army: name, x: +(a.x / D).toFixed(2), y: +(a.y / D).toFixed(2) }] : rest;
-    this.changed();
+    this.toast = null; this.changed();
   }
   private changed() { this.opt.onOrders?.(this.orders); this.refreshAvail(); this.ensureShapes(); this.schedule(); }
 
@@ -333,7 +333,7 @@ export class MapView {
     const rest = this.orders.filter((q) => !(q.army && names.includes(q.army) && (q.op === 'move' || q.op === op)));
     const add: Order[] = names.map((army) => id === 'banner' ? { op: 'flag', army, color: extra!.color } : id === 'build' ? { op: 'build', army, kind: extra!.kind } : { op: 'disband', army, on: true });
     if (id === 'banner') this.noteRecent(String(extra!.color));
-    this.orders = [...rest, ...add]; this.pop = null; this.changed();
+    this.orders = [...rest, ...add]; this.pop = null; this.toast = null; this.changed();
   }
   // ---------- claim: un toucher, la forme est proposée par le serveur ----------
   private claimKey(army: string, at?: [number, number]) { return `${this.S?.turn}|${army}|${at ? at.join(',') : ''}`; }
@@ -347,7 +347,7 @@ export class MapView {
       if (!r.ok) { this.say(r.why || T().ring.claimRefused); return; }
       this.claimShapes.set(key, { shape: cellShape(r.cells!, r.gw!), target: r.target!, cands: r.cands || [] });
       const rest = this.orders.filter((q) => !(q.army === army && (q.op === 'move' || q.op === 'claim')));
-      this.orders = [...rest, at ? { op: 'claim', army, at } : { op: 'claim', army }]; this.changed();
+      this.orders = [...rest, at ? { op: 'claim', army, at } : { op: 'claim', army }]; this.toast = null; this.changed();
     } catch { this.say(T().ring.loading); } finally { this.claimBusy = false; }
   }
   /** Armée à cheval sur plusieurs sols, claim donné: toucher l'autre sol (à portée) le choisit à la place d'une marche. */
@@ -401,21 +401,30 @@ export class MapView {
 
   private cancelOrder(id: ChipId, names: string[]) {
     const op = id === 'banner' ? 'flag' : id;
-    this.orders = this.orders.filter((q) => !(q.op === op && q.army && names.includes(q.army))); this.pop = null; this.changed();
+    this.orders = this.orders.filter((q) => !(q.op === op && q.army && names.includes(q.army))); this.pop = null; this.toast = null; this.changed();
   }
   private say(text: string) { this.toast = { text, until: performance.now() + 3200 }; this.pop = null; this.schedule(); setTimeout(() => this.schedule(), 3300); }
 
+  /** The order on the spot (banner, claim, build, disband) already given to one of these armies, if any, as a key of ring.names. */
+  private standingOrder(names: string[]): string | null {
+    const op = ['flag', 'claim', 'build', 'disband'].find((o) => this.orders.some((q) => q.op === o && q.army && names.includes(q.army)));
+    return op ? (op === 'flag' ? 'banner' : op) : null;
+  }
   /** État d'une puce pour l'ensemble des armées choisies. */
   private chipState(id: ChipId, names: string[]): { look: ChipLook; why: string | null } {
     const t = T().ring, has = (op: string) => names.filter((n) => this.orders.some((q) => q.op === op && q.army === n)).length;
     const busyBy = (skip: string) => ['flag', 'claim', 'build', 'disband'].find((op) => op !== skip && has(op) > 0);
+    const marching = names.some((n) => this.destination(n));      // a march stands (this turn's or carried on): it must be cancelled first
+    const busyMarch = { look: 'grey' as ChipLook, why: t.busyMarch };
     if (id === 'banner') {                           // aucune restriction du serveur: seulement les autres ordres de la même armée
       if (has('flag') === names.length) return { look: 'on', why: null };
       if (names.some((n) => this.disc(n)?.levy)) return { look: 'grey', why: t.levy };
       const other = busyBy('flag'); if (other) return { look: 'grey', why: t.busy.replace('{0}', t.names[other === 'flag' ? 'banner' : other]) };
+      if (marching) return busyMarch;
       return { look: 'ok', why: null };
     }
     if (has('flag') > 0) return { look: 'grey', why: t.busy.replace('{0}', t.names.banner) };
+    if (marching) return busyMarch;
     if (id === 'claim') {                            // the order list is up to date at once; the server's answer lags behind it
       if (has('claim') === names.length) return { look: 'on', why: null };
       const ids = names.map((n) => this.disc(n)?.id);
@@ -796,7 +805,13 @@ export class MapView {
       if (!this.sel.size) { this.select(st.list.map((a: any) => a.name)); if (st.list.length >= 2) this.opt.onTip?.('stack'); return; }           // rien de choisi: on choisit toute la pile
       // des armées sont déjà choisies: toucher une autre armée = ordre de marche vers elle (il faut d'abord lâcher les premières)
     }
-    if (this.sel.size) { const w = this.toWorld(p.x, p.y); this.ringOpen = false; this.pop = null; if (!st && this.switchClaim(w[0], w[1])) return; for (const n of this.sel) this.setMove(n, w[0], w[1]); }
+    if (this.sel.size) {
+      const w = this.toWorld(p.x, p.y); this.pop = null;
+      if (!st && this.switchClaim(w[0], w[1])) return;
+      const names = [...this.sel], busy = this.standingOrder(names);
+      if (busy) { this.ringOpen = true; this.say(T().ring.busy.replace('{0}', T().ring.names[busy])); return; }   // an order on the spot stands: show its gold chip, it must be cancelled first
+      for (const n of names) this.setMove(n, w[0], w[1]);
+    }
   }
 
   private cancel = (e: PointerEvent) => {
