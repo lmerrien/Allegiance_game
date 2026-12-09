@@ -77,7 +77,6 @@ export const en = {
     dropped: 'Banner order dropped: the march no longer crosses a border.',
     kinds: { garrison: 'Garrison', castle: 'Castle', walls: 'Walls' } as Record<string, string>,
     crowns: 'crowns',
-    lowerHint: 'Press and hold the seal to lower the banner.',
     lowered: 'Banner lowered.',
   },
   tips: {
@@ -88,6 +87,14 @@ export const en = {
     banner: 'Choose a banner to support another realm.',
     stack: 'A tap selects every unit of the stack. To choose one unit, press and hold.',
     dismiss: 'Got it',
+  },
+  lower: {
+    askMine: 'Lower the banner of Realm {0} on your {1}?',
+    askTheirs: 'Lower your banner on the {1} of Realm {0}?',
+    nowMine: 'It takes effect now: everyone sees your own colour at once. Realm {0} is told you lowered it.',
+    nowTheirs: 'It takes effect now: everyone sees the colour of Realm {0} at once. Realm {0} is told you lowered it.',
+    army: 'army {0}', armies: 'armies {0}',
+    doLower: 'Lower', cancel: 'Cancel',
   },
   notice: {
     byBanner: 'Realm {0} lowered the banner on your army {1}.',
