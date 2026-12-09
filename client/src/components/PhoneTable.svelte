@@ -2,6 +2,8 @@
   // La table du téléphone: la carte occupe tout l'écran; cinq objets rangés dans un tiroir de bois.
   // Les ordres se donnent sur la carte (tirer une armée); le tiroir ne sert qu'aux documents.
   import { onMount, onDestroy } from 'svelte';
+  import Parchment from './Parchment.svelte';
+  import TreasuryDoc from './TreasuryDoc.svelte';
   import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge } from '../lib/api';
   import { MapView, hue, type Ask } from '../map/MapView';
   import { t as T, domain } from '../lib/i18n';
@@ -20,6 +22,8 @@
   let keys = $state('');
   let orders = $state<Order[]>([]);
   let sheet = $state<Prop | null>(null);
+  let chestReady = $state(false);
+  $effect(() => { if (sheet !== 'chest') chestReady = false; });
   let open = $state(true);
   let status = $state('');
   let saving = $state(false);
@@ -45,12 +49,12 @@
   function keepPledges(list: Pledge[]) { pledges = list; map?.setPledges(list); }
   // "X pledges to you" lasts only while a pledge from X is waiting.
   const shown = $derived(notices.filter((n) => !dismissed.includes(noteKey(n)) && (n.kind !== 'pledge' || pledges.some((p) => p.from === n.by && p.to === seat))));
-  const fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((acc, x, i) => acc.replace(`{${i}}`, String(x)), s);
+  const fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((acc, x, i) => acc.replaceAll(`{${i}}`, String(x)), s);
   const noteText = (n: Notice) => n.kind === 'lower'
     ? fill(n.by === n.owner ? t.notice.byArmy : t.notice.byBanner, n.by, n.army!)
     : fill(t.notice[n.kind], n.by, domain(n.title!));
 
-  // Pledge: a hint while a gesture is under way, then a written confirmation before anything is sent.
+  // Acts (lowering a banner, pledging): a hint while a gesture is under way, then a written confirmation before anything is sent.
   let ask = $state<Ask | null>(null);
   let hint = $state<'pickLiege' | 'pickTitle' | 'startOwn' | null>(null);
   let hintT = 0;
@@ -58,6 +62,12 @@
   let sending = $state(false);
   const card = $derived.by(() => {
     if (!ask) return null;
+    if (ask.kind === 'lower') {
+      const L = t.lower, who = fill(ask.names.length > 1 ? L.armies : L.army, ask.names.join(', '));
+      return ask.mine
+        ? { title: fill(L.askMine, ask.banner, who), lines: [fill(L.nowMine, ask.banner)], yes: L.doLower, no: L.cancel }
+        : { title: fill(L.askTheirs, ask.owner, who), lines: [fill(L.nowTheirs, ask.owner)], yes: L.doLower, no: L.cancel };
+    }
     const p = t.pledge;
     if (ask.kind === 'pledge') return { title: fill(p.askPledge, domain(ask.name), ask.to), yes: p.doPledge, no: p.cancel, lines: [fill(p.withIt, ask.provinces, ask.to),
       ...(ask.leaves ? [fill(p.willLeave, ask.leaves)] : []), ...(ask.ownLiege ? [fill(p.leavesOwn, domain(ask.ownLiege))] : [])] };
@@ -66,9 +76,13 @@
     return { title: fill(p.askWithdraw, domain(ask.name), ask.to), yes: p.doWithdraw, no: p.keep, lines: [] as string[] };
   });
   function dropAsk() { ask = null; map?.clearPledge(); }
-  async function confirmAsk() {
+  function confirmAsk() {
     if (!ask || sending) return;
-    const a = ask; sending = true;
+    if (ask.kind === 'lower') { const a = ask; ask = null; map?.lower(a.names); return; }   // closes at once; the act is shown before the server answers
+    void sendPledgeAct(ask);
+  }
+  async function sendPledgeAct(a: Exclude<Ask, { kind: 'lower' }>) {
+    sending = true;
     try {
       const r = await api.pledgeAct(seat, token, a.kind === 'pledge' ? { act: 'pledge', title: a.title, to: a.to }
         : a.kind === 'accept' ? { act: 'accept', id: a.id, target: a.target } : { act: 'withdraw', id: a.id });
@@ -97,10 +111,7 @@
     const h = Math.floor(ms / 36e5), m = Math.floor(ms % 36e5 / 6e4);
     return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
   });
-  const me = $derived(S?.state.led?.players?.[seat]);
-  const armies = $derived(S ? S.state.discs.filter((d: any) => d.owner === seat) : []);
   const moveOrders = $derived(orders.filter((o) => o.op === 'move'));
-  const land = $derived(map && myIndex >= 0 ? Math.round((map.landByRealm[myIndex + 1] || 0) / 64) : 0);
 
   function badge(p: Prop): number { return p === 'scroll' ? orders.length : 0; }
 
@@ -135,7 +146,9 @@
       onHint: showHint,
     });
     if (new URLSearchParams(location.search).has('debug')) (window as any).__mv = map;   // test hook (?debug)
+    if (intro) map.overview();            // start on the whole world, not the default close-up, while tiles and state load
     await map.loadTiles();
+    if (intro) map.overview();            // again, now that the world size (WD) is known
     await load();
     if (intro) map.intro(3600, 26); else map.centreOnSeat(26);
     setTimeout(() => showTip('pick'), intro ? 4000 : 800);
@@ -170,7 +183,7 @@
   <div class="btns">
     <button class="exec" disabled={busy || !S} onclick={endTurn}>{busy ? t.table.marching : t.table.exec}</button>
   </div>
-  {#if tip}
+  {#if tip && !sheet}
     <div class="tip" role="status"><span>{(t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
   {/if}
   {#if hint && !ask}<div class="hint" role="status">{t.pledge[hint]}</div>{/if}
@@ -195,7 +208,12 @@
     </div>
   {/if}
 
-  {#if sheet}
+  {#if sheet === 'chest'}
+    <Parchment initial={t.treasury.title[0]} title={t.treasury.title.slice(1)} subtitle={t.treasury.subtitle}
+      colour="#8B5E34" closeLabel={t.table.closeSheet} onclose={() => (sheet = null)} ready={chestReady}>
+      <TreasuryDoc {seat} {token} {orders} turn={S?.turn} onready={() => (chestReady = true)} />
+    </Parchment>
+  {:else if sheet}
     <div class="sheet" role="dialog">
       <button class="x" aria-label={t.table.closeSheet} onclick={() => (sheet = null)}>×</button>
       {#if sheet === 'scroll'}
@@ -211,12 +229,6 @@
           </ul>
           <p class="soon">{t.table.savedNote}</p>
         {/if}
-      {:else if sheet === 'chest'}
-        <h2>{t.table.treasuryTitle}</h2>
-        <div class="row"><span>{t.table.treasury}</span><b>{me ? me.treasury : '?'} {t.table.crowns}</b></div>
-        <div class="row"><span>{t.table.armies}</span><b>{armies.length}</b></div>
-        <div class="row"><span>{t.table.lands}</span><b>{land} d²</b></div>
-        <p class="soon">{t.table.treasurySoon}</p>
       {:else if sheet === 'pile'}
         <h2>{t.table.dispatches} {S?.turn}</h2>
         {#if S?.report?.length}<ul>{#each S.report as l}<li>{l}</li>{/each}</ul>

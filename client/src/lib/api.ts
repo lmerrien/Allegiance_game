@@ -4,15 +4,23 @@ export interface Meta { game: string; exists: boolean; turn?: number; deadline?:
 export interface DemoInfo { demo: boolean; seat: string | null; seats?: { seat: string; index: number }[] }
 export interface Seat { seat: string; token: string; turn?: number }
 /** Un ordre tel que le serveur le range (lib/router.js): op = 'move' | 'claim' | … */
-export interface Order { op: string; army?: string; building?: unknown; x?: number; y?: number; r?: number; kind?: string; color?: unknown; on?: unknown; pts?: [number, number][] }
-/** The server's verdict on a traced claim: ok + the grid cells it would take (gw cells per row, 8 per d), or why not. */
-export interface ClaimPreview { ok: boolean; why?: string | null; cells?: number[]; gw?: number }
+export interface Order { op: string; army?: string; building?: unknown; x?: number; y?: number; r?: number; kind?: string; color?: unknown; on?: unknown; at?: [number, number] }
+/** The claim the server proposes: ok + the grid cells it would take (gw cells per row, 8 per d), or why not. target/cands: owner index of the ground (0 = open land). */
+export interface ClaimPreview { ok: boolean; why?: string | null; cells?: number[]; gw?: number; target?: number; cands?: number[] }
 /** What the server says about one army's four orders (see engine `avail`): on = currently ordered, ok = may be ordered (or cancelled), why = reason when not. */
 export interface OrderState { on: boolean; ok: boolean; why: string | null }
 export interface Avail { banner: OrderState; claim: OrderState; build: OrderState; disband: OrderState; buildKinds?: string[]; moving: boolean; flag: string | null }
 export interface Notice { kind: 'lower' | 'pledge' | 'withdraw' | 'accept' | 'left'; turn: number; to: string; by: string; at: string; army?: string; banner?: string; owner?: string; title?: string }
 export interface Pledge { id: number; from: string; to: string; tid: string }
 export interface GameState { turn: number; deadline: string | null; report: string[] | null; state: any }
+
+/** The seat's war chest (server: engine `treasury`). held = in the chest now; chest = after this turn's one-off costs. */
+export interface Treasury {
+  turn: number; held: number; chest: number; spent: { op: string; kind: string | null; army: string | null; cost: number }[];
+  provinces: { name: string; land: number; income: number }[]; buildings: { name: string; kind: string; upkeep: number; building?: boolean }[];
+  joining: { name: string; land: number; income: number }[];   // ground that joins a province when the turn runs
+  income: number; upkeep: number; armies: number; raising: number; leaving: number; armyUpkeep: number; nextArmy: number;
+}
 
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
@@ -49,12 +57,13 @@ export const api = {
   orders: (seat: string, token: string) => call<{ turn: number; orders: Order[] }>('orders' + qs({ seat, token })),
   sendOrders: (seat: string, token: string, orders: Order[], turn?: number) =>
     post<{ ok: boolean; turn: number; count: number }>('orders', { seat, token, orders, turn }, true),   // remplace toute la liste: sans danger à répéter
-  claimPreview: (seat: string, token: string, army: string, pts: [number, number][]) => post<ClaimPreview>('claim-preview', { seat, token, army, pts }),
+  claimPreview: (seat: string, token: string, army: string, at?: [number, number]) => post<ClaimPreview>('claim-preview', { seat, token, army, at }),
   avail: (seat: string, token: string, army: string, orders: Order[]) => post<Avail>('avail', { seat, token, army, orders }),
   act: (seat: string, token: string, act: 'lower', army: string) => post<{ ok: boolean; army: string; was: string; shown: string }>('act', { seat, token, act, army }, false),   // an act is never retried blindly
   pledges: (seat: string, token: string) => call<{ turn: number; pledges: Pledge[] }>('pledges' + qs({ seat, token })),
   pledgeAct: (seat: string, token: string, data: { act: 'pledge'; title: string; to: string } | { act: 'withdraw'; id: number } | { act: 'accept'; id: number; target: string }) =>
     post<{ ok: boolean; pledges: Pledge[] }>('act', { seat, token, ...data }, false),
+  treasury: (seat: string, token: string, orders: Order[]) => post<Treasury>('treasury', { seat, token, orders }, true),   // read only
   notices: (seat: string, token: string) => call<{ turn: number; notices: Notice[] }>('notices' + qs({ seat, token })),
   demo: {
     info: () => call<DemoInfo>('demo'),
