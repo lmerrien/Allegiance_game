@@ -729,6 +729,7 @@ export class MapView {
   }
 
   private drawReach() {
+    return;                                         // cercle de portée retiré (9 déc): la flèche d'ordre suffit
     if (!this.sel.size) return;
     const ctx = this.ctx;
     for (const g of this.stacks) {
