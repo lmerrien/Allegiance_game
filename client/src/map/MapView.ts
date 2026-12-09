@@ -720,7 +720,7 @@ export class MapView {
         this.hits.push({ x, y, r: 22, act: () => (it.key === '__pick' ? this.startPick(names) : this.giveOrder('banner', names, { color: it.key })) });
       } else {
         ctx.beginPath(); ctx.rect(x - w / 2 + 3, y - 17, w - 6, 34); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = INK; ctx.font = '600 12px "IM Fell English", serif'; ctx.textAlign = 'center'; ctx.fillText(it.label, x, y - 1);
+        ctx.fillStyle = INK; ctx.font = '600 13px "Grenze Gotisch", serif'; ctx.textAlign = 'center'; ctx.fillText(it.label, x, y - 1);
         const cost = ({ garrison: 40, castle: 80, walls: 40 } as Record<string, number>)[it.key];
         if (cost) { ctx.font = '10px "IBM Plex Mono", monospace'; ctx.fillText(cost + ' ' + T().ring.crowns, x, y + 11); }
         this.hits.push({ x, y, r: 30, act: () => this.giveOrder('build', names, { kind: it.key }) });
@@ -729,7 +729,7 @@ export class MapView {
     });
   }
   private drawToast(text: string, cx: number, y: number) {
-    const ctx = this.ctx; ctx.save(); ctx.font = '13px "IM Fell English", serif'; ctx.textAlign = 'center';
+    const ctx = this.ctx; ctx.save(); ctx.font = '14px "IM Fell DW Pica", serif'; ctx.textAlign = 'center';
     const maxW = Math.min(250, this.cw - 24), words = text.split(' '), lines: string[] = []; let cur = '';
     for (const w of words) { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW - 20 && cur) { lines.push(cur); cur = w; } else cur = t; }
     lines.push(cur);

@@ -1,3 +1,6 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #2A1C10; }
-body { font-family: 'IM Fell English', Georgia, serif; color: #1E2229; -webkit-tap-highlight-color: transparent; }
+/* The two faces of every menu and text box (9 Dec): Grenze Gotisch for titles, buttons and labels; IM Fell DW Pica for text.
+   Illuminated capitals stay Lombardic (Uncial Antiqua), as in gothic manuscripts: a blackletter T or A is hard to read alone. */
+:root { --title: 'Grenze Gotisch', 'IM Fell DW Pica', Georgia, serif; --text: 'IM Fell DW Pica', Georgia, serif; --initial: 'Uncial Antiqua', 'IM Fell DW Pica', serif; }
+body { font-family: var(--text); color: #1E2229; -webkit-tap-highlight-color: transparent; }
 button { -webkit-user-select: none; user-select: none; }

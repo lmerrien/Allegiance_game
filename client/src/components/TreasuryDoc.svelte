@@ -86,28 +86,28 @@
 
 <style>
   .chest { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0; margin-top: -4px; }
-  .chest b { font: 30px 'Uncial Antiqua', serif; line-height: 1; }
-  .chest span { font: italic 17px 'IM Fell English', serif; color: #6A5532; align-self: flex-end; padding-bottom: 3px; }
-  h2 { margin: 10px 0 0; text-align: center; font: 18px 'Uncial Antiqua', serif; color: #2E2112; }
+  .chest b { font: 600 30px var(--title); line-height: 1; }
+  .chest span { font: italic 17px var(--text); color: #6A5532; align-self: flex-end; padding-bottom: 3px; }
+  h2 { margin: 10px 0 0; text-align: center; font: 600 18px var(--title); color: #2E2112; }
   .lead { margin-top: 2px; text-align: center; line-height: 1.25; }
-  h3 { margin: 10px 0 2px; font: italic 400 15px 'IM Fell English', serif; color: #8E2A1C; border-bottom: 1.3px solid #4A3A24; border-radius: 0 0 60% 40% / 0 0 2px 2px; padding-bottom: 3px; }
+  h3 { margin: 10px 0 2px; font: italic 400 15px var(--text); color: #8E2A1C; border-bottom: 1.3px solid #4A3A24; border-radius: 0 0 60% 40% / 0 0 2px 2px; padding-bottom: 3px; }
   .line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 3px 0; font-size: 17px; border-bottom: 1px dashed #4A3A2455; }
   .line b { font-weight: 400; white-space: nowrap; font-size: 18px; font-variant-numeric: lining-nums; }
-  small { font: italic 13.5px 'IM Fell English', serif; color: #6A5532; margin-left: 4px; }
+  small { font: italic 13.5px var(--text); color: #6A5532; margin-left: 4px; }
   .ladder { display: flex; justify-content: center; align-items: flex-end; gap: 9px; padding: 1px 0 0; margin-bottom: -4px; }
   .rung { display: flex; flex-direction: column; align-items: center; width: 34px; }
-  .rung b { font: 400 14px 'IM Fell English', serif; color: #8E2A1C; line-height: 1.2; }
+  .rung b { font: 400 14px var(--text); color: #8E2A1C; line-height: 1.2; }
   .rung i { width: 22px; background: #8E2A1C55; border: 1.3px solid #4A3A24; border-bottom-width: 2px; border-radius: 3px 5px 0 0; }
-  .rung span, .more { font: italic 12.5px 'IM Fell English', serif; color: #6A5532; }
+  .rung span, .more { font: italic 12.5px var(--text); color: #6A5532; }
   .rung.next i { background: none; border-style: dashed; }
   .rung.next b { color: #6A5532; }
   .plus { color: #3E5A1E; } .minus { color: #8E2A1C; }
   small.plus { color: #3E5A1E; } small.minus { color: #8E2A1C; }
-  .note { margin: 5px 0 0; font: italic 14px 'IM Fell English', serif; color: #6A5532; }
+  .note { margin: 5px 0 0; font: italic 14px var(--text); color: #6A5532; }
   /* an inked frame drawn straight on the sheet, with the map's pale colour wash */
   .total { margin-top: 8px; background: #8A6A3414; border: 1.4px solid #4A3A24; border-radius: 9px 14px 8px 15px / 14px 8px 15px 9px;
     box-shadow: inset 0 0 0 3px transparent, inset 0 0 14px #8A6A3433; outline: .7px solid #4A3A2488; outline-offset: -4px; padding: 3px 14px 7px; }
-  .total .line { border: 0; font: 18px 'Uncial Antiqua', serif; padding-bottom: 0; }
-  .total .line b { font: 22px 'Uncial Antiqua', serif; }
+  .total .line { border: 0; font: 600 18px var(--title); padding-bottom: 0; }
+  .total .line b { font: 600 22px var(--title); }
   .total.short { border-color: #8E1A0E; } .total.short .note { color: #8E1A0E; }
 </style>
