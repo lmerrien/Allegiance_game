@@ -81,9 +81,9 @@ export const en = {
     lowered: 'Banner lowered.',
   },
   tips: {
-    pick: 'Tap an army to select it. Tap it again to deselect.',
-    order: 'Tap somewhere on the map to order the march.',
-    cancel: 'To cancel the march, tap the same place again.',
+    pick: 'Drag one of your armies to order its march, or tap it to select it.',
+    order: 'Drag the army, or tap somewhere on the map, to order the march.',
+    cancel: 'To cancel the march, tap its cross or drag it back onto the army. Drag the cross to change the destination.',
     deselect: 'To deselect everything, press and hold anywhere on the map.',
     banner: 'Choose a banner to support another realm.',
     stack: 'A tap selects every unit of the stack. To choose one unit, press and hold.',
