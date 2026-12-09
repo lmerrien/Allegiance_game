@@ -439,19 +439,27 @@ export class MapView {
   }
   /** Lower the banner now (after the written confirmation). */
   lower(names: string[]) { return this.fireLower(names); }
+  /** Lowering is shown at once (colour, falling banner, haptic); the server is told afterwards.
+   *  If it refuses (turn resolving, rights changed), the banner goes back up and the reason is shown. */
   private async fireLower(names: string[]) {
-    navigator.vibrate?.(30);
-    let done = 0;
+    const todo: { a: any; n: string; was: string }[] = [];
     for (const n of names) {
       const a = this.disc(n); if (!a || !this.lowerable(a)) continue;
-      const g = this.stacks.find((q) => q.list.some((x: any) => x.name === n)), was = a.flag;
-      try { await api.act(this.opt.seat, this.opt.token!, 'lower', n); } catch (e: any) { this.say(e?.message || String(e)); continue; }
-      a.flag = null; done++;
-      if (g) this.drops.push({ x: g.x, y: g.y, fi: this.keys.indexOf(was), t0: performance.now() });
-      if (a.owner === this.opt.seat && this.orders.some((q) => q.op === 'flag' && q.army === n)) { this.orders = this.orders.filter((q) => !(q.op === 'flag' && q.army === n)); this.changed(); }
+      const g = this.stacks.find((q) => q.list.some((x: any) => x.name === n));
+      todo.push({ a, n, was: a.flag });
+      a.flag = null;
+      if (g) this.drops.push({ x: g.x, y: g.y, fi: this.keys.indexOf(todo[todo.length - 1].was), t0: performance.now() });
     }
-    if (done) { this.lowerNames = null; this.pop = null; this.toast = null; this.refreshAvail(); this.dropStep(); }
-    this.schedule();
+    if (!todo.length) return;
+    navigator.vibrate?.(30);
+    this.lowerNames = null; this.pop = null; this.toast = null; this.dropStep();
+    const res = await Promise.allSettled(todo.map((t) => api.act(this.opt.seat, this.opt.token!, 'lower', t.n)));
+    res.forEach((r, k) => {
+      const { a, n, was } = todo[k];
+      if (r.status === 'rejected') { if (a.flag == null) a.flag = was; this.say((r.reason as any)?.message || String(r.reason)); return; }
+      if (a.owner === this.opt.seat && this.orders.some((q) => q.op === 'flag' && q.army === n)) { this.orders = this.orders.filter((q) => !(q.op === 'flag' && q.army === n)); this.changed(); }
+    });
+    this.refreshAvail(); this.schedule();
   }
   private dropStep = () => { this.schedule(); if (this.drops.length) requestAnimationFrame(this.dropStep); };
   /** Les bannières qui tombent: un petit drapeau de la couleur de la bannière glisse vers le sol, tourne et s'efface. */

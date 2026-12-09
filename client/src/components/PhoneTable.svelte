@@ -48,7 +48,6 @@
   const noteText = (n: Notice) => (n.by === n.owner ? t.notice.byArmy : t.notice.byBanner).replace('{0}', n.by).replace('{1}', n.army);
   // An act (lowering a banner): a written confirmation before anything is sent.
   let ask = $state<Ask | null>(null);
-  let sending = $state(false);
   const fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((acc, x, i) => acc.replaceAll(`{${i}}`, String(x)), s);
   const card = $derived.by(() => {
     if (!ask) return null;
@@ -57,10 +56,10 @@
       ? { title: fill(L.askMine, ask.banner, who), lines: [fill(L.nowMine, ask.banner)], yes: L.doLower, no: L.cancel }
       : { title: fill(L.askTheirs, ask.owner, who), lines: [fill(L.nowTheirs, ask.owner)], yes: L.doLower, no: L.cancel };
   });
-  async function confirmAsk() {
-    if (!ask || sending || !map) return;
-    const a = ask; sending = true;
-    try { await map.lower(a.names); } finally { ask = null; sending = false; }
+  function confirmAsk() {
+    if (!ask || !map) return;
+    const a = ask; ask = null;               // the card closes at once; the act is shown before the server answers
+    map.lower(a.names);
   }
   // Notices of acts done by the other party (e.g. a banner lowered): fetched every few seconds; a new one also refreshes the board so the colour change shows.
   async function pollNotices() {
@@ -160,8 +159,8 @@
         <h3>{card.title}</h3>
         {#each card.lines as l}<p>{l}</p>{/each}
         <div class="choice">
-          <button class="no" disabled={sending} onclick={() => (ask = null)}>{card.no}</button>
-          <button class="yes" disabled={sending} onclick={confirmAsk}>{card.yes}</button>
+          <button class="no" onclick={() => (ask = null)}>{card.no}</button>
+          <button class="yes" onclick={confirmAsk}>{card.yes}</button>
         </div>
       </div>
     </div>
