@@ -101,10 +101,10 @@
   /* The capital is painted on the same paper: a wash of colour that lets the fibres show. */
   .cap { flex: none; width: 50px; height: 50px; box-sizing: border-box; display: grid; place-items: center; border: 1.4px solid #4A3A24;
     border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; background: var(--paper), var(--c); background-color: var(--c); background-size: var(--pw) var(--ph); background-blend-mode: multiply;
-    box-shadow: inset 0 0 0 3px transparent, inset 0 0 0 4px #F0E4C1aa, inset 0 0 9px #2E211266; font: 29px 'Uncial Antiqua', serif; line-height: 1; color: #F6ECCB; }
+    box-shadow: inset 0 0 0 3px transparent, inset 0 0 0 4px #F0E4C1aa, inset 0 0 9px #2E211266; font: 29px var(--initial); line-height: 1; color: #F6ECCB; }
   .names { display: flex; flex-direction: column; padding-top: 8px; }
-  .title { font: 26px 'Uncial Antiqua', serif; line-height: 1; letter-spacing: .5px; }
-  .sub { font: italic 15px 'IM Fell English', serif; color: #8E2A1C; margin-top: 7px; line-height: 1.1; }
+  .title { font: 600 26px var(--title); line-height: 1; letter-spacing: .5px; }
+  .sub { font: italic 15px var(--text); color: #8E2A1C; margin-top: 7px; line-height: 1.1; }
   /* A line drawn by hand with the map's ink. */
   .rule { flex: none; height: 6px; margin-top: 8px;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='6' preserveAspectRatio='none' viewBox='0 0 400 6'%3E%3Cpath d='M1 3.4C60 2 110 4.4 170 3S290 1.8 399 3.2' fill='none' stroke='%234A3A24' stroke-width='1.5' stroke-linecap='round'/%3E%3Cpath d='M14 4.6C90 3.6 150 5.2 215 4.2M250 3.9C300 3 340 4.6 380 4' fill='none' stroke='%234A3A24' stroke-width='.7' opacity='.6'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }

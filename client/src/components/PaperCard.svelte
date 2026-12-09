@@ -55,15 +55,15 @@
     animation: lay .2s cubic-bezier(.3,.7,.3,1) both; }
   .card:focus { outline: none; }
   .card > svg { position: absolute; left: 0; top: 0; }
-  .body { position: relative; padding: 26px 26px 24px; font: 16px/1.35 'IM Fell English', serif; }
-  h3 { margin: 0; font: 19px 'Uncial Antiqua', serif; line-height: 1.3; letter-spacing: .3px; }
+  .body { position: relative; padding: 26px 26px 24px; font: 16px/1.35 var(--text); }
+  h3 { margin: 0; font: 600 19px var(--title); line-height: 1.3; letter-spacing: .3px; }
   /* The same hand-drawn rule as under the Treasury's title. */
   .rule { display: block; height: 6px; margin: 8px 0 4px;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='6' preserveAspectRatio='none' viewBox='0 0 400 6'%3E%3Cpath d='M1 3.4C60 2 110 4.4 170 3S290 1.8 399 3.2' fill='none' stroke='%234A3A24' stroke-width='1.5' stroke-linecap='round'/%3E%3Cpath d='M14 4.6C90 3.6 150 5.2 215 4.2M250 3.9C300 3 340 4.6 380 4' fill='none' stroke='%234A3A24' stroke-width='.7' opacity='.6'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
   p { margin: 8px 0 0; }
   .choice { display: flex; gap: 10px; margin-top: 18px; }
   /* Hand-cut buttons: the act in red wax, Cancel drawn in ink on the paper. */
-  .choice button { flex: 1; min-height: 46px; padding: 10px 12px; font: 16px 'Uncial Antiqua', serif; cursor: pointer;
+  .choice button { flex: 1; min-height: 46px; padding: 10px 12px; font: 600 16px var(--title); cursor: pointer;
     border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; }
   .yes { color: #F6ECCB; background: #8E1A0E; border: 1.3px solid #4d0f07; box-shadow: inset 0 1px 0 #ffffff22, 0 2px 0 #4d0f07; }
   .yes:active { transform: translateY(1px); box-shadow: inset 0 1px 0 #ffffff22, 0 1px 0 #4d0f07; }

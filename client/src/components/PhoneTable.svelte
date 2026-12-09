@@ -216,17 +216,18 @@
   .root { position: fixed; inset: 0; overflow: hidden; background: #2A1C10; color: #2E2112; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .tag { position: absolute; left: 10px; top: calc(10px + env(safe-area-inset-top)); display: flex; gap: 8px; align-items: center; padding: 6px 12px;
-    background: #F4EAD0ee; border: 1px solid #6B4A20; border-radius: 3px; font: 15px 'IM Fell English', serif; box-shadow: 0 2px 8px #0008; pointer-events: none; }
+    background: #F4EAD0ee; border: 1px solid #6B4A20; border-radius: 3px; font: 15px var(--text); box-shadow: 0 2px 8px #0008; pointer-events: none; }
+  .tag b { font: 600 16px var(--title); }
   .tag .arms { display: inline-flex; line-height: 0; }
   .tag span { opacity: .8; font-size: 13px; } .tag em { color: #8A6420; font-style: normal; }
   .btns { position: absolute; right: 10px; top: calc(10px + env(safe-area-inset-top)); display: flex; gap: 8px; align-items: stretch; }
-  .exec { padding: 8px 12px; max-width: 46vw; font: 15px 'Uncial Antiqua', serif; line-height: 1.15; color: #F4EAD0;
+  .exec { padding: 8px 12px; max-width: 46vw; font: 600 15px var(--title); line-height: 1.15; color: #F4EAD0;
     background: #8E1A0E; border: 1px solid #4d0f07; border-radius: 3px; box-shadow: 0 3px 0 #4d0f07, 0 4px 10px #0008; }
   .exec:active { transform: translateY(2px); box-shadow: 0 1px 0 #4d0f07; } .exec[disabled] { opacity: .75; }
   .status { position: absolute; left: 50%; top: calc(56px + env(safe-area-inset-top)); transform: translateX(-50%); background: #4d0f07ee; color: #F4EAD0; padding: 6px 12px; border-radius: 3px; font-size: 14px; }
 
-  .tip { position: absolute; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #F4EAD0f5; color: #4A1B0C; border: 1px solid #993C1D; border-radius: 3px; padding: 8px 8px 8px 12px; font: 16px 'IM Fell English', serif; box-shadow: 0 3px 10px #000a; z-index: 5; }
-  .tip button { background: #993C1D; color: #F4EAD0; border: 0; border-radius: 3px; padding: 6px 10px; font: 14px 'IM Fell English', serif; white-space: nowrap; }
+  .tip { position: absolute; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #F4EAD0f5; color: #4A1B0C; border: 1px solid #993C1D; border-radius: 3px; padding: 8px 8px 8px 12px; font: 16px var(--text); box-shadow: 0 3px 10px #000a; z-index: 5; }
+  .tip button { background: #993C1D; color: #F4EAD0; border: 0; border-radius: 3px; padding: 6px 10px; font: 600 15px var(--title); white-space: nowrap; }
   .drawer { position: absolute; left: 0; right: 0; bottom: 0; transform: translateY(calc(100% - 0px)); transition: transform .35s cubic-bezier(.3,.8,.3,1);
     background: url(/img/wood.jpg) center/cover, #4A3220; border-top: 3px solid #1a0f06; box-shadow: 0 -6px 18px #000a; padding-bottom: env(safe-area-inset-bottom); }
   .drawer.open { transform: none; }
@@ -238,17 +239,17 @@
   .prop { position: relative; background: none; border: 0; padding: 0; width: 19%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; color: #F4EAD0; }
   .prop img { max-width: 100%; max-height: 54px; object-fit: contain; filter: drop-shadow(0 3px 3px #000a); transition: transform .15s; }
   .prop.on img, .prop:active img { transform: translateY(-5px) scale(1.06); }
-  .prop .l { font: 12px 'IM Fell English', serif; margin-top: 4px; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+  .prop .l { font: 600 13px var(--title); letter-spacing: .2px; margin-top: 4px; text-shadow: 0 1px 2px #000; white-space: nowrap; }
   .b { position: absolute; right: 8%; top: 2px; min-width: 18px; height: 18px; border-radius: 9px; background: #8E1A0E; color: #fff; font: 700 11px sans-serif; display: grid; place-items: center; border: 1px solid #F4EAD0; }
 
   .sheet { position: absolute; left: 12px; right: 12px; bottom: calc(112px + env(safe-area-inset-bottom)); max-height: 55%; overflow: auto; padding: 16px 18px 18px;
     background: url(/img/parchment.jpg) center/cover, #F4EAD0; border: 1px solid #6B4A20; border-radius: 4px; box-shadow: 0 6px 22px #000b; }
-  .sheet h2 { margin: 0 0 10px; font: 22px 'Uncial Antiqua', serif; color: #4d0f07; }
+  .sheet h2 { margin: 0 0 10px; font: 600 22px var(--title); color: #4d0f07; }
   .sheet ul { margin: 0; padding-left: 18px; } .sheet li { margin: 4px 0; display: flex; justify-content: space-between; gap: 8px; font-size: 15px; }
   .row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dotted #6B4A2088; font-size: 16px; }
   .soon { font-style: italic; opacity: .7; font-size: 14px; margin: 10px 0 0; }
   .x { position: absolute; right: 8px; top: 4px; background: none; border: 0; font-size: 26px; color: #4d0f07; }
-  .sheet li button, .small { background: none; border: 1px solid #6B4A20; border-radius: 3px; color: #4d0f07; font: 13px 'IM Fell English', serif; padding: 3px 8px; }
-  .big { width: 100%; margin-top: 12px; padding: 14px; font: 19px 'Uncial Antiqua', serif; color: #F4EAD0; background: #8E1A0E; border: 0; border-radius: 4px; box-shadow: 0 3px 0 #4d0f07; }
+  .sheet li button, .small { background: none; border: 1px solid #6B4A20; border-radius: 3px; color: #4d0f07; font: 600 14px var(--title); padding: 3px 8px; }
+  .big { width: 100%; margin-top: 12px; padding: 14px; font: 600 19px var(--title); color: #F4EAD0; background: #8E1A0E; border: 0; border-radius: 4px; box-shadow: 0 3px 0 #4d0f07; }
   .big[disabled] { opacity: .7; } .small { margin-top: 12px; }
 </style>

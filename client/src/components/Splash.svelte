@@ -125,14 +125,14 @@
     transform-origin: 0 0; white-space: nowrap; font-weight: 400;
   }
   .rest {
-    font: 400 92px/1 'Uncial Antiqua', 'IM Fell English', serif; color: #2b1a0b; letter-spacing: 2px;
+    font: 600 92px/1 var(--title); color: #2b1a0b; letter-spacing: 2px;
     margin-left: -4px; margin-top: 26px; text-shadow: 0 1px 0 #f6e8c2, 0 2px 3px rgba(80, 50, 10, 0.35);
   }
   .below { position: relative; display: flex; flex-direction: column; align-items: center; }
-  .sub { font: italic 500 clamp(17px, 2.4vw, 24px) 'Cormorant Garamond', 'IM Fell English', serif; color: #5a4220; margin: 6px 0 4px; }
+  .sub { font: italic 400 clamp(17px, 2.4vw, 24px) var(--text); color: #5a4220; margin: 6px 0 4px; }
   .rule { display: block; margin: 10px auto 22px; width: min(420px, 70vw); height: 14px; }
   .enter {
-    font: 400 clamp(17px, 2.2vw, 22px) 'Uncial Antiqua', 'IM Fell English', serif; color: #f6e8c2;
+    font: 600 clamp(17px, 2.2vw, 22px) var(--title); color: #f6e8c2;
     background: radial-gradient(circle at 35% 30%, #c4402c, #8d2315 62%, #5f140b); border: 0; border-radius: 50% / 60%;
     padding: 16px 38px; min-height: 52px; cursor: pointer; letter-spacing: 1px;
     box-shadow: 0 5px 0 #4d0f07, 0 9px 14px rgba(0, 0, 0, 0.5), inset 0 2px 3px rgba(255, 200, 170, 0.35);
@@ -141,13 +141,13 @@
   .enter:hover { transform: translateY(-2px); }
   .enter:active { transform: translateY(3px); box-shadow: 0 2px 0 #4d0f07, 0 4px 8px rgba(0, 0, 0, 0.5); }
   .enter[disabled] { opacity: 0.6; cursor: wait; }
-  .choose { font: italic 500 clamp(16px, 2vw, 20px) 'Cormorant Garamond', 'IM Fell English', serif; color: #5a4220; margin: 0 0 10px; }
+  .choose { font: italic 400 clamp(16px, 2vw, 20px) var(--text); color: #5a4220; margin: 0 0 10px; }
   .seats { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
   .seat { display: inline-flex; align-items: center; gap: 10px; padding: 14px 26px; }
   .sw { display: inline-flex; line-height: 0; flex: none; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
-  .foot { font: italic 14px 'IM Fell English', serif; color: #7a6338; margin: 16px 0 0; }
-  .err { font: italic 15px 'IM Fell English', serif; color: #8a2a1a; margin: 12px 0 0; }
-  .switch { font: italic 14px 'IM Fell English', serif; color: #7a6338; margin: 6px 0 0; }
+  .foot { font: italic 14px var(--text); color: #7a6338; margin: 16px 0 0; }
+  .err { font: italic 15px var(--text); color: #8a2a1a; margin: 12px 0 0; }
+  .switch { font: italic 14px var(--text); color: #7a6338; margin: 6px 0 0; }
   .switch button {
     font: inherit; color: inherit; background: none; border: 0; padding: 10px 4px; cursor: pointer;
     min-height: 44px; text-decoration: underline dotted; text-underline-offset: 3px;

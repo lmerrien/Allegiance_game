@@ -45,7 +45,7 @@
   <rect x="0" y="0" width="150" height="150" rx="5" fill="url(#ia-gold)" stroke="#5E4012" stroke-width="1.6" />
   <rect x="9" y="9" width="132" height="132" rx="2" fill="url(#ia-lat)" stroke="#5E4012" stroke-width="1.2" />
   <rect x="9" y="9" width="132" height="132" rx="2" fill="none" stroke="#FBE59A" stroke-width=".8" opacity=".7" />
-  <g font-family="Uncial Antiqua, IM Fell English, serif" font-size="134" text-anchor="middle">
+  <g font-family="Uncial Antiqua, IM Fell DW Pica, serif" font-size="134" text-anchor="middle">
     <text x="75" y="120" fill="none" stroke="#2a0a05" stroke-width="9" stroke-linejoin="round">A</text>
     <text x="75" y="120" fill="none" stroke="url(#ia-gold)" stroke-width="5.5" stroke-linejoin="round">A</text>
     <text x="75" y="120" fill="#B8321F">A</text>
