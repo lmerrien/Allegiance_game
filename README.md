@@ -1,4 +1,4 @@
-# Allégeance — serveur (Allegiance_game)
+# Allegiance — server (allegiance_game)
 
 Service Node sans dépendance (Node ≥ 18) qui fait tourner le moteur du Sandbox 2 sur la carte v6 (190×190 d, 52 sièges).
 Le moteur est celui du Sandbox, **non modifié sur disque** (`vendor/sandbox2.html`); `lib/engine.js` l'adapte à la volée

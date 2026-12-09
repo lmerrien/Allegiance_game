@@ -67,8 +67,8 @@
       </svg>
 
       <div class="titlebox" style="width:{natW * scale}px; height:{natH * scale}px">
-        <h1 aria-label="Allégeance" bind:offsetWidth={natW} bind:offsetHeight={natH} style="transform:scale({scale})">
-          <IlluminatedA /><span class="rest" aria-hidden="true">llégeance</span>
+        <h1 aria-label="Allegiance" bind:offsetWidth={natW} bind:offsetHeight={natH} style="transform:scale({scale})">
+          <IlluminatedA /><span class="rest" aria-hidden="true">llegiance</span>
         </h1>
       </div>
 
