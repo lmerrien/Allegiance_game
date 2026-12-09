@@ -67,6 +67,7 @@ export const en = {
     active: 'ordered; tap again to cancel',
     loading: 'Checking the rules…',
     busy: 'Already ordered: {0}. Cancel it first.',
+    busyMarch: 'A march is already ordered. Tap its cross, or drag the army back onto itself, to cancel it first.',
     levy: 'A levied army keeps its lord\u2019s banner.',
     names: { banner: 'a banner', claim: 'a claim', build: 'a build', disband: 'disbanding' } as Record<string, string>,
     claimRefused: 'That ground cannot be claimed from here.',

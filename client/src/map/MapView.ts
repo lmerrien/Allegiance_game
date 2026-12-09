@@ -414,13 +414,18 @@ export class MapView {
   private chipState(id: ChipId, names: string[]): { look: ChipLook; why: string | null } {
     const t = T().ring, has = (op: string) => names.filter((n) => this.orders.some((q) => q.op === op && q.army === n)).length;
     const busyBy = (skip: string) => ['flag', 'claim', 'build', 'disband'].find((op) => op !== skip && has(op) > 0);
+    const marching = names.some((n) => this.destination(n));      // a march stands (this turn's or carried on): it is never cancelled by another order
+    const busyMarch = { look: 'grey' as ChipLook, why: t.busyMarch };
     if (id === 'banner') {                           // aucune restriction du serveur: seulement les autres ordres de la même armée
       if (has('flag') === names.length) return { look: 'on', why: null };
       if (names.some((n) => this.disc(n)?.levy)) return { look: 'grey', why: t.levy };
       const other = busyBy('flag'); if (other) return { look: 'grey', why: t.busy.replace('{0}', t.names[other === 'flag' ? 'banner' : other]) };
+      if (marching) return busyMarch;
       return { look: 'ok', why: null };
     }
     if (has('flag') > 0) return { look: 'grey', why: t.busy.replace('{0}', t.names.banner) };
+    if (has(id) === names.length && names.length) return { look: 'on', why: null };
+    if (marching) return busyMarch;
     if (id === 'claim') {                            // the order list is up to date at once; the server's answer lags behind it
       if (has('claim') === names.length) return { look: 'on', why: null };
       const ids = names.map((n) => this.disc(n)?.id);
