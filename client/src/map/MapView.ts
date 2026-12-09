@@ -168,6 +168,10 @@ export class MapView {
     this.view.s = s; this.view.x = c[0] - this.cw / 2 / s; this.view.y = c[1] - this.ch / 2 / s; this.clamp(); this.schedule();
   }
 
+  /** Vue du monde entier (le plus loin permis). Posée avant le chargement quand le zoom d'ouverture suivra,
+   *  pour que la carte ne montre pas d'abord un gros plan du coin haut-gauche (la vue par défaut). */
+  overview() { this.view.s = 1e-6; this.view.x = 0; this.view.y = 0; this.clamp(); this.schedule(); }
+
   /** Zoom d'ouverture: du monde entier jusqu'au château du joueur. */
   intro(T = 3600, s1 = 26) {
     const c = this.homeCentre();

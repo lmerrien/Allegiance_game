@@ -97,7 +97,9 @@
       onTouchMap: () => { if (open) open = false; sheet = null; },
     });
     if (new URLSearchParams(location.search).has('debug')) (window as any).__mv = map;   // test hook (?debug)
+    if (intro) map.overview();            // start on the whole world, not the default close-up, while tiles and state load
     await map.loadTiles();
+    if (intro) map.overview();            // again, now that the world size (WD) is known
     await load();
     if (intro) map.intro(3600, 26); else map.centreOnSeat(26);
     setTimeout(() => showTip('pick'), intro ? 4000 : 800);
