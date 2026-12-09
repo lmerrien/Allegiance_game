@@ -16,6 +16,8 @@
   type Prop = 'book' | 'scroll' | 'pile' | 'clock' | 'chest';
   const PROPS: { id: Prop; img: string; label: string }[] = (['book', 'scroll', 'pile', 'clock', 'chest'] as Prop[])
     .map((id) => ({ id, img: id, label: t.table.props[id] }));
+  // Not built yet: shown greyed out in the drawer and not tappable.
+  const UNBUILT = new Set<Prop>(['book', 'scroll', 'pile']);
 
   let canvas: HTMLCanvasElement;
   let map: MapView | null = null;
@@ -227,9 +229,9 @@
     </button>
     <div class="shelf">
       {#each PROPS as p}
-        <button class="prop" class:on={sheet === p.id} onclick={() => pick(p.id)}>
+        <button class="prop" class:on={sheet === p.id} disabled={UNBUILT.has(p.id)} onclick={() => pick(p.id)}>
           <img src={`/img/props/${p.img}.png`} alt="" draggable="false" />
-          {#if badge(p.id)}<span class="b">{badge(p.id)}</span>{/if}
+          {#if badge(p.id) && !UNBUILT.has(p.id)}<span class="b">{badge(p.id)}</span>{/if}
           <span class="l">{p.id === 'clock' && left ? left : p.label}</span>
         </button>
       {/each}
@@ -256,6 +258,9 @@
   .prop { position: relative; background: none; border: 0; padding: 0; width: 19%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; color: #F4EAD0; }
   .prop img { max-width: 100%; max-height: 54px; object-fit: contain; filter: drop-shadow(0 3px 3px #000a); transition: transform .15s; }
   .prop.on img, .prop:active img { transform: translateY(-5px) scale(1.06); }
+  .prop:disabled { cursor: default; }
+  .prop:disabled img { filter: grayscale(1) brightness(.8) drop-shadow(0 3px 3px #000a); opacity: .45; transform: none; }
+  .prop:disabled .l { opacity: .45; }
   .prop .l { font: 600 13px var(--title); letter-spacing: .2px; margin-top: 4px; text-shadow: 0 1px 2px #000; white-space: nowrap; }
   .b { position: absolute; right: 8%; top: 2px; min-width: 18px; height: 18px; border-radius: 9px; background: #8E1A0E; color: #fff; font: 700 11px sans-serif; display: grid; place-items: center; border: 1px solid #F4EAD0; }
 
