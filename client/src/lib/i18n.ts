@@ -16,7 +16,6 @@ export const en = {
   table: {
     turn: 'Turn',
     closing: 'closing soon',
-    exec: 'End turn',
     marching: 'The lords are marching…',
     notSaved: 'Orders not saved: ',
     noAnswer: 'The server did not answer. Your orders are saved; try again.',
