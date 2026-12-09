@@ -376,7 +376,9 @@ export class MapView {
     }
     for (const q of this.orders) {
       if (q.op !== 'claim' || !q.army) continue;
-      const c = this.claimShapes.get(this.claimKey(q.army, q.at)); if (c) this.paintShape(c.shape, me, 0.22, 2.6, true);
+      const c = this.claimShapes.get(this.claimKey(q.army, q.at)); if (!c) continue;
+      const a = this.disc(q.army), i = a ? this.keys.indexOf(this.shownKey(a)) : me;   // la couleur de la bannière portée, comme le moteur (forColor)
+      this.paintShape(c.shape, i < 0 ? me : i, 0.22, 2.6, true);
     }
   }
 
