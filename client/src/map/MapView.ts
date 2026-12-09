@@ -12,7 +12,7 @@ import { TileStore } from './tiles';
 import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail } from '../lib/api';
-import { drawSeal, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawLowerChip, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -32,7 +32,7 @@ function hslRgb(h: number, sat: number, l: number): number[] {
 export const hue = (i: number, a = 1) => `hsla(${hueDeg(i).toFixed(1)},58%,47%,${a})`;
 
 interface Stack { list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number; fi: number; up: number }
-type Mode = 'none' | 'pan' | 'pinch' | 'army' | 'cross' | 'chip' | 'hold';
+type Mode = 'none' | 'pan' | 'pinch' | 'army' | 'cross' | 'chip';
 type Shape = { edge: Path2D; fill: Path2D };
 /** Contour (traits pointillés) et surface d'un ensemble de cellules de la grille (8 par d), dans le repère du monde en d. */
 function cellShape(cells: number[], gw: number): Shape {
@@ -47,8 +47,9 @@ function cellShape(cells: number[], gw: number): Shape {
   }
   return { edge, fill };
 }
-interface Hit { x: number; y: number; r: number; act: () => void; hold?: string[] }
-const HOLD_MS = 800;                                  // press-and-hold time of an act's seal
+interface Hit { x: number; y: number; r: number; act: () => void }
+/** An act waiting for the player's written confirmation (shown by the page as a card). */
+export type Ask = { kind: 'lower'; names: string[]; banner: string; owner: string; mine: boolean };
 
 export interface MapOptions {
   seat: string;
@@ -58,6 +59,7 @@ export interface MapOptions {
   onOrders?: (orders: Order[]) => void;             // la liste d'ordres a changé (à enregistrer)
   onSelect?: (armies: string[]) => void;
   onTip?: (ev: 'select' | 'move' | 'banner' | 'stack') => void;   // moments where a one-time tip may show
+  onAsk?: (ask: Ask) => void;                       // an act awaits the written confirmation
   onTouchMap?: () => void;                          // premier geste sur la carte (pour ranger le tiroir)
 }
 
@@ -103,8 +105,7 @@ export class MapView {
   private pop: { kind: 'banner' | 'build'; items: { label: string; color?: string; key: string }[] } | null = null;
   private toast: { text: string; until: number } | null = null;
   private recent: string[] = [];                  // the banners this player raised last (any army), most recent first; kept on this device
-  private lowerNames: string[] | null = null;      // foreign armies flying my banner, selected to lower it (only the seal is offered)
-  private hold: { t0: number; names: string[]; raf: number } | null = null;
+  private lowerNames: string[] | null = null;      // foreign armies flying my banner, selected to lower it (only the Lower chip is offered)
   private drops: { x: number; y: number; fi: number; t0: number }[] = [];   // banners falling off an army
   private picking: string[] | null = null;        // « choisir sur la carte »: armées auxquelles on donnera la bannière touchée
 
@@ -145,7 +146,7 @@ export class MapView {
   setState(S: GameState, keys: string, animate = false) {
     const old = new Map<string, [number, number]>();
     if (animate && this.S) for (const d of this.S.state.discs) old.set(d.name, [d.x, d.y]);
-    this.standing.clear(); this.S = S; this.keys = keys; this.pop = null; this.picking = null; this.toast = null; this.lowerNames = null; this.endHold();
+    this.standing.clear(); this.S = S; this.keys = keys; this.pop = null; this.picking = null; this.toast = null; this.lowerNames = null;
     if (animate) {
       let moved = 0;
       for (const d of S.state.discs) { const o = old.get(d.name); if (o) { d.px = o[0]; d.py = o[1]; if (o[0] !== d.x || o[1] !== d.y) moved++; } }
@@ -430,26 +431,35 @@ export class MapView {
     }
     return best;
   }
-  private startHold(names: string[]) { this.endHold(); this.hold = { t0: performance.now(), names, raf: 0 }; navigator.vibrate?.(8); this.holdStep(); }
-  private holdStep = () => {
-    const h = this.hold; if (!h) return;
-    if (performance.now() - h.t0 >= HOLD_MS) { this.hold = null; this.schedule(); void this.fireLower(h.names); return; }
-    this.schedule(); h.raf = requestAnimationFrame(this.holdStep);
-  };
-  private endHold() { if (this.hold) { cancelAnimationFrame(this.hold.raf); this.hold = null; this.schedule(); } }
+  /** The Lower chip was tapped: the page shows a confirmation card, and calls lower() if the player confirms. */
+  private askLower(names: string[]) {
+    const a = this.disc(names[0]); if (!a) return;
+    this.pop = null; this.toast = null; this.endPick();
+    this.opt.onAsk?.({ kind: 'lower', names, banner: a.flag, owner: a.owner, mine: a.owner === this.opt.seat });
+  }
+  /** Lower the banner now (after the written confirmation). */
+  lower(names: string[]) { return this.fireLower(names); }
+  /** Lowering is shown at once (colour, falling banner, haptic); the server is told afterwards.
+   *  If it refuses (turn resolving, rights changed), the banner goes back up and the reason is shown. */
   private async fireLower(names: string[]) {
-    navigator.vibrate?.(30);
-    let done = 0;
+    const todo: { a: any; n: string; was: string }[] = [];
     for (const n of names) {
       const a = this.disc(n); if (!a || !this.lowerable(a)) continue;
-      const g = this.stacks.find((q) => q.list.some((x: any) => x.name === n)), was = a.flag;
-      try { await api.act(this.opt.seat, this.opt.token!, 'lower', n); } catch (e: any) { this.say(e?.message || String(e)); continue; }
-      a.flag = null; done++;
-      if (g) this.drops.push({ x: g.x, y: g.y, fi: this.keys.indexOf(was), t0: performance.now() });
-      if (a.owner === this.opt.seat && this.orders.some((q) => q.op === 'flag' && q.army === n)) { this.orders = this.orders.filter((q) => !(q.op === 'flag' && q.army === n)); this.changed(); }
+      const g = this.stacks.find((q) => q.list.some((x: any) => x.name === n));
+      todo.push({ a, n, was: a.flag });
+      a.flag = null;
+      if (g) this.drops.push({ x: g.x, y: g.y, fi: this.keys.indexOf(todo[todo.length - 1].was), t0: performance.now() });
     }
-    if (done) { this.lowerNames = null; this.pop = null; this.toast = null; this.refreshAvail(); this.dropStep(); }
-    this.schedule();
+    if (!todo.length) return;
+    navigator.vibrate?.(30);
+    this.lowerNames = null; this.pop = null; this.toast = null; this.dropStep();
+    const res = await Promise.allSettled(todo.map((t) => api.act(this.opt.seat, this.opt.token!, 'lower', t.n)));
+    res.forEach((r, k) => {
+      const { a, n, was } = todo[k];
+      if (r.status === 'rejected') { if (a.flag == null) a.flag = was; this.say((r.reason as any)?.message || String(r.reason)); return; }
+      if (a.owner === this.opt.seat && this.orders.some((q) => q.op === 'flag' && q.army === n)) { this.orders = this.orders.filter((q) => !(q.op === 'flag' && q.army === n)); this.changed(); }
+    });
+    this.refreshAvail(); this.schedule();
   }
   private dropStep = () => { this.schedule(); if (this.drops.length) requestAnimationFrame(this.dropStep); };
   /** Les bannières qui tombent: un petit drapeau de la couleur de la bannière glisse vers le sol, tourne et s'efface. */
@@ -501,7 +511,7 @@ export class MapView {
     const p = this.local(e); this.pts.set(e.pointerId, p);
     this.opt.onTouchMap?.();
     const hh = this.pts.size === 1 ? this.hitAt(p) : null;
-    if (hh) { this.mode = hh.hold ? 'hold' : 'chip'; this.g0 = { p, moved: false, t: performance.now() }; if (hh.hold) this.startHold(hh.hold); return; }
+    if (hh) { this.mode = 'chip'; this.g0 = { p, moved: false, t: performance.now() }; return; }
     if (this.pts.size === 2) {                       // deuxième doigt: zoom, on oublie l’appui en cours
       this.preview = null; clearTimeout(this.lp); this.fan = null;
       const [a, b] = [...this.pts.values()];
@@ -518,7 +528,6 @@ export class MapView {
     const p = this.local(e); this.pts.set(e.pointerId, p);
     const g = this.g0; if (!g) return;
     if (this.mode === 'chip') { if (Math.hypot(p.x - g.p.x, p.y - g.p.y) > 10) g.moved = true; return; }
-    if (this.mode === 'hold') { if (Math.hypot(p.x - g.p.x, p.y - g.p.y) > 14) { g.moved = true; this.endHold(); } return; }
     if (this.mode === 'pinch' && this.pts.size >= 2) {
       const [a, b] = [...this.pts.values()];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, dist = Math.hypot(a.x - b.x, a.y - b.y);
@@ -536,7 +545,6 @@ export class MapView {
     const g = this.g0, mode = this.mode; clearTimeout(this.lp);
     if (mode === 'pinch') { if (!this.pts.size) { this.mode = 'none'; this.g0 = null; } return; }
     this.mode = 'none'; this.g0 = null;
-    if (mode === 'hold') { const early = !!this.hold; this.endHold(); if (early && !g.moved && performance.now() - g.t < 350) this.say(T().ring.lowerHint); return; }
     if (mode === 'chip') { const h = !g.moved && this.hitAt(this.local(e)); if (h) h.act(); return; }
     if (!g || g.moved || g.long || mode !== 'pan') return;
     this.tap(g.p);
@@ -577,7 +585,7 @@ export class MapView {
       return;
     }
     const st = this.ownStackAt(p), cross = this.crossAt(p);
-    const fw = !st && !this.sel.size ? this.wearerAt(p) : null;                 // an army of another realm flying my banner: offer the seal
+    const fw = !st && !this.sel.size ? this.wearerAt(p) : null;                 // an army of another realm flying my banner: offer the Lower chip
     if (fw) { this.lowerNames = fw.list.filter((a: any) => this.lowerable(a)).map((a: any) => a.name); this.toast = null; this.schedule(); return; }
     if (this.lowerNames) { this.lowerNames = null; this.schedule(); }
     if (cross.length) {
@@ -595,7 +603,7 @@ export class MapView {
 
   private cancel = (e: PointerEvent) => {
     this.pts.delete(e.pointerId);
-    clearTimeout(this.lp); this.endHold();
+    clearTimeout(this.lp);
     if (!this.pts.size) { this.mode = 'none'; this.g0 = null; this.preview = null; this.schedule(); }
   };
   private wheel = (e: WheelEvent) => {
@@ -634,18 +642,19 @@ export class MapView {
     const edge = g.x < R + CHIP_R + 6, flip = 1, base = edge ? [-80, -30, 20, 70] : [-125, 180, 125, 70];
     const cx = g.x - 2, cy = g.y - 5;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    if (!foreign) CHIP_ORDER.forEach((id, k) => {
+    const lw = focus.filter((n) => this.lowerable(this.disc(n)));
+    CHIP_ORDER.forEach((id, k) => {
+      if (foreign && id !== 'banner') return;           // another realm's army flying my banner: only the Lower chip
       const ang = base[k] * Math.PI / 180, x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, cx + flip * R * Math.cos(ang))), y = Math.max(CHIP_R + 60, cy + R * Math.sin(ang));
+      if (id === 'banner' && lw.length) {               // the army flies a banner it may lower: the Banner chip turns square (an act), tap = confirmation card
+        drawLowerChip(ctx, x, y, this.keyColor(this.disc(lw[0]).flag));
+        this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.askLower(lw) });
+        return;
+      }
       const cs = this.chipState(id, names), crest = id === 'banner' ? this.keyColor(this.pendingBanner(names[0])) : '';
       drawChip(ctx, x, y, id, cs.look, crest);
       this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.tapChip(id, names) });
     });
-    const lw = focus.filter((n) => this.lowerable(this.disc(n)));
-    if (lw.length) {                                    // the act's seal: square, red, apart from the ring; press and hold
-      const sx = Math.max(30, Math.min(this.cw - 30, cx)), sy = Math.min(this.ch - 90, cy + R + 34);
-      drawSeal(ctx, sx, sy, this.hold ? (performance.now() - this.hold.t0) / HOLD_MS : 0);
-      this.hits.push({ x: sx, y: sy, r: 28, act: () => {}, hold: lw });
-    }
     if (this.pop) this.drawPop(cx, cy - R - CHIP_R - 22);
     if (this.toast) {
       if (performance.now() > this.toast.until) this.toast = null;
