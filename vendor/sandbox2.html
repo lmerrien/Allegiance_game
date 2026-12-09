@@ -592,23 +592,17 @@ function partUnchallenged(pid,forColor){
 }
 
 /* ---- Allégeance: the proposed claim (one tap, no drawing) ----
-   Corners on the 2.5 d circle, unevenly spaced (six all round; next to own ground, the points where the circle leaves it plus corners outside it). A foreign building or army cuts the shape
-   with a straight edge in front of it. The result is one piece, without holes (the 1 d circle itself is never cut).
+   Corners on the 2.5 d circle, unevenly spaced (six all round; next to own ground, the points where the circle leaves it plus corners outside it). A foreign building or army makes a notch
+   (a corner on the line to it, just short of it). The result is one piece, without holes (the 1 d circle itself is never cut).
    The points depend only on the turn, the army and where it stands, so asking again gives the same shape. */
 function claimRandom(d){
   var key=turnNo+'|'+d.name+'|'+Math.round(d.x)+'|'+Math.round(d.y), h=2166136261;
   for(var i=0;i<key.length;i++){ h^=key.charCodeAt(i); h=Math.imul(h,16777619); }
   return function(){ h=(h+0x6D2B79F5)|0; var t=Math.imul(h^(h>>>15),1|h); t^=t+Math.imul(t^(t>>>7),61|t); return ((t^(t>>>14))>>>0)/4294967296; };
 }
-function cutPoly(pts,cx,cy,ux,uy,h){      // keep the side where (p-c).u <= h
-  var out=[];
-  function f(p){ return (p[0]-cx)*ux+(p[1]-cy)*uy-h; }
-  for(var i=0;i<pts.length;i++){
-    var a=pts[i], b=pts[(i+1)%pts.length], fa=f(a), fb=f(b);
-    if(fa<=0) out.push(a);
-    if(fa*fb<0){ var t=fa/(fa-fb); out.push([a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1])]); }
-  }
-  return out;
+function segDist(px,py,ax,ay,bx,by){     // distance from a point to a segment
+  var dx=bx-ax, dy=by-ay, l=dx*dx+dy*dy, t=l?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/l)):0;
+  return Math.hypot(px-ax-t*dx, py-ay-t*dy);
 }
 function claimPolygon(d){
   var rnd=claimRandom(d), TAU=2*Math.PI, N=720, own=colIdx(shown(d)), ang=[], pts=[], i;
@@ -630,17 +624,28 @@ function claimPolygon(d){
     ang.sort(function(x,y){ return x-y; });
   }
   ang.forEach(function(a){ pts.push([d.x+CLAIM_MAX*Math.cos(a), d.y+CLAIM_MAX*Math.sin(a)]); });
-  function cut(x,y,rad){
+  // A foreign building or army makes a notch: a corner on the line from the army to it, just short of it, so the shape turns concave there.
+  // Corners inside the obstacle or hidden behind it go; the notch is pulled back until no edge touches any obstacle.
+  var obs=[];
+  function clear(){ for(var q=0;q<pts.length;q++){ var u=pts[q], v=pts[(q+1)%pts.length];
+    for(var o=0;o<obs.length;o++) if(segDist(obs[o][0],obs[o][1],u[0],u[1],v[0],v[1])<obs[o][2]-1e-6) return false; } return true; }
+  function notch(x,y,rad){
     var k=Math.hypot(x-d.x,y-d.y); if(k<1 || k-rad>=CLAIM_MAX) return;
-    pts=cutPoly(pts,d.x,d.y,(x-d.x)/k,(y-d.y)/k,k-rad);
+    obs.push([x,y,rad]);
+    pts=pts.filter(function(p){ return segDist(x,y,d.x,d.y,p[0],p[1])>=rad; });   // corners inside the obstacle, or hidden behind it, go
+    var th=Math.atan2(y-d.y,x-d.x), keep=pts, rho=k-rad, tries=0, P;
+    do { P=[d.x+rho*Math.cos(th), d.y+rho*Math.sin(th)];
+      pts=keep.concat([P]).sort(function(m,n){ return Math.atan2(m[1]-d.y,m[0]-d.x)-Math.atan2(n[1]-d.y,n[0]-d.x); });
+      rho*=0.9; tries++;
+    } while(!clear() && tries<14);
   }
   var standing=null;
   structures.forEach(function(st){
     if(st.owner===shown(d)) return;
     if(!standing && Math.hypot(st.x-d.x,st.y-d.y)<=0.25*D){ standing=st; return; }
-    cut(st.x, st.y, BR/Math.cos(Math.PI/buildingSides(st.kind))+CELL);
+    notch(st.x, st.y, BR/Math.cos(Math.PI/buildingSides(st.kind))+CELL);
   });
-  discs.forEach(function(e){ if(e.alive && shown(e)!==shown(d)) cut(e.x, e.y, R); });
+  discs.forEach(function(e){ if(e.alive && shown(e)!==shown(d)) notch(e.x, e.y, R); });
   return pts;
 }
 function mainPiece(d,cells){             // the 4-connected part under the army

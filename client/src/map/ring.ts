@@ -109,3 +109,33 @@ function kneelingKnight(ctx: CanvasRenderingContext2D) {
   const k = 24 / Math.max(knightImg.naturalWidth, knightImg.naturalHeight), w = knightImg.naturalWidth * k, h = knightImg.naturalHeight * k;
   ctx.drawImage(knightImg, -w / 2, -h / 2, w, h);
 }
+
+// ---------- pending-order marks: shown beside an army on the map until the opening ----------
+export type Arms = { tinct: string; shapes: number[][][] };
+/** Dashed gold over ink: "ordered, not yet in effect". */
+function pendingEdge(ctx: CanvasRenderingContext2D) {
+  ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+  ctx.strokeStyle = INK; ctx.lineWidth = 3.4; ctx.stroke();
+  ctx.setLineDash([3.2, 2]); ctx.strokeStyle = '#F2B92C'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
+}
+/** The banner the army is ordered to raise: colour and arms of that realm (arms = null when the map is too far out to read them). */
+export function drawBannerMark(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, colour: string, arms: Arms | null) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+  ctx.strokeStyle = INK; ctx.lineCap = 'round'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(-9.5, -10); ctx.lineTo(0, -14.5); ctx.lineTo(9.5, -10); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-8, -9); ctx.lineTo(8, -9); ctx.lineTo(8, 12); ctx.lineTo(0, 7); ctx.lineTo(-8, 12); ctx.closePath();
+  ctx.fillStyle = colour; ctx.fill(); pendingEdge(ctx);
+  ctx.strokeStyle = INK; ctx.lineCap = 'round'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(-10, -10); ctx.lineTo(10, -10); ctx.stroke();
+  if (arms) {
+    ctx.beginPath();
+    for (const poly of arms.shapes) { poly.forEach((q, n) => (n ? ctx.lineTo(q[0] * 0.27, -1.5 - q[1] * 0.27) : ctx.moveTo(q[0] * 0.27, -1.5 - q[1] * 0.27))); ctx.closePath(); }
+    ctx.fillStyle = arms.tinct; ctx.fill('nonzero');
+  }
+  ctx.restore();
+}
+/** Disband ordered: the chip's broken spear on a parchment round. */
+export function drawDisbandMark(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+  ctx.beginPath(); ctx.arc(0, 0, 11.5, 0, 6.3); ctx.fillStyle = PANEL; ctx.fill(); pendingEdge(ctx);
+  ctx.scale(0.8, 0.8); disband(ctx);
+  ctx.restore();
+}

@@ -12,7 +12,7 @@ import { TileStore } from './tiles';
 import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail, Pledge } from '../lib/api';
-import { drawLowerChip, drawPledgeChip, onKnightLoad, drawLetter, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawLowerChip, drawPledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -297,7 +297,7 @@ export class MapView {
   }
   private ringArmies(): string[] { return [...this.sel]; }
   /** Couleurs de bannière qu'on pourrait lever: le sol sous la marche de ce tour, puis les royaumes voisins; la couleur propre si l'armée en porte une autre. */
-  /** The banner row: the three banners this player raised last (whatever the army), without the one this army already flies; a "+" (pick on map) completes it. */
+  /** The banner row: the three banners this player raised last (whatever the army), without the one this army already flies; a "+" (pick a castle on the map) completes it. */
   private bannerChoices(name: string): string[] {
     const a = this.disc(name), cur = a?.flag || null, mine = this.opt.seat;
     return this.recent.filter((k) => k !== mine && k !== cur && this.keys.includes(k)).slice(0, 3);
@@ -434,14 +434,11 @@ export class MapView {
   private startPick(names: string[]) {
     this.pop = null; this.picking = names; this.toast = { text: T().ring.pickHint, until: Infinity }; this.schedule();
   }
-  /** Le royaume touché pendant « choisir sur la carte »: une pile, un château, ou à défaut le sol. */
+  /** Le royaume touché pendant « choisir un château »: seul un château compte (ni armée, ni sol). */
   private realmTapped(p: { x: number; y: number }): string {
     let best = '', bd = 1e9;
-    for (const g of this.stacks) { const d = Math.hypot(g.x - p.x, g.y - p.y); if (d < Math.max(HIT, g.r + 6) && d < bd) { best = g.list[0] ? (g.list[0].flag || g.list[0].owner) : g.owner; bd = d; } }
-    if (best) return best;
     for (const b of this.S!.state.structures) { const d = Math.hypot(this.X(b.x / D) - p.x, this.Y(b.y / D) - p.y); if (d < Math.max(HIT, 0.8 * this.view.s) && d < bd) { best = b.owner; bd = d; } }
-    if (best) return best;
-    const w = this.toWorld(p.x, p.y); return this.realmAt(w[0], w[1]);
+    return best;
   }
   // ---------- actes (effet immédiat): baisser une bannière ----------
   /** Une armée qui porte une bannière étrangère peut être « baissée » par son joueur ou par le propriétaire de la bannière. */
@@ -808,10 +805,46 @@ export class MapView {
     this.drawOrders();
     this.drawClaims();
     this.drawPieces();
+    this.drawOrderMarks();
     this.drawDrops();
     this.drawRing();
     this.drawAllegiance();
     this.drawFan();
+  }
+
+  /** Pending banner and disband orders: one mark per distinct order beside the army, upper right, with a count when only part of a pile shares it. Claim and march have their own drawing. */
+  private drawOrderMarks() {
+    const spots = new Map<string, { g: Stack; marks: Map<string, number>; sel: boolean }>();
+    for (const g of this.stacks) for (const a of g.list) {
+      const o = this.orders.find((q) => q.army === a.name && (q.op === 'flag' || q.op === 'disband'));
+      if (!o) continue;
+      const at = Math.round(g.x) + '|' + Math.round(g.y), key = o.op === 'disband' ? '' : String(o.color === 'none' ? this.opt.seat : o.color);
+      const spot = spots.get(at) ?? { g, marks: new Map<string, number>(), sel: false };
+      spot.marks.set(key, (spot.marks.get(key) ?? 0) + 1); spot.sel ||= this.sel.has(a.name); spots.set(at, spot);
+    }
+    if (!spots.size) return;
+    const ctx = this.ctx, s = this.view.s, k = Math.max(0.8, Math.min(1.6, s / 30));    // never under about 20 px high
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    for (const [at, { g, marks, sel }] of spots) {
+      const here = this.stacks.filter((q) => Math.round(q.x) + '|' + Math.round(q.y) === at).reduce((t, q) => t + q.list.length, 0);
+      // an army near the left edge has its order ring on the right: its mark moves to the left while it is selected
+      const side = sel && g.x < Math.max(g.r, 17) + 2 * CHIP_R + 20 ? -1 : 1;
+      let x = g.x + side * (g.r * 0.8 + 8 + 11 * k);
+      const y = g.y - g.r * 0.8 - 8 * k - (sel ? 5 : 0);
+      for (const [key, n] of marks) {
+        if (!key) drawDisbandMark(ctx, x, y, k);
+        else {
+          const i = Math.max(0, this.keys.indexOf(key));
+          drawBannerMark(ctx, x, y, k, hue(i), s >= 14 ? { tinct: Pieces.arms(i).tinct, shapes: Pieces.shapes(i) } : null);
+        }
+        if (n > 1 && n < here) {          // the pile's own numeral already says it when all share the order
+          const bx = x + 9 * k, by = y + 8 * k;
+          ctx.beginPath(); ctx.arc(bx, by, 7, 0, 6.3); ctx.fillStyle = '#F2B92C'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = INK; ctx.font = '600 10px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText(String(n), bx, by + 3.5);
+        }
+        x += side * 24 * k;
+      }
+    }
   }
 
   /** L'anneau: quatre puces à places fixes autour de l'armée choisie (d'un seul côté, celui où il y a de la place). */
@@ -856,7 +889,7 @@ export class MapView {
       ctx.save(); ctx.fillStyle = PANEL; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
       if (p.kind === 'banner') {
         ctx.beginPath(); ctx.arc(x, y, 18, 0, 6.3); ctx.fill(); ctx.stroke();
-        if (it.key === '__pick') {                       // pipette: toucher n'importe quel royaume sur la carte
+        if (it.key === '__pick') {                       // pipette: toucher un château sur la carte
           ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, 12, 0, 6.3); ctx.stroke(); ctx.setLineDash([]);
           ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x + 6, y); ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6); ctx.lineWidth = 1.6; ctx.stroke();
           this.hits.push({ x, y, r: 22, act: () => this.startPick(names) }); ctx.restore(); return;
@@ -867,7 +900,7 @@ export class MapView {
         this.hits.push({ x, y, r: 22, act: () => (it.key === '__pick' ? this.startPick(names) : this.giveOrder('banner', names, { color: it.key })) });
       } else {
         ctx.beginPath(); ctx.rect(x - w / 2 + 3, y - 17, w - 6, 34); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = INK; ctx.font = '600 12px "IM Fell English", serif'; ctx.textAlign = 'center'; ctx.fillText(it.label, x, y - 1);
+        ctx.fillStyle = INK; ctx.font = '600 13px "Grenze Gotisch", serif'; ctx.textAlign = 'center'; ctx.fillText(it.label, x, y - 1);
         const cost = ({ garrison: 40, castle: 80, walls: 40 } as Record<string, number>)[it.key];
         if (cost) { ctx.font = '10px "IBM Plex Mono", monospace'; ctx.fillText(cost + ' ' + T().ring.crowns, x, y + 11); }
         this.hits.push({ x, y, r: 30, act: () => this.giveOrder('build', names, { kind: it.key }) });
@@ -876,7 +909,7 @@ export class MapView {
     });
   }
   private drawToast(text: string, cx: number, y: number) {
-    const ctx = this.ctx; ctx.save(); ctx.font = '13px "IM Fell English", serif'; ctx.textAlign = 'center';
+    const ctx = this.ctx; ctx.save(); ctx.font = '14px "IM Fell DW Pica", serif'; ctx.textAlign = 'center';
     const maxW = Math.min(250, this.cw - 24), words = text.split(' '), lines: string[] = []; let cur = '';
     for (const w of words) { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW - 20 && cur) { lines.push(cur); cur = w; } else cur = t; }
     lines.push(cur);
