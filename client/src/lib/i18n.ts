@@ -100,6 +100,7 @@ export const en = {
     willReport: '{0} will report to your {1}. Provinces that come with it: {2}.',
     theyLeave: 'It leaves Realm {0}, who keeps the levy.',
     askWithdraw: 'Withdraw your pledge of {0} to Realm {1}?',
+    withdrawNow: 'It is withdrawn at once: Realm {0} can no longer accept it. You may pledge it again later.',
     doPledge: 'Pledge', doAccept: 'Accept', doWithdraw: 'Withdraw', cancel: 'Cancel', notNow: 'Not now', keep: 'Keep it',
   },
   lower: {

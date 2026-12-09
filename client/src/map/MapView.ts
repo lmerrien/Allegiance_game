@@ -12,7 +12,7 @@ import { TileStore } from './tiles';
 import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail, Pledge } from '../lib/api';
-import { drawLowerChip, drawPledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -118,7 +118,7 @@ export class MapView {
   private pledges: Pledge[] = [];
   private offering: string | null = null;
   private bsel: number | null = null;
-  private choosing = false;                          // the knight chip was tapped on a castle with several titles: pick one
+  private choosing: 'pledge' | 'withdraw' | null = null;   // a knight chip was tapped on a castle with several titles: pick one
   private reading: Pledge | null = null;
   private provGrid: Int16Array | null = null;
   private lit = new Map<string, { shape: Shape; n: number }>();
@@ -531,7 +531,7 @@ export class MapView {
   }
   private endPledge() {
     if (this.offering || this.reading) this.opt.onHint?.(null);
-    this.offering = null; this.reading = null; this.bsel = null; this.choosing = false; this.schedule();
+    this.offering = null; this.reading = null; this.bsel = null; this.choosing = null; this.schedule();
   }
   /** Drop whatever pledge gesture is under way (after the card is answered). */
   clearPledge() { this.endPledge(); }
@@ -632,20 +632,35 @@ export class MapView {
     if (!bsel) return;
     const bx = this.X(bsel.x / D), by = this.Y(bsel.y / D), tids = this.titlesSeatedAt(bsel.id);
     const above = by - Math.max(22, 0.9 * s) - (this.sel.size ? 128 : 80);       // clear of the order ring when the garrison is selected too
-    if (bsel.owner === me) {                            // my castle: the knight chip (an act), then, with several titles, which one
-      const R = 50, cxp = Math.min(this.cw - CHIP_R - 4, bx + R * Math.cos(-0.8)), cyp = Math.max(CHIP_R + 60, by + R * Math.sin(-0.8));
-      const pending = tids.filter((t) => this.pledges.some((p) => p.tid === t && p.from === me)).length;
-      const look: ChipLook = !tids.length ? 'grey' : pending === tids.length ? 'on' : 'ok';
-      drawPledgeChip(ctx, cxp, cyp, look);
-      this.hits.push({ x: cxp, y: cyp, r: CHIP_R + 7, act: () => this.tapKnight(tids) });
-      if (this.choosing && tids.length > 1) this.drawTitles(tids, bx, above, (tid) => { this.choosing = false; this.offer(tid); });
+    if (bsel.owner === me) {                            // my castle: the knight chip (an act); once a title here is pledged, the barred knight withdraws it
+      const R = 54, at = (a: number) => [Math.min(this.cw - CHIP_R - 4, bx + R * Math.cos(a)), Math.max(CHIP_R + 60, by + R * Math.sin(a))];
+      const open = (t: string) => this.pledges.find((p) => p.tid === t && p.from === me);
+      const free = tids.filter((t) => !open(t)), sworn = tids.filter((t) => open(t));
+      const both = free.length > 0 && sworn.length > 0;
+      if (free.length || !tids.length) {
+        const [x, y] = at(both ? -1.15 : -0.8);
+        drawPledgeChip(ctx, x, y, tids.length ? 'ok' : 'grey');
+        this.hits.push({ x, y, r: CHIP_R + 7, act: () => this.tapKnight(free, 'pledge') });
+      }
+      if (sworn.length) {
+        const [x, y] = at(both ? -0.45 : -0.8);
+        drawUnpledgeChip(ctx, x, y);
+        this.hits.push({ x, y, r: CHIP_R + 7, act: () => this.tapKnight(sworn, 'withdraw') });
+      }
+      const list = this.choosing === 'pledge' ? free : this.choosing === 'withdraw' ? sworn : [];
+      if (list.length > 1) this.drawTitles(list, bx, above, (tid) => { const how = this.choosing; this.choosing = null; how === 'withdraw' ? this.tapLetter(open(tid)!) : this.offer(tid); });
     } else if (tids.length) this.drawTitles(tids, bx, above, this.offering ? () => this.askPledge(bsel.owner) : () => this.opt.onHint?.('startOwn'));
   }
-  /** The knight chip: pledge one of the titles seated at this castle. */
-  private tapKnight(tids: string[]) {
+  /** A knight chip: pledge one of the free titles seated at this castle, or (barred knight) withdraw one under way. */
+  private tapKnight(tids: string[], how: 'pledge' | 'withdraw') {
     if (!tids.length) { this.say(T().pledge.noTitle); return; }
-    if (tids.length === 1) { this.offer(tids[0]); return; }
-    this.choosing = !this.choosing; this.schedule();
+    if (tids.length === 1) {
+      this.choosing = null;
+      if (how === 'pledge') this.offer(tids[0]);
+      else { const p = this.pledges.find((q) => q.tid === tids[0] && q.from === this.opt.seat); if (p) this.tapLetter(p); }
+      return;
+    }
+    this.choosing = this.choosing === how ? null : how; this.schedule();
   }
 
   // ---------- gestes ----------
@@ -762,7 +777,7 @@ export class MapView {
       const b = this.buildingAt(p);
       if (b && !(b.owner !== this.opt.seat && this.wearerAt(p))) {
         if (st && st.inb === b) { this.select(st.list.map((a: any) => a.name)); this.bsel = b.id; if (st.list.length >= 2) this.opt.onTip?.('stack'); this.schedule(); return; }
-        if (!st) { this.bsel = this.bsel === b.id ? null : b.id; this.choosing = false; this.lowerNames = null; this.schedule(); return; }
+        if (!st) { this.bsel = this.bsel === b.id ? null : b.id; this.choosing = null; this.lowerNames = null; this.schedule(); return; }
       }
     }
     if (this.bsel != null) { this.bsel = null; this.schedule(); }

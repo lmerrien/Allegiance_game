@@ -70,7 +70,7 @@
       ...(ask.leaves ? [fill(p.willLeave, ask.leaves)] : []), ...(ask.ownLiege ? [fill(p.leavesOwn, domain(ask.ownLiege))] : [])] };
     if (ask.kind === 'accept') return { title: fill(p.askAccept, ask.from), yes: p.doAccept, no: p.notNow,
       lines: [fill(p.willReport, domain(ask.name), domain(ask.targetName), ask.provinces), ...(ask.leaves ? [fill(p.theyLeave, ask.leaves)] : [])] };
-    return { title: fill(p.askWithdraw, domain(ask.name), ask.to), yes: p.doWithdraw, no: p.keep, lines: [] as string[] };
+    return { title: fill(p.askWithdraw, domain(ask.name), ask.to), yes: p.doWithdraw, no: p.keep, lines: [fill(p.withdrawNow, ask.to)] };
   });
   function dropAsk() { ask = null; map?.clearPledge(); }
   function confirmAsk() {
