@@ -12,7 +12,7 @@ import { TileStore } from './tiles';
 import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail, Pledge } from '../lib/api';
-import { drawLowerChip, drawPledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawCoronet, drawLowerChip, drawPledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -122,7 +122,7 @@ export class MapView {
   private reading: Pledge | null = null;
   private provGrid: Int16Array | null = null;
   private lit = new Map<string, { shape: Shape; n: number }>();
-  private shields = new Map<number, HTMLImageElement>();
+  private shields = new Map<string, HTMLImageElement>();   // "realm index:arms"
 
   constructor(private canvas: HTMLCanvasElement, private opt: MapOptions) {
     onKnightLoad(() => this.schedule());
@@ -583,20 +583,32 @@ export class MapView {
     return best;
   }
 
-  private shield(realm: string): HTMLImageElement {
-    const i = Math.max(0, this.keys.indexOf(realm));
-    let im = this.shields.get(i);
-    if (!im) { im = new Image(); im.onload = () => this.schedule(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(Pieces.armsSVG(i, hueDeg(i), 64)); this.shields.set(i, im); }
+  /** Arms (doc 43): a number read by Pieces (charge, tincture), always drawn on the holder's colour; -1 = none, the colour alone. */
+  private borneArms(realm: string): number {
+    const P = this.S?.state.led?.players?.[realm];
+    if (!P || P.bear === undefined) return Math.max(0, this.keys.indexOf(realm));   // older state: the realm's own arms
+    const t = P.bear == null ? null : this.titles()[P.bear];
+    return t ? this.titleArms(t) : -1;
+  }
+  private titleArms(t: any): number { return t.arms != null ? t.arms : Math.max(0, this.keys.indexOf(t.holder)); }
+  /** Arms borne by the realm of index i (the banner shown on a piece). */
+  private armsAt(i: number) { return i >= 0 && i < this.keys.length ? this.borneArms(this.keys[i]) : -1; }
+  /** A flat shield: arms n° `arms` on the colour of realm `realm`. */
+  private shield(realm: string, arms: number): HTMLImageElement {
+    const i = Math.max(0, this.keys.indexOf(realm)), k = i + ':' + arms;
+    let im = this.shields.get(k);
+    if (!im) { im = new Image(); im.onload = () => this.schedule(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(Pieces.armsSVG(arms, hueDeg(i), 64)); this.shields.set(k, im); }
     return im;
   }
   /** A row of title shields, each with its name, centred above (cx, y). act: what a tap on a shield does (none = shown only). */
-  private drawTitles(tids: string[], cx: number, y: number, act?: (tid: string) => void) {
+  private drawTitles(tids: string[], cx: number, y: number, act?: (tid: string) => void, crowns = false) {
     const ctx = this.ctx, T = this.titles(), w = 92, tot = tids.length * w;
-    const x0 = Math.max(4, Math.min(this.cw - tot - 4, cx - tot / 2)), top = Math.max(54, y);
+    const x0 = Math.max(4, Math.min(this.cw - tot - 4, cx - tot / 2)), top = Math.max(54 + (crowns ? 14 : 0), y);
     tids.forEach((tid, k) => {
-      const x = x0 + k * w + w / 2, t = T[tid], im = this.shield(t.holder);
+      const x = x0 + k * w + w / 2, t = T[tid], im = this.shield(t.holder, this.titleArms(t));
       if (act) { ctx.beginPath(); ctx.arc(x, top + 18, 24, 0, 6.3); ctx.fillStyle = 'rgba(244,234,208,.92)'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.stroke(); }
       if (im.complete && im.naturalWidth) ctx.drawImage(im, x - 15, top, 30, 35);
+      if (crowns) drawCoronet(ctx, x, top + 1, t.rank | 0, t.kind, 1.25);   // rank, only when the seat is tapped (doc 43)
       ctx.save(); ctx.font = '11px "IM Fell English", serif'; ctx.textAlign = 'center';
       const [kind, ...rest] = String(t.name).split(' of '), lines = rest.length ? [kind + ' of', rest.join(' of ')] : [kind];
       const lw = Math.min(w - 4, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 10);
@@ -620,7 +632,7 @@ export class MapView {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (s >= 9) for (const tid in T) {                  // a vassal's seat carries its liege's arms
       const L = this.liegeOf(tid), b = this.building(T[tid].seat); if (!L || !b || L.holder === T[tid].holder) continue;
-      const x = this.X(b.x / D) + 0.7 * s, y = this.Y(b.y / D) - 0.9 * s, w = Math.max(14, Math.min(24, 0.7 * s)), im = this.shield(L.holder);
+      const x = this.X(b.x / D) + 0.7 * s, y = this.Y(b.y / D) - 0.9 * s, w = Math.max(14, Math.min(24, 0.7 * s)), im = this.shield(L.holder, this.borneArms(L.holder));
       if (im.complete && im.naturalWidth) ctx.drawImage(im, x - w / 2, y - w / 2, w, w * 1.15);
     }
     const lit = this.offering || this.reading?.tid;
@@ -654,8 +666,8 @@ export class MapView {
       const look: ChipLook = !tids.length ? 'grey' : pending === tids.length ? 'on' : 'ok';
       drawPledgeChip(ctx, cxp, cyp, look);
       this.hits.push({ x: cxp, y: cyp, r: CHIP_R + 7, act: () => this.tapKnight(tids) });
-      if (this.choosing && tids.length > 1) this.drawTitles(tids, bx, above, (tid) => { this.choosing = false; this.offer(tid); });
-    } else if (tids.length) this.drawTitles(tids, bx, above, this.offering ? () => this.askPledge(bsel.owner) : () => this.opt.onHint?.('startOwn'));
+      if (this.choosing && tids.length > 1) this.drawTitles(tids, bx, above, (tid) => { this.choosing = false; this.offer(tid); }, true);
+    } else if (tids.length) this.drawTitles(tids, bx, above, this.offering ? () => this.askPledge(bsel.owner) : () => this.opt.onHint?.('startOwn'), true);
   }
   /** The knight chip: pledge one of the titles seated at this castle. */
   private tapKnight(tids: string[]) {
@@ -852,8 +864,8 @@ export class MapView {
       for (const [key, n] of marks) {
         if (!key) drawDisbandMark(ctx, x, y, k);
         else {
-          const i = Math.max(0, this.keys.indexOf(key));
-          drawBannerMark(ctx, x, y, k, hue(i), s >= 14 ? { tinct: Pieces.arms(i).tinct, shapes: Pieces.shapes(i) } : null);
+          const i = Math.max(0, this.keys.indexOf(key)), ar = this.borneArms(key);
+          drawBannerMark(ctx, x, y, k, hue(i), s >= 14 && ar >= 0 ? { tinct: Pieces.arms(ar).tinct, shapes: Pieces.shapes(ar) } : null);
         }
         if (n > 1 && n < here) {          // the pile's own numeral already says it when all share the order
           const bx = x + 9 * k, by = y + 8 * k;
@@ -1051,7 +1063,7 @@ export class MapView {
     for (const it of f.items) { ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(it.x, it.y); ctx.stroke(); }
     ctx.setLineDash([]);
     for (const it of f.items) {
-      const sp = Pieces.get('unit', hueDeg(Math.max(0, it.i)), sd, it.fi != null && it.fi >= 0 ? hueDeg(it.fi) : undefined, it.fi != null && it.fi >= 0 ? it.fi : Math.max(0, it.i)), lift = (Pieces.UNIT_LIFT || 0) * 40;
+      const sp = Pieces.get('unit', hueDeg(Math.max(0, it.i)), sd, it.fi != null && it.fi >= 0 ? hueDeg(it.fi) : undefined, this.armsAt(it.fi != null && it.fi >= 0 ? it.fi : it.i)), lift = (Pieces.UNIT_LIFT || 0) * 40;
       ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.filter = 'blur(3px)'; ctx.beginPath(); ctx.ellipse(it.x + 4, it.y + 3, 22, 12, 0, 0, 6.3); ctx.fill(); ctx.restore();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (sp) ctx.drawImage(sp.cv, it.x * dpr - sp.ox * sp.f, it.y * dpr - sp.oy * sp.f, sp.cv.width * sp.f, sp.cv.height * sp.f);
@@ -1079,7 +1091,7 @@ export class MapView {
         ctx.beginPath(); ctx.ellipse((px + 4) * dpr, (py + 2) * dpr, 0.55 * sd, 0.3 * sd, 0, 0, 6.2832); ctx.fill(); ctx.restore();
         px -= 2; py -= 5;
       }
-      const sp = Pieces.get(it.k, hueDeg(Math.max(0, it.i)), sd, it.fi != null && it.fi >= 0 ? hueDeg(it.fi) : undefined, it.fi != null && it.fi >= 0 ? it.fi : Math.max(0, it.i));   // arms of the shown banner   // shield, helmet and pennon in the banner's colour
+      const sp = Pieces.get(it.k, hueDeg(Math.max(0, it.i)), sd, it.fi != null && it.fi >= 0 ? hueDeg(it.fi) : undefined, this.armsAt(it.fi != null && it.fi >= 0 ? it.fi : it.i));   // arms borne by the realm of the shown banner (doc 43)   // shield, helmet and pennon in the banner's colour
       if (sp) ctx.drawImage(sp.cv, px * dpr - sp.ox * sp.f, py * dpr - sp.oy * sp.f, sp.cv.width * sp.f, sp.cv.height * sp.f);
       else {
         const lift = (it.k === 'castle' ? Pieces.CASTLE_LIFT : Pieces.UNIT_LIFT) * s, r = (it.k === 'castle' ? 0.75 : 0.5) * sd;

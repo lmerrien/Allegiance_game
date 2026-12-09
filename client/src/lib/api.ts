@@ -1,7 +1,7 @@
 // Accès au serveur: une fonction par route de l'API (lib/router.js). Aucune logique de jeu ici.
 
 export interface Meta { game: string; exists: boolean; turn?: number; deadline?: string | null; resolving?: boolean; realms?: string }
-export interface DemoInfo { demo: boolean; seat: string | null; seats?: { seat: string; index: number }[] }
+export interface DemoInfo { demo: boolean; seat: string | null; seats?: { seat: string; index: number; arms?: number }[] }   // arms: borne (doc 43), -1 = colour only
 export interface Seat { seat: string; token: string; turn?: number }
 /** Un ordre tel que le serveur le range (lib/router.js): op = 'move' | 'claim' | … */
 export interface Order { op: string; army?: string; building?: unknown; x?: number; y?: number; r?: number; kind?: string; color?: unknown; on?: unknown; at?: [number, number] }
@@ -63,6 +63,7 @@ export const api = {
   pledges: (seat: string, token: string) => call<{ turn: number; pledges: Pledge[] }>('pledges' + qs({ seat, token })),
   pledgeAct: (seat: string, token: string, data: { act: 'pledge'; title: string; to: string } | { act: 'withdraw'; id: number } | { act: 'accept'; id: number; target: string }) =>
     post<{ ok: boolean; pledges: Pledge[] }>('act', { seat, token, ...data }, false),
+  bear: (seat: string, token: string, title: string) => post<{ ok: boolean; bear: string | null }>('act', { seat, token, act: 'bear', title }, false),   // the arms this realm bears (doc 43)
   treasury: (seat: string, token: string, orders: Order[]) => post<Treasury>('treasury', { seat, token, orders }, true),   // read only
   notices: (seat: string, token: string) => call<{ turn: number; notices: Notice[] }>('notices' + qs({ seat, token })),
   demo: {

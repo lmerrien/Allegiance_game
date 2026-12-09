@@ -89,6 +89,28 @@
     } catch (e: any) { dropAsk(); status = e instanceof NoAnswer ? t.table.noAnswer : e.message; setTimeout(() => (status = ''), 5000); }
     finally { sending = false; }
   }
+  // Arms (doc 43): the realm bears the arms of one of its titles; chosen in the Vassals book, confirmed on a card, changed once per turn.
+  const myIdx = $derived(Math.max(0, keys.indexOf(seat)));
+  const myTitles = $derived.by(() => {
+    const T = S?.state?.led?.titles || {};
+    return Object.keys(T).filter((k) => T[k].holder === seat).sort((a, b) => T[b].rank - T[a].rank || +a - +b).map((k) => ({ tid: k, ...T[k] }));
+  });
+  const bearing = $derived.by(() => {
+    const P = S?.state?.led?.players?.[seat]; if (!P) return null;
+    if (P.bear === undefined) return myTitles.find((x) => (x.arms ?? myIdx) === myIdx)?.tid ?? null;   // older state: the realm's own arms
+    return P.bear == null ? null : String(P.bear);
+  });
+  const armsOfTitle = (x: any) => x.arms ?? myIdx;
+  const changedArms = $derived(S?.state?.led?.players?.[seat]?.bearTurn === S?.state?.turnNo);   // once per turn
+  const shieldSVG = (arms: number, px: number) => (window as any).Pieces.armsSVG(arms, (myIdx * 137.508) % 360, px);
+  let bearAsk = $state<{ tid: string; name: string; arms: number } | null>(null);
+  async function sendBear() {
+    if (!bearAsk || sending) return; sending = true;
+    try { await api.bear(seat, token, bearAsk.tid); navigator.vibrate?.(30); bearAsk = null; status = ''; await load(false); }
+    catch (e: any) { bearAsk = null; status = e instanceof NoAnswer ? t.table.noAnswer : e.message; setTimeout(() => (status = ''), 5000); }
+    finally { sending = false; }
+  }
+
   // Acts done by the other party (e.g. a banner lowered) are polled every few seconds; a new one refreshes the board so the colour change shows.
   async function pollNotices() {
     try {
@@ -178,6 +200,10 @@
   {#if hint && !ask}<div class="hint" role="status">{t.pledge[hint]}</div>{/if}
   {#if card}
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
+  {:else if bearAsk}
+    <PaperCard title={fill(t.table.askBear, bearAsk.name)} lines={t.table.bearLines} yes={t.table.doBear} no={t.table.keepArms} onyes={sendBear} onno={() => (bearAsk = null)}>
+      <div class="bearshield">{@html shieldSVG(bearAsk.arms, 44)}</div>
+    </PaperCard>
   {/if}
   {#if status && !busy}<div class="status">{status}</div>{/if}
 
@@ -207,6 +233,17 @@
         {#if S?.report?.length}<ul>{#each S.report as l}<li>{l}</li>{/each}</ul>
         {:else}<p class="soon">{t.table.quiet}</p>{/if}
       {:else if sheet === 'book'}
+        <h2>{t.table.armsTitle}</h2>
+        {#if myTitles.length}
+          <ul class="arms">
+            {#each myTitles as x (x.tid)}
+              <li><span class="sh">{@html shieldSVG(armsOfTitle(x), 26)}</span><span class="nm">{x.name}</span>
+                {#if x.tid === bearing}<b class="borne">{t.table.borne}</b>
+                {:else if !changedArms}<button onclick={() => (bearAsk = { tid: x.tid, name: x.name, arms: armsOfTitle(x) })}>{t.table.bear}</button>{/if}</li>
+            {/each}
+          </ul>
+          <p class="soon">{changedArms ? t.table.armsChanged : t.table.armsNote}</p>
+        {:else}<p class="soon">{t.table.armsNone}</p>{/if}
         <h2>{t.table.vassalsTitle}</h2>
         <p class="soon">{t.table.vassalsSoon}</p>
       {:else if sheet === 'clock'}
@@ -261,6 +298,8 @@
 
   .sheet { position: absolute; left: 12px; right: 12px; bottom: calc(112px + env(safe-area-inset-bottom)); max-height: 55%; overflow: auto; padding: 16px 18px 18px;
     background: url(/img/parchment.jpg) center/cover, #F4EAD0; border: 1px solid #6B4A20; border-radius: 4px; box-shadow: 0 6px 22px #000b; }
+  .arms li { align-items: center; } .arms .sh { flex: none; display: grid; } .arms .nm { flex: 1; } .arms .borne { font: 600 14px var(--title); color: #6B4A20; }
+  .bearshield { display: grid; place-items: center; margin: 6px 0 2px; }
   .sheet h2 { margin: 0 0 10px; font: 600 22px var(--title); color: #4d0f07; }
   .sheet ul { margin: 0; padding-left: 18px; } .sheet li { margin: 4px 0; display: flex; justify-content: space-between; gap: 8px; font-size: 15px; }
   .row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dotted #6B4A2088; font-size: 16px; }

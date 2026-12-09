@@ -141,7 +141,10 @@
     return ch.p.map(function (pl) { return fix(pl, true); }).concat((ch.h || []).map(function (pl) { return fix(pl, false); }));
   }
   var TINCT = ['#F6EBCB', '#E8C25A', '#2E2112'];                       // crème, or, encre
-  function armsOf(i) { i = i == null || i < 0 ? 0 : i; return { name: CHARGES[i % CHARGES.length].n, charge: CHARGES[i % CHARGES.length], tinct: TINCT[Math.floor(i / CHARGES.length) % TINCT.length] }; }
+  // armoiries n° i (doc 43: celles d'un titre; un royaume porte celles d'un de ses titres): charge i mod 33, teinture i div 33.
+  // i < 0 ou absent: pas d'armoiries, le champ seul (un royaume sans titre n'a que sa couleur).
+  var NONE = { n: '', p: [], h: [] };
+  function armsOf(i) { if (i == null || i < 0) return { name: '', charge: NONE, tinct: TINCT[0] }; return { name: CHARGES[i % CHARGES.length].n, charge: CHARGES[i % CHARGES.length], tinct: TINCT[Math.floor(i / CHARGES.length) % TINCT.length] }; }
 
   function figure(h, simple, fh, ai) {
     var flagged = fh != null;      // coordonnées (x,y,z) relatives au centre du dessus du pion; z vers le haut
@@ -314,7 +317,8 @@
   var cache = new Map(), MAXC = 600;
   function bucketFor(sd) { for (var i = 0; i < BUCKETS.length; i++) if (BUCKETS[i] * 1.15 >= sd) return BUCKETS[i]; return BUCKETS[BUCKETS.length - 1]; }
   var Pieces = {
-    arms: armsOf,   // {name, charge, tinct} du royaume de rang i
+    arms: armsOf,   // {name, charge, tinct} des armoiries n° i (doc 43)
+    ARMS_N: CHARGES.length * TINCT.length,   // 99: le moteur (ARMS_N) doit avoir la même valeur
     shapes: function (i) { return shapesOf(armsOf(i).charge); },   // charge polygons (±21, y up), fill non-zero
     /** Écu à plat pour les interfaces (étiquette du joueur, listes): champ à la teinte du royaume, charge de ses armoiries. */
     armsSVG: function (i, hue, px) {
@@ -326,7 +330,7 @@
     onReady: null,
     get: function (kind, hue, sd, fh, ai) {
       if (kind === 'castle' || fh == null || Math.abs(fh - hue) < .05) fh = null;      // fh = teinte du pavillon porté, si différent du joueur
-      var b = bucketFor(sd), key = kind + '|' + Math.round(hue * 10) + '|' + b + (fh == null ? '' : '|f' + Math.round(fh * 10)) + (kind === 'castle' || ai == null ? '' : '|a' + ai), e = cache.get(key);
+      var b = bucketFor(sd), key = kind + '|' + Math.round(hue * 10) + '|' + b + (fh == null ? '' : '|f' + Math.round(fh * 10)) + (ai == null ? '' : '|a' + ai), e = cache.get(key);
       if (e && e.cv) { e.t = Date.now(); return { cv: e.cv, ox: e.ox, oy: e.oy, f: sd / b }; }
       if (e) return null;                                   // déjà en préparation
       e = { cv: null, t: Date.now() }; cache.set(key, e);

@@ -969,7 +969,7 @@ function resolveFounds(log){
     res.cells.forEach(function(q){ prov[q]=pid; });
     var kind=isCastle(st)?'Baron':'Mayor';
     LED.provinces[pid]={owner:f.owner, building:st.id, name:st.name};
-    LED.titles[tid]={rank:0, kind:kind, name:kind+' of '+st.name, holder:f.owner, seat:st.id, parent:null, province:pid, sym:Math.floor(Math.random()*SYMS.length)};
+    LED.titles[tid]={rank:0, kind:kind, name:kind+' of '+st.name, holder:f.owner, seat:st.id, parent:null, province:pid, sym:Math.floor(Math.random()*SYMS.length), arms:freeArms()};
     log.push(f.owner+' founds the province of '+st.name+' ('+(res.cells.size/64).toFixed(0)+' d²) and the title '+kind+' of '+st.name);
   });
   founds=[]; fdMsg('',false); ovDirty=true;
@@ -1027,6 +1027,35 @@ var SYMS=[
 ];
 function hashStr(x){ var h=5381,t=String(x); for(var i=0;i<t.length;i++) h=((h<<5)+h+t.charCodeAt(i))|0; return Math.abs(h); }
 function symFor(k){ return hashStr('sym'+k)%SYMS.length; }
+/* ---- arms (doc 43): every title has arms of its own for life, a number 0..ARMS_N-1 read by public/pieces.js as
+   charge = n mod 33, tincture = n div 33, drawn on the holder's colour. No two titles share arms.
+   A player bears the arms of one title he holds (LED.players[k].bear, a title id), or none: then only his colour. ---- */
+var ARMS_N=99;
+function armsUsed(){ var u={}; Object.keys(LED.titles).forEach(function(k){ var a=LED.titles[k].arms; if(a!=null) u[a]=1; }); return u; }
+function armsFree(a){ return a!=null && a===Math.floor(a) && a>=0 && a<ARMS_N && !armsUsed()[a]; }
+function freeArms(pref){ if(armsFree(pref)) return pref; var u=armsUsed(); for(var i=0;i<ARMS_N;i++) if(!u[i]) return i; return null; }
+function bestTitleId(k){ var best=null; Object.keys(LED.titles).forEach(function(id){ var t=LED.titles[id]; if(t.holder!==k) return;
+  var b=best&&LED.titles[best]; if(!b || t.rank>b.rank || (t.rank===b.rank && +id<+best)) best=id; }); return best; }
+// Gives arms to titles that have none (older games: a realm's first title takes the realm's old arms, its rank in KEYS),
+// and keeps each player's borne arms valid: lost or given away, they pass to his highest title, or to none.
+function fixArms(){
+  Object.keys(LED.titles).sort(function(a,b){ return a-b; }).forEach(function(id){ var t=LED.titles[id]; if(t.arms==null) t.arms=freeArms(KEYS.indexOf(t.holder)); });
+  Object.keys(LED.players).forEach(function(k){
+    var P=LED.players[k], b=P.bear;
+    if(b!=null && LED.titles[b] && LED.titles[b].holder===k) return;
+    if(b===undefined){ var own=Object.keys(LED.titles).filter(function(id){ return LED.titles[id].holder===k && LED.titles[id].arms===KEYS.indexOf(k); })[0];
+      if(own){ P.bear=own; return; } }
+    P.bear=bestTitleId(k);
+  });
+}
+// The act of choosing which arms to bear (once per turn; the switch made by the game when arms are lost does not count).
+function bearArms(k,id){
+  var t=LED.titles[id], P=LED.players[k]; if(!P) return 'no such realm';
+  if(!t || t.holder!==k) return 'you do not hold that title';
+  if(String(P.bear)===String(id)) return null;
+  if(P.bearTurn===turnNo) return 'you have already changed your arms this turn';
+  P.bear=String(id); P.bearTurn=turnNo; actLog(k+' now bears the arms of '+t.name); return null;
+}
 function kindIdx(t){ var i=KIND_ORDER.indexOf(t.kind); return i<0?0:i; }
 function blazonSVG(t,px){
   var ki=kindIdx(t), col=hue(t.holder), w=px*40/48;
@@ -3108,7 +3137,7 @@ function landSeatsOf(incl){                                  // buildings of the
   incl.forEach(function(k){ [String(k)].concat(coveredBy(k)).forEach(function(v){ if(T(v).rank===0 && !seen[T(v).seat]){ seen[T(v).seat]=1; seats.push(T(v).seat); } }); });
   return seats;
 }
-function titleFoundCheck(actor,incl,rankIdx,seat,name){            // null when allowed
+function titleFoundCheck(actor,incl,rankIdx,seat,name,arms){       // null when allowed; arms: the founder's choice (doc 43), or none for the first free
   var R=RANKS[rankIdx]; if(!R) return 'choose a rank';
   var src=foundSources(actor), ok={}; src.forEach(function(x){ ok[x.tid]=x; });
   for(var i=0;i<incl.length;i++) if(!ok[String(incl[i])]) return 'you cannot include '+(T(incl[i])?T(incl[i]).name:'that title');
@@ -3116,11 +3145,12 @@ function titleFoundCheck(actor,incl,rankIdx,seat,name){            // null when 
   if(n<FOUND_MIN) return 'a '+R.kind+' needs at least '+FOUND_MIN+' titles of '+(R.need?'rank '+R.need+' or higher':'any rank')+' reporting directly; '+n+' chosen';
   if(landSeatsOf(incl).indexOf(seat)<0) return 'the seat must be the building of a land title the new title covers';
   if(!String(name||'').trim()) return 'the title needs a name';
+  if(arms!=null && !armsFree(arms)) return 'those arms belong to another title';
   var P=LED.players[actor]; if(P.treasury<R.price) return 'the price is '+R.price+' écus and the treasury holds '+Math.floor(P.treasury);
   return null;
 }
-function foundTitle(actor,incl,rankIdx,seat,name){
-  var why=titleFoundCheck(actor,incl,rankIdx,seat,name); if(why) return {why:why};
+function foundTitle(actor,incl,rankIdx,seat,name,arms){
+  var why=titleFoundCheck(actor,incl,rankIdx,seat,name,arms); if(why) return {why:why};
   var R=RANKS[rankIdx], tid=0; tidList().forEach(function(k){ if(+k>tid) tid=+k; }); tid++;
   var src={}; foundSources(actor).forEach(function(x){ src[x.tid]=x; });
   var notes=[];
@@ -3130,7 +3160,7 @@ function foundTitle(actor,incl,rankIdx,seat,name){
     if(old!==null && T(old).holder!==actor) notes.push(T(k).name+' leaves '+T(old).name+' ('+T(old).holder+' is told and keeps the levy)');
   });
   LED.players[actor].treasury=round1(LED.players[actor].treasury-R.price);
-  LED.titles[tid]={rank:R.rank, kind:R.kind, name:String(name).trim(), holder:actor, seat:seat, parent:null, province:null, sym:symFor(tid)};
+  LED.titles[tid]={rank:R.rank, kind:R.kind, name:String(name).trim(), holder:actor, seat:seat, parent:null, province:null, sym:symFor(tid), arms:arms!=null?arms:freeArms()};
   var wasUnder=incl.map(function(k){ var o=liegeOf(k); return o!==null ? T(o).holder : null; });
   incl.forEach(function(k){ T(k).parent=tid; });
   incl.forEach(function(k,i){ if(wasUnder[i]) leftLiege(T(k).holder,wasUnder[i]); });

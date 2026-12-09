@@ -32,7 +32,7 @@
   const minH = $derived(Math.min(520, H - 24));
   const edge = $derived(deckle(panelW, panelH || minH));
 
-  let seats = $state<{ seat: string; index: number }[]>([]);
+  let seats = $state<{ seat: string; index: number; arms?: number }[]>([]);
   onMount(async () => { try { seats = (await api.demo.info()).seats ?? []; } catch { /* un seul siège par défaut */ } });
 
   function pick(v: Layout) { layout = v; saveLayout(v); }
@@ -82,7 +82,7 @@
           <div class="seats">
             {#each seats as s (s.seat)}
               <button class="enter seat" onclick={() => enter(s.seat)} disabled={busy}>
-                <span class="sw">{@html (window as any).Pieces.armsSVG(s.index, (s.index * 137.508) % 360, 24)}</span>{busy ? '…' : t.splash.realm + ' ' + s.seat}
+                <span class="sw">{@html (window as any).Pieces.armsSVG(s.arms ?? s.index, (s.index * 137.508) % 360, 24)}</span>{busy ? '…' : t.splash.realm + ' ' + s.seat}
               </button>
             {/each}
           </div>

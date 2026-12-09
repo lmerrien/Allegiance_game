@@ -139,3 +139,34 @@ export function drawDisbandMark(ctx: CanvasRenderingContext2D, x: number, y: num
   ctx.scale(0.8, 0.8); disband(ctx);
   ctx.restore();
 }
+
+/** A small coronet that marks a title's rank, drawn above its shield (only when a seat is tapped, doc 43).
+ *  (x, y): centre of its base. Baron: twisted circlet; Mayor: walled crown; Count: pearls on points; Duke: strawberry leaves;
+ *  King: fleurons and arches with an orb; Emperor: the same, taller, with a cross. About 24 px wide. */
+export function drawCoronet(ctx: CanvasRenderingContext2D, x: number, y: number, rank: number, kind = '', scale = 1) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 1.1; ctx.fillStyle = GOLD;
+  const band = () => { ctx.beginPath(); ctx.roundRect(-11, -4.5, 22, 4.5, 1.2); ctx.fill(); ctx.stroke(); };
+  const pearl = (px: number, py: number, r = 1.7) => { ctx.beginPath(); ctx.arc(px, py, r, 0, 6.3); ctx.fillStyle = '#F6EBCB'; ctx.fill(); ctx.stroke(); ctx.fillStyle = GOLD; };
+  if (rank <= 0 && kind === 'Mayor') {                       // walled crown: three merlons
+    ctx.beginPath(); ctx.moveTo(-11, 0); ctx.lineTo(-11, -9); ctx.lineTo(-7, -9); ctx.lineTo(-7, -6); ctx.lineTo(-2, -6); ctx.lineTo(-2, -9); ctx.lineTo(2, -9);
+    ctx.lineTo(2, -6); ctx.lineTo(7, -6); ctx.lineTo(7, -9); ctx.lineTo(11, -9); ctx.lineTo(11, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (rank <= 0) {                                    // baron: a twisted circlet
+    band(); ctx.lineWidth = 0.8; for (let k = -9; k <= 9; k += 3) { ctx.beginPath(); ctx.moveTo(k - 1.2, -0.6); ctx.lineTo(k + 1.2, -3.9); ctx.stroke(); }
+  } else if (rank === 1) {                                   // count: pearls on points
+    ctx.beginPath(); ctx.moveTo(-11, -4); for (let k = 0; k <= 4; k++) { const px = -10 + k * 5; ctx.lineTo(px, -9); ctx.lineTo(px + 2.5, -4.5); } ctx.lineTo(11, -4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    band(); for (let k = 0; k <= 4; k++) pearl(-10 + k * 5, -10, 1.6);
+  } else if (rank === 2) {                                   // duke: three strawberry leaves
+    for (const px of [-7.5, 0, 7.5]) { ctx.beginPath(); ctx.moveTo(px - 3.4, -4); ctx.quadraticCurveTo(px - 4.8, -8, px - 1.8, -8.4); ctx.quadraticCurveTo(px, -12.5, px + 1.8, -8.4);
+      ctx.quadraticCurveTo(px + 4.8, -8, px + 3.4, -4); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    band();
+  } else {                                                   // king (3) and emperor (4): fleurons, arches, orb
+    const tall = rank >= 4 ? 3 : 0;
+    ctx.beginPath(); ctx.moveTo(-10, -4); ctx.quadraticCurveTo(-9, -14 - tall, 0, -14 - tall); ctx.quadraticCurveTo(9, -14 - tall, 10, -4); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.lineWidth = 1; ctx.strokeStyle = GOLD; ctx.stroke(); ctx.strokeStyle = INK; ctx.lineWidth = 1.1;
+    for (const px of [-8, 0, 8]) { ctx.beginPath(); ctx.moveTo(px - 2.6, -4); ctx.lineTo(px - 2.2, -7); ctx.quadraticCurveTo(px - 2.6, -9.6, px, -10.4); ctx.quadraticCurveTo(px + 2.6, -9.6, px + 2.2, -7); ctx.lineTo(px + 2.6, -4); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    band(); pearl(0, -16.5 - tall, 2.2);
+    if (rank >= 4) { ctx.beginPath(); ctx.moveTo(0, -18.7 - tall); ctx.lineTo(0, -23 - tall); ctx.moveTo(-1.8, -21.2 - tall); ctx.lineTo(1.8, -21.2 - tall); ctx.lineWidth = 1.4; ctx.stroke(); }
+  }
+  ctx.restore();
+}
