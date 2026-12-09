@@ -81,8 +81,8 @@ export const en = {
     lowered: 'Banner lowered.',
   },
   tips: {
-    pick: 'Tap an army to select it. Tap it again to deselect.',
-    order: 'Tap somewhere on the map to order the march.',
+    pick: 'Tap an army to select it. Tap it again to show its orders.',
+    order: 'Tap somewhere on the map to order the march. Tap the army again for its other orders.',
     cancel: 'To cancel the march, tap the same place again.',
     deselect: 'To deselect everything, press and hold anywhere on the map.',
     banner: 'Choose a banner to support another realm.',

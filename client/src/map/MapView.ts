@@ -106,6 +106,7 @@ export class MapView {
   // anneau d'ordres
   private av = new Map<string, Avail>();            // réponse du serveur par armée choisie
   private avT = 0; private avSeq = 0;
+  private ringOpen = false;                         // the order ring shows only on demand: a second tap on the selected army opens it, a third closes it
   private hits: Hit[] = [];                          // zones tactiles de l'anneau (recalculées à chaque dessin)
   private pop: { kind: 'banner' | 'build'; items: { label: string; color?: string; key: string }[] } | null = null;
   private toast: { text: string; until: number } | null = null;
@@ -214,7 +215,7 @@ export class MapView {
 
   select(names: string | string[] | null) {
     this.endPledge();
-    this.sel = new Set(names == null ? [] : Array.isArray(names) ? names : [names]); if (this.sel.size === 1) this.opt.onTip?.('select'); this.pop = null; this.toast = null; this.picking = null; this.lowerNames = null;
+    this.sel = new Set(names == null ? [] : Array.isArray(names) ? names : [names]); if (this.sel.size === 1) this.opt.onTip?.('select'); this.pop = null; this.toast = null; this.picking = null; this.lowerNames = null; this.ringOpen = false;
     this.opt.onSelect?.([...this.sel]); this.refreshAvail(); this.schedule();
   }
 
@@ -647,7 +648,7 @@ export class MapView {
     }
     if (!bsel) return;
     const bx = this.X(bsel.x / D), by = this.Y(bsel.y / D), tids = this.titlesSeatedAt(bsel.id);
-    const above = by - Math.max(22, 0.9 * s) - (this.sel.size ? 128 : 80);       // clear of the order ring when the garrison is selected too
+    const above = by - Math.max(22, 0.9 * s) - (this.sel.size && this.ringOpen ? 128 : 80);       // clear of the order ring when the garrison is selected too
     if (bsel.owner === me) {                            // my castle: the knight chip (an act), then, with several titles, which one
       const R = 50, cxp = Math.min(this.cw - CHIP_R - 4, bx + R * Math.cos(-0.8)), cyp = Math.max(CHIP_R + 60, by + R * Math.sin(-0.8));
       const pending = tids.filter((t) => this.pledges.some((p) => p.tid === t && p.from === me)).length;
@@ -791,11 +792,11 @@ export class MapView {
       if (!other || Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y) <= Math.hypot(st!.x - p.x, st!.y - p.y)) { for (const n of cross) this.cancelMove(n); return; }
     }
     if (st) {
-      if (st.list.some((a: any) => this.sel.has(a.name))) { this.select(null); return; }       // retoucher une pile choisie: la lâcher
+      if (st.list.some((a: any) => this.sel.has(a.name))) { this.ringOpen = !this.ringOpen; this.pop = null; if (!this.ringOpen) this.endPick(); this.schedule(); return; }   // retoucher l'armée choisie: ouvre ou ferme l'anneau (lâcher = appui long)
       if (!this.sel.size) { this.select(st.list.map((a: any) => a.name)); if (st.list.length >= 2) this.opt.onTip?.('stack'); return; }           // rien de choisi: on choisit toute la pile
       // des armées sont déjà choisies: toucher une autre armée = ordre de marche vers elle (il faut d'abord lâcher les premières)
     }
-    if (this.sel.size) { const w = this.toWorld(p.x, p.y); if (!st && this.switchClaim(w[0], w[1])) return; for (const n of this.sel) this.setMove(n, w[0], w[1]); }
+    if (this.sel.size) { const w = this.toWorld(p.x, p.y); this.ringOpen = false; this.pop = null; if (!st && this.switchClaim(w[0], w[1])) return; for (const n of this.sel) this.setMove(n, w[0], w[1]); }
   }
 
   private cancel = (e: PointerEvent) => {
@@ -838,7 +839,7 @@ export class MapView {
       if (!o) continue;
       const at = Math.round(g.x) + '|' + Math.round(g.y), key = o.op === 'disband' ? '' : String(o.color === 'none' ? this.opt.seat : o.color);
       const spot = spots.get(at) ?? { g, marks: new Map<string, number>(), sel: false };
-      spot.marks.set(key, (spot.marks.get(key) ?? 0) + 1); spot.sel ||= this.sel.has(a.name); spots.set(at, spot);
+      spot.marks.set(key, (spot.marks.get(key) ?? 0) + 1); spot.sel ||= this.ringOpen && this.sel.has(a.name); spots.set(at, spot);
     }
     if (!spots.size) return;
     const ctx = this.ctx, s = this.view.s, k = Math.max(0.8, Math.min(1.6, s / 30));    // never under about 20 px high
@@ -877,7 +878,8 @@ export class MapView {
     const cx = g.x - 2, cy = g.y - 5;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const lw = focus.filter((n) => this.lowerable(this.disc(n)));
-    CHIP_ORDER.forEach((id, k) => {
+    const closed = !foreign && !this.ringOpen;         // own army selected, ring not asked for: the ground around it stays free
+    if (!closed) CHIP_ORDER.forEach((id, k) => {
       if (foreign && id !== 'banner') return;           // another realm's army flying my banner: only the Lower chip
       const ang = base[k] * Math.PI / 180, x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, cx + flip * R * Math.cos(ang))), y = Math.max(CHIP_R + 60, cy + R * Math.sin(ang));
       if (id === 'banner' && lw.length) {               // the army flies a banner it may lower: the Banner chip turns square (an act), tap = confirmation card
@@ -889,10 +891,10 @@ export class MapView {
       drawChip(ctx, x, y, id, cs.look, crest);
       this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.tapChip(id, names) });
     });
-    if (this.pop) this.drawPop(cx, cy - R - CHIP_R - 22);
+    if (this.pop && !closed) this.drawPop(cx, cy - R - CHIP_R - 22);
     if (this.toast) {
       if (performance.now() > this.toast.until) this.toast = null;
-      else this.drawToast(this.toast.text, cx, Math.max(60, cy - R - CHIP_R - 14));
+      else this.drawToast(this.toast.text, cx, Math.max(60, closed ? cy - g.r - 18 : cy - R - CHIP_R - 14));
     }
   }
   private pendingBanner(name: string): string {
