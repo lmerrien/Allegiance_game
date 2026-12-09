@@ -9,6 +9,8 @@
   import { t as T } from '../lib/i18n';
   const t = T();
   import { currentLayout, saveLayout, type Layout } from '../lib/device';
+  import { profile } from '../lib/profile';
+  const test = profile().splash === 'test';
 
   let { onEnter }: { onEnter: (seat: string, token: string, layout: Layout) => void } = $props();
 
@@ -65,13 +67,14 @@
       </svg>
 
       <div class="titlebox" style="width:{natW * scale}px; height:{natH * scale}px">
+        {#if test}<span class="stamp" aria-label={t.splash.testTag}>{t.splash.testTag}</span>{/if}
         <h1 aria-label="Allegiance" bind:offsetWidth={natW} bind:offsetHeight={natH} style="transform:scale({scale})">
           <IlluminatedA /><span class="rest" aria-hidden="true">llegiance</span>
         </h1>
       </div>
 
       <div class="below" bind:offsetHeight={restH}>
-        <p class="sub">{t.splash.tagline}</p>
+        <p class="sub">{test ? t.splash.testTagline : t.splash.tagline}</p>
         <svg class="rule" viewBox="0 0 420 14" aria-hidden="true">
           <path d="M0 7H170M250 7H420" stroke="#8a6a2a" stroke-width="1.2" />
           <path d="M210 1l7 6-7 6-7-6z" fill="#b8321f" stroke="#7a5a1e" />
@@ -91,7 +94,7 @@
           <button class="enter" onclick={() => enter()} disabled={busy}>{busy ? '…' : t.splash.enter}</button>
         {/if}
         {#if error}<p class="err" role="alert">{error}</p>{/if}
-        <p class="foot">{t.splash.foot}</p>
+        <p class="foot">{test ? t.splash.testFoot : t.splash.foot}</p>
         <p class="switch">
           {t.splash.layout}
           <button class:on={layout === 'table'} aria-pressed={layout === 'table'} onclick={() => pick('table')}>{t.splash.table}</button>
@@ -118,6 +121,11 @@
   }
   .sheet { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
   .titlebox { position: relative; flex: none; }
+  .stamp {   /* test build: a red seal-wax stamp across the corner of the title */
+    position: absolute; right: -10px; top: -6px; z-index: 2; transform: rotate(12deg);
+    font: 700 clamp(14px, 2.4vw, 20px)/1 var(--title); letter-spacing: 3px; text-transform: uppercase;
+    color: #8d2315; border: 2.5px solid #8d2315; border-radius: 4px; padding: 5px 10px 4px; background: rgba(246, 232, 194, 0.55);
+  }
   h1 {
     position: absolute; left: 0; top: 0; margin: 0; display: inline-flex; align-items: center; gap: 2px;
     transform-origin: 0 0; white-space: nowrap; font-weight: 400;

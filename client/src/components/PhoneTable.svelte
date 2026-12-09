@@ -9,15 +9,19 @@
   import { MapView, hue, type Ask } from '../map/MapView';
   import { t as T, domain } from '../lib/i18n';
   import { tipSeen, tipMark, resetTips } from '../lib/tips';
+  import { profile } from '../lib/profile';
   const t = T();
 
   let { seat, token, intro = false }: { seat: string; token: string; intro?: boolean } = $props();
 
   type Prop = 'book' | 'scroll' | 'pile' | 'clock' | 'chest';
+  // The profile (lib/profiles.js on the server) says which props the drawer shows: on, greyed out (not built yet, not tappable) or hidden.
+  const prof = profile();
   const PROPS: { id: Prop; img: string; label: string }[] = (['book', 'scroll', 'pile', 'clock', 'chest'] as Prop[])
+    .filter((id) => prof.props?.[id] !== 'hidden')
     .map((id) => ({ id, img: id, label: t.table.props[id] }));
-  // Not built yet: shown greyed out in the drawer and not tappable.
-  const UNBUILT = new Set<Prop>(['book', 'scroll', 'pile']);
+  const UNBUILT = new Set<Prop>(PROPS.map((p) => p.id).filter((id) => prof.props?.[id] === 'grey'));
+  const zoomIn = intro && prof.zoom !== false;   // the test profile skips the opening zoom
 
   let canvas: HTMLCanvasElement;
   let map: MapView | null = null;
@@ -35,7 +39,7 @@
   let tip = $state<string | null>(null);
   let tipT = 0;
   function showTip(id: string) {
-    if (tipSeen(seat, id)) return;
+    if (prof.tips === false || tipSeen(seat, id)) return;
     tipMark(seat, id); tip = id; clearTimeout(tipT); tipT = window.setTimeout(() => { if (tip === id) tip = null; }, 11000);
   }
   function onTip(ev: 'select' | 'move' | 'banner' | 'stack') {
@@ -149,12 +153,12 @@
       onHint: showHint,
     });
     if (new URLSearchParams(location.search).has('debug')) (window as any).__mv = map;   // test hook (?debug)
-    if (intro) map.overview();            // start on the whole world, not the default close-up, while tiles and state load
+    if (zoomIn) map.overview();           // start on the whole world, not the default close-up, while tiles and state load
     await map.loadTiles();
-    if (intro) map.overview();            // again, now that the world size (WD) is known
+    if (zoomIn) map.overview();           // again, now that the world size (WD) is known
     await load();
-    if (intro) map.intro(3600, 26); else map.centreOnSeat(26);
-    setTimeout(() => showTip('pick'), intro ? 4000 : 800);
+    if (zoomIn) map.intro(3600, 26); else map.centreOnSeat(26);
+    setTimeout(() => showTip('pick'), zoomIn ? 4000 : 800);
     timer = window.setInterval(() => (now = Date.now()), 15000);
     await pollNotices(); noteTimer = window.setInterval(pollNotices, 6000);
     document.addEventListener('visibilitychange', onVisible);
@@ -246,7 +250,7 @@
         <div class="row"><span>{t.table.deadline}</span><b>{left || '—'}</b></div>
         <button class="big" disabled={busy} onclick={endTurn}>{busy ? t.table.marching : t.table.closeTurn}</button>
         <button class="again" disabled={busy || !marched} onclick={replay}>{marched ? t.table.replay : t.table.noReplay}</button>
-        <button class="small" disabled={busy} onclick={restart}>{t.table.restart}</button>
+        {#if prof.restart !== false}<button class="small" disabled={busy} onclick={restart}>{t.table.restart}</button>{/if}
       {/if}
     </div>
   {/if}

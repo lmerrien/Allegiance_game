@@ -7,6 +7,7 @@
   import PhoneTable from './components/PhoneTable.svelte';
   import { api } from './lib/api';
   import { currentLayout, type Layout } from './lib/device';
+  import { loadProfile } from './lib/profile';
 
   let ready = $state(false);
   let phone = $state<{ seat: string; token: string; intro: boolean } | null>(null);
@@ -14,6 +15,7 @@
   const toTable = (query: string) => location.replace('/table.html' + query);
 
   onMount(async () => {
+    const prof = await loadProfile();               // demo, test or a real game: title screen, zoom, chips, drawer
     const q = new URLSearchParams(location.search);
     // Lien de joueur d'une vraie partie (?seat=…&token=…): directement à la table.
     if (q.get('seat') && q.get('token')) {
@@ -24,6 +26,9 @@
     let demo = false;
     try { demo = (await api.demo.info()).demo; } catch { /* serveur injoignable: on montre quand même l'écran-titre */ demo = true; }
     if (!demo) return toTable(location.search);     // pas de démo: la table en spectateur
+    if (!prof.splash) {                              // profile without a title screen: straight to the table
+      try { const s = await api.demo.start(); return enter(s.seat, s.token, currentLayout()); } catch { /* on montre l'écran-titre, qui dira l'erreur */ }
+    }
     ready = true;
   });
 

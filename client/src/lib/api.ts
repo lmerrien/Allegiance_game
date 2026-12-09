@@ -12,6 +12,13 @@ export interface OrderState { on: boolean; ok: boolean; why: string | null }
 export interface Avail { banner: OrderState; claim: OrderState; build: OrderState; disband: OrderState; buildKinds?: string[]; moving: boolean; flag: string | null }
 export interface Notice { kind: 'lower' | 'pledge' | 'withdraw' | 'accept' | 'left'; turn: number; to: string; by: string; at: string; army?: string; banner?: string; owner?: string; title?: string }
 export interface Pledge { id: number; from: string; to: string; tid: string }
+/** What this deployment shows and allows (server: lib/profiles.js). */
+export type Feature = 'banner' | 'claim' | 'build' | 'disband' | 'lower' | 'pledge';
+export type PropLook = 'on' | 'grey' | 'hidden';
+export interface Profile {
+  name: 'demo' | 'test' | 'game'; label: string | null; splash: 'demo' | 'test' | null; zoom: boolean; tips: boolean; restart: boolean;
+  features: Record<Feature, boolean>; props: Record<'book' | 'scroll' | 'pile' | 'clock' | 'chest', PropLook>;
+}
 export interface GameState { turn: number; deadline: string | null; report: string[] | null; state: any }
 
 /** The seat's war chest (server: engine `treasury`). held = in the chest now; chest = after this turn's one-off costs. */
@@ -52,6 +59,7 @@ const qs = (o: Record<string, string>) => '?' + new URLSearchParams(o).toString(
 
 export const api = {
   meta: () => call<Meta>('meta'),
+  profile: () => call<Profile>('profile'),
   world: () => call<any>('world'),
   state: () => call<GameState>('state'),
   orders: (seat: string, token: string) => call<{ turn: number; orders: Order[] }>('orders' + qs({ seat, token })),

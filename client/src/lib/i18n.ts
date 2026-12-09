@@ -12,6 +12,9 @@ export const en = {
     table: 'table',
     phone: 'phone',
     demoDown: 'Demo unavailable: ',
+    testTag: 'Test',
+    testTagline: 'The test table: unfinished work is open',
+    testFoot: 'A separate game from the demo. Restart it as often as you like.',
   },
   table: {
     turn: 'Turn',

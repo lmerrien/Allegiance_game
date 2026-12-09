@@ -12,6 +12,7 @@ import { TileStore } from './tiles';
 import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail, Pledge } from '../lib/api';
+import { can } from '../lib/profile';
 import { drawLowerChip, drawPledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
@@ -632,7 +633,7 @@ export class MapView {
       for (const k in T) if (String(T[k].parent) === tid) { const vb = this.building(T[k].seat); if (vb && vb !== bsel) this.cord(vb, bsel, '#E8C25A', false); }
     }
     const stacked: Record<string, number> = {};
-    for (const p of this.pledges) {
+    for (const p of can('pledge') ? this.pledges : []) {     // pledging closed in this profile: no letters
       const t = T[p.tid], from = t && this.building(t.seat), to = this.capitalOf(p.to); if (!from || !to) continue;
       this.cord(from, to, '#F4EAD0', false);
       const k = (stacked[to.id] = (stacked[to.id] || 0) + 1) - 1;
@@ -648,6 +649,7 @@ export class MapView {
     if (!bsel) return;
     const bx = this.X(bsel.x / D), by = this.Y(bsel.y / D), tids = this.titlesSeatedAt(bsel.id);
     const above = by - Math.max(22, 0.9 * s) - (this.sel.size ? 128 : 80);       // clear of the order ring when the garrison is selected too
+    if (!can('pledge')) { if (tids.length) this.drawTitles(tids, bx, above); return; }   // pledging closed in this profile: the titles, nothing to tap
     if (bsel.owner === me) {                            // my castle: the knight chip (an act), then, with several titles, which one
       const R = 50, cxp = Math.min(this.cw - CHIP_R - 4, bx + R * Math.cos(-0.8)), cyp = Math.max(CHIP_R + 60, by + R * Math.sin(-0.8));
       const pending = tids.filter((t) => this.pledges.some((p) => p.tid === t && p.from === me)).length;
@@ -776,13 +778,13 @@ export class MapView {
     const st = this.ownStackAt(p), cross = this.crossAt(p);
     if (!this.sel.size) {                            // a castle shows its titles (mine can then be offered); armies inside are selected too
       const b = this.buildingAt(p);
-      if (b && !(b.owner !== this.opt.seat && this.wearerAt(p))) {
+      if (b && !(b.owner !== this.opt.seat && can('lower') && this.wearerAt(p))) {
         if (st && st.inb === b) { this.select(st.list.map((a: any) => a.name)); this.bsel = b.id; if (st.list.length >= 2) this.opt.onTip?.('stack'); this.schedule(); return; }
         if (!st) { this.bsel = this.bsel === b.id ? null : b.id; this.choosing = false; this.lowerNames = null; this.schedule(); return; }
       }
     }
     if (this.bsel != null) { this.bsel = null; this.schedule(); }
-    const fw = !st && !this.sel.size ? this.wearerAt(p) : null;                 // an army of another realm flying my banner: offer the Lower chip
+    const fw = !st && !this.sel.size && can('lower') ? this.wearerAt(p) : null;                 // an army of another realm flying my banner: offer the Lower chip
     if (fw) { this.lowerNames = fw.list.filter((a: any) => this.lowerable(a)).map((a: any) => a.name); this.toast = null; this.schedule(); return; }
     if (this.lowerNames) { this.lowerNames = null; this.schedule(); }
     if (cross.length) {
@@ -876,9 +878,10 @@ export class MapView {
     const edge = g.x < R + CHIP_R + 6, flip = 1, base = edge ? [-80, -30, 20, 70] : [-125, 180, 125, 70];
     const cx = g.x - 2, cy = g.y - 5;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    const lw = focus.filter((n) => this.lowerable(this.disc(n)));
+    const lw = can('lower') ? focus.filter((n) => this.lowerable(this.disc(n))) : [];
     CHIP_ORDER.forEach((id, k) => {
       if (foreign && id !== 'banner') return;           // another realm's army flying my banner: only the Lower chip
+      if (!can(id) && !(id === 'banner' && lw.length)) return;   // not open in this deployment's profile: no chip (the others keep their places)
       const ang = base[k] * Math.PI / 180, x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, cx + flip * R * Math.cos(ang))), y = Math.max(CHIP_R + 60, cy + R * Math.sin(ang));
       if (id === 'banner' && lw.length) {               // the army flies a banner it may lower: the Banner chip turns square (an act), tap = confirmation card
         drawLowerChip(ctx, x, y, this.keyColor(this.disc(lw[0]).flag));
