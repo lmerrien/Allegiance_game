@@ -3,9 +3,9 @@
 //
 // Gestes (Pointer Events, doigt ou souris):
 //   un doigt qui glisse: déplacer la vue · deux doigts: zoomer · molette: zoomer
-//   toucher une de ses armées: la choisir (seulement si aucune n'est choisie) · la retoucher: la lâcher (une pile de plusieurs: chaque toucher passe à la suivante, puis lâche)
-//   armée choisie: toucher la carte = ordre de marche vers ce point · toucher la croix de sa destination = ordre annulé
-//   drag-move (9 Dec): press one of your armies and drag = march order to where the finger lifts (the cross floats above
+//   toucher une de ses armées: la choisir (une autre armée choisie est lâchée) · la retoucher: la lâcher · toucher le sol: tout lâcher
+//   toucher la croix de la destination d'une armée choisie = marche annulée. A tap never orders a march (drag only).
+//   drag-move (9 Dec): press one of your armies and drag = march order (the only way to order one) to where the finger lifts (the cross floats above
 //   the finger on a touch screen); dragged back onto the army = march cancelled. Dragging the cross of a selected army moves
 //   its destination. Near the screen edge the map scrolls by itself. Only a drag that starts away from your armies pans.
 // Dessin d'un ordre (comme le Sandbox 2): trait plein à la couleur du royaume jusqu'à la portée du tour (3 d), pointe là où
@@ -839,29 +839,33 @@ export class MapView {
       return;
     }
     if (this.reading) { this.endPledge(); return; }
+    // drag-move (9 Dec): a tap never orders a march; marching is only by dragging (see grabAt / drop)
     const st = this.ownStackAt(p), cross = this.crossAt(p);
-    if (!this.sel.size) {                            // a castle shows its titles (mine can then be offered); armies inside are selected too
-      const b = this.buildingAt(p);
-      if (b && !(b.owner !== this.opt.seat && this.wearerAt(p))) {
-        if (st && st.inb === b) { this.select(st.list.map((a: any) => a.name)); this.bsel = b.id; if (st.list.length >= 2) this.opt.onTip?.('stack'); this.schedule(); return; }
-        if (!st) { this.bsel = this.bsel === b.id ? null : b.id; this.choosing = false; this.lowerNames = null; this.schedule(); return; }
+    if (cross.length) {                                          // the cross of a selected army's march: tap = march cancelled
+      const t = this.destination(cross[0])!;
+      if (!st || Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y) <= Math.hypot(st.x - p.x, st.y - p.y)) { for (const n of cross) this.cancelMove(n); return; }
+    }
+    const mine = (q: Stack) => q.list.some((a: any) => this.sel.has(a.name));
+    const b = this.buildingAt(p);                                // a castle shows its titles (mine can then be offered); armies inside are selected too
+    if (b && !(b.owner !== this.opt.seat && this.wearerAt(p))) {
+      if (st && st.inb === b) {
+        if (mine(st)) { this.select(null); return; }
+        this.select(st.list.map((a: any) => a.name)); this.bsel = b.id; if (st.list.length >= 2) this.opt.onTip?.('stack'); this.schedule(); return;
       }
+      if (!st) { const was = this.bsel === b.id; if (this.sel.size) this.select(null); this.bsel = was ? null : b.id; this.choosing = false; this.lowerNames = null; this.schedule(); return; }
     }
     if (this.bsel != null) { this.bsel = null; this.schedule(); }
-    const fw = !st && !this.sel.size ? this.wearerAt(p) : null;                 // an army of another realm flying my banner: offer the Lower chip
-    if (fw) { this.lowerNames = fw.list.filter((a: any) => this.lowerable(a)).map((a: any) => a.name); this.toast = null; this.schedule(); return; }
+    const fw = !st ? this.wearerAt(p) : null;                   // an army of another realm flying my banner: offer the Lower chip
+    if (fw) { if (this.sel.size) this.select(null); this.lowerNames = fw.list.filter((a: any) => this.lowerable(a)).map((a: any) => a.name); this.toast = null; this.schedule(); return; }
     if (this.lowerNames) { this.lowerNames = null; this.schedule(); }
-    if (cross.length) {
-      const t = this.destination(cross[0])!;                       // une armée posée sur la croix: on prend le plus proche des deux
-      const other = st && !st.list.some((a: any) => this.sel.has(a.name));
-      if (!other || Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y) <= Math.hypot(st!.x - p.x, st!.y - p.y)) { for (const n of cross) this.cancelMove(n); return; }
-    }
     if (st) {
-      if (st.list.some((a: any) => this.sel.has(a.name))) { this.select(null); return; }       // retoucher une pile choisie: la lâcher
-      if (!this.sel.size) { this.select(st.list.map((a: any) => a.name)); if (st.list.length >= 2) this.opt.onTip?.('stack'); return; }           // rien de choisi: on choisit toute la pile
-      // des armées sont déjà choisies: toucher une autre armée = ordre de marche vers elle (il faut d'abord lâcher les premières)
+      if (mine(st)) { this.select(null); return; }               // tap the selected pile again: deselect it
+      this.select(st.list.map((a: any) => a.name)); if (st.list.length >= 2) this.opt.onTip?.('stack'); return;   // another pile: it becomes the selection
     }
-    if (this.sel.size) { const w = this.toWorld(p.x, p.y); if (!st && this.switchClaim(w[0], w[1])) return; for (const n of this.sel) this.setMove(n, w[0], w[1]); }
+    if (this.sel.size) {                                         // open ground: a claim astride two grounds may switch ground; otherwise deselect
+      const w = this.toWorld(p.x, p.y); if (this.switchClaim(w[0], w[1])) return;
+      this.select(null);
+    }
   }
 
   private cancel = (e: PointerEvent) => {
