@@ -4,6 +4,7 @@
   import { onMount, onDestroy } from 'svelte';
   import Parchment from './Parchment.svelte';
   import TreasuryDoc from './TreasuryDoc.svelte';
+  import PaperCard from './PaperCard.svelte';
   import { api, NoAnswer, type GameState, type Notice, type Order } from '../lib/api';
   import { MapView, hue, type Ask } from '../map/MapView';
   import { t as T } from '../lib/i18n';
@@ -42,10 +43,8 @@
     else if (ev === 'banner') showTip('banner');
     else { tipMark(seat, 'order'); tipMark(seat, 'pick'); if (!tipSeen(seat, 'cancel')) showTip('cancel'); else showTip('deselect'); }
   }
+  // Notices of acts done by another realm are not shown for now (9 Dec): they are only used to refresh the board.
   let notices = $state<Notice[]>([]);
-  let dismissed = $state<string[]>([]);
-  const shown = $derived(notices.filter((n) => !dismissed.includes(n.at + n.army)));
-  const noteText = (n: Notice) => (n.by === n.owner ? t.notice.byArmy : t.notice.byBanner).replace('{0}', n.by).replace('{1}', n.army);
   // An act (lowering a banner): a written confirmation before anything is sent.
   let ask = $state<Ask | null>(null);
   const fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((acc, x, i) => acc.replaceAll(`{${i}}`, String(x)), s);
@@ -61,7 +60,7 @@
     const a = ask; ask = null;               // the card closes at once; the act is shown before the server answers
     map.lower(a.names);
   }
-  // Notices of acts done by the other party (e.g. a banner lowered): fetched every few seconds; a new one also refreshes the board so the colour change shows.
+  // Acts done by the other party (e.g. a banner lowered) are polled every few seconds; a new one refreshes the board so the colour change shows.
   async function pollNotices() {
     try {
       const r = await api.notices(seat, token);
@@ -154,25 +153,9 @@
     <div class="tip" role="status"><span>{(t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
   {/if}
   {#if card}
-    <div class="veil">
-      <div class="card" role="alertdialog" aria-modal="true" aria-label={card.title}>
-        <h3>{card.title}</h3>
-        {#each card.lines as l}<p>{l}</p>{/each}
-        <div class="choice">
-          <button class="no" onclick={() => (ask = null)}>{card.no}</button>
-          <button class="yes" onclick={confirmAsk}>{card.yes}</button>
-        </div>
-      </div>
-    </div>
+    <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
   {/if}
   {#if status && !busy}<div class="status">{status}</div>{/if}
-  {#if shown.length}
-    <div class="notes">
-      {#each shown as n (n.at + n.army)}
-        <div class="note"><span>{noteText(n)}</span><button aria-label={t.notice.dismiss} onclick={() => (dismissed = [...dismissed, n.at + n.army])}>×</button></div>
-      {/each}
-    </div>
-  {/if}
 
   {#if sheet === 'chest'}
     <Parchment initial={t.treasury.title[0]} title={t.treasury.title.slice(1)} subtitle={t.treasury.subtitle}
@@ -244,17 +227,6 @@
 
   .tip { position: absolute; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #F4EAD0f5; color: #4A1B0C; border: 1px solid #993C1D; border-radius: 3px; padding: 8px 8px 8px 12px; font: 16px 'IM Fell English', serif; box-shadow: 0 3px 10px #000a; z-index: 5; }
   .tip button { background: #993C1D; color: #F4EAD0; border: 0; border-radius: 3px; padding: 6px 10px; font: 14px 'IM Fell English', serif; white-space: nowrap; }
-  .notes { position: absolute; left: 10px; right: 10px; top: calc(100px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
-  .note { pointer-events: auto; display: flex; justify-content: space-between; gap: 10px; align-items: center; background: #F4EAD0f2; color: #4A1B0C; border: 1px solid #993C1D; border-radius: 3px; padding: 6px 8px 6px 12px; font: 15px 'IM Fell English', serif; box-shadow: 0 2px 8px #0008; }
-  .note button { background: none; border: 0; font-size: 22px; line-height: 1; color: #4A1B0C; padding: 2px 6px; }
-  .veil { position: absolute; inset: 0; background: #140c0466; display: grid; place-items: center; padding: 20px; z-index: 10; }
-  .card { width: 100%; max-width: 340px; padding: 18px; background: url(/img/parchment.jpg) center/cover, #F4EAD0; border: 1px solid #6B4A20; border-radius: 4px; box-shadow: 0 8px 28px #000c; font: 16px 'IM Fell English', serif; }
-  .card h3 { margin: 0 0 8px; font: 19px 'Uncial Antiqua', serif; line-height: 1.3; color: #4d0f07; }
-  .card p { margin: 6px 0; }
-  .choice { display: flex; gap: 10px; margin-top: 16px; }
-  .choice button { flex: 1; padding: 12px; border-radius: 4px; font: 16px 'Uncial Antiqua', serif; }
-  .choice .yes { background: #8E1A0E; color: #F4EAD0; border: 1px solid #4d0f07; }
-  .choice .no { background: none; color: #4d0f07; border: 1px solid #6B4A20; }
   .drawer { position: absolute; left: 0; right: 0; bottom: 0; transform: translateY(calc(100% - 0px)); transition: transform .35s cubic-bezier(.3,.8,.3,1);
     background: url(/img/wood.jpg) center/cover, #4A3220; border-top: 3px solid #1a0f06; box-shadow: 0 -6px 18px #000a; padding-bottom: env(safe-area-inset-bottom); }
   .drawer.open { transform: none; }

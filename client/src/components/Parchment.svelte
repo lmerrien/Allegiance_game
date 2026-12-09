@@ -1,15 +1,9 @@
-<script module lang="ts">
-  // The map's own paper (tools/make_paper.py), fetched early so the first unroll is not blank.
-  const PAPER = '/img/map-paper.jpg';
-  const PW = 520, PH = 910;   // displayed size: 800 × 1400 baked px at the phone map's usual scale
-  if (typeof Image !== 'undefined') new Image().src = PAPER;
-</script>
-
 <script lang="ts">
   // A document laid on the table: a sheet of the same paper as the map (same deckled edge, same ink),
   // rolled at the top and bottom, with an illuminated capital, unrolling from top to bottom and rolling back up when closed. Reusable by every menu.
   import type { Snippet } from 'svelte';
   import { deckle } from '../lib/deckle';
+  import { PAPER, PW, PH } from '../lib/paper';
 
   let { initial, title, subtitle = '', colour, closeLabel, onclose, ready = true, children }:
     { initial: string; title: string; subtitle?: string; colour: string; closeLabel: string; onclose: () => void; ready?: boolean; children: Snippet } = $props();
