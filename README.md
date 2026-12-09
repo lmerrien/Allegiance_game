@@ -40,7 +40,7 @@ Notes: la résolution (~20 s) tient dans les 300 s du plan Hobby (Fluid compute)
 | `POST /api/admin/token {seat}` | nouveau jeton pour un siège (l'ancien cesse de marcher) |
 | `POST /api/admin/new`, `/api/admin/resolve` | création de partie, clôture du tour (en-tête `X-Admin-Key`) |
 
-Ordres: `move{army,x,y}` (d), `claim{army,at?}` (forme proposée par le moteur; `at` choisit le sol si l’armée est à cheval), `build{army,kind}`, `raise{building}`, `flag{army,color}`, `disband{army,on}`. Chaque ordre est vérifié contre le propriétaire du siège à la résolution.
+Ordres: `move{army,x,y}` (d), `claim{army,r}`, `build{army,kind}`, `raise{building}`, `flag{army,color}`, `disband{army,on}`. Chaque ordre est vérifié contre le propriétaire du siège à la résolution.
 
 ## Limites connues (phase 1)
 - La résolution bloque le processus ~10-15 s (pas de worker); les ordres reçus pendant ce temps reçoivent un 503.
