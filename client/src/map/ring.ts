@@ -88,3 +88,33 @@ export function drawLetter(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.beginPath(); ctx.arc(0, 2, 5.5, 0, 6.3); ctx.fillStyle = '#993C1D'; ctx.fill(); ctx.strokeStyle = '#4A1B0C'; ctx.stroke();
   ctx.restore();
 }
+
+/** The pledge act: a square chip (an act, done at once) with a knight kneeling, his sword planted before him. */
+export function drawPledgeChip(ctx: CanvasRenderingContext2D, x: number, y: number, look: ChipLook) {
+  const r = CHIP_R - 1, rr = (c: CanvasRenderingContext2D) => { c.beginPath(); const f = (c as any).roundRect; if (f) f.call(c, -r, -r, 2 * r, 2 * r, 4); else c.rect(-r, -r, 2 * r, 2 * r); };
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.translate(2, 3); rr(ctx); ctx.fill(); ctx.restore();
+  rr(ctx); ctx.fillStyle = look === 'on' ? GOLD : look === 'grey' ? '#CFC6B0' : PANEL; ctx.fill();
+  ctx.lineWidth = look === 'on' ? 2.4 : 1.6; ctx.strokeStyle = look === 'grey' ? 'rgba(46,33,18,.45)' : INK; ctx.stroke();
+  ctx.globalAlpha = look === 'grey' ? 0.42 : 1;
+  kneelingKnight(ctx);
+  ctx.restore();
+}
+function kneelingKnight(ctx: CanvasRenderingContext2D) {
+  const gap = (c: CanvasRenderingContext2D, fill: string) => { c.fillStyle = fill; c.fill(); c.strokeStyle = PANEL; c.lineWidth = 0.9; c.lineJoin = 'round'; c.stroke(); };
+  // sword planted in the ground, point down
+  ctx.beginPath(); ctx.moveTo(8.2, -5); ctx.lineTo(9.8, -5); ctx.lineTo(9.8, 9); ctx.lineTo(9, 11.5); ctx.lineTo(8.2, 9); ctx.closePath(); ctx.fillStyle = '#6E7479'; ctx.fill(); ink(ctx, 0.9); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(5.6, -5.4); ctx.lineTo(12.4, -5.4); ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.lineCap = 'round'; ctx.stroke();      // cross-guard
+  ctx.beginPath(); ctx.moveTo(9, -5.4); ctx.lineTo(9, -10); ctx.lineWidth = 1.6; ctx.stroke(); ctx.beginPath(); ctx.arc(9, -11, 1.5, 0, 6.3); ctx.fillStyle = INK; ctx.fill();   // grip and pommel
+  // back leg: shin along the ground
+  ctx.beginPath(); ctx.moveTo(-11, 9); ctx.lineTo(-4, 9); ctx.lineTo(-3, 5.2); ctx.lineTo(-9, 6.2); ctx.closePath(); gap(ctx, INK);
+  // front leg: thigh forward, shin and foot down
+  ctx.beginPath(); ctx.moveTo(-6, 2); ctx.lineTo(3, 1); ctx.lineTo(4.2, 4); ctx.lineTo(3, 10.5); ctx.lineTo(-1.5, 10.5); ctx.lineTo(0, 5.5); ctx.lineTo(-6, 6); ctx.closePath(); gap(ctx, INK);
+  // torso leaning forward
+  ctx.beginPath(); ctx.moveTo(-9, 3); ctx.lineTo(-7, -6.5); ctx.lineTo(-2, -8); ctx.lineTo(1, -3.5); ctx.lineTo(-1.5, 2.2); ctx.closePath(); gap(ctx, INK);
+  // arm reaching the hilt
+  ctx.beginPath(); ctx.moveTo(-3, -6); ctx.lineTo(7.2, -5.6); ctx.lineTo(7.2, -3.4); ctx.lineTo(-1, -1.6); ctx.closePath(); gap(ctx, INK);
+  // helmet with a visor slit, bowed
+  ctx.beginPath(); ctx.arc(-1.4, -11, 4.3, Math.PI * 0.95, Math.PI * 2.1); ctx.lineTo(2.7, -9); ctx.lineTo(-3.2, -7.6); ctx.closePath(); gap(ctx, INK);
+  ctx.beginPath(); ctx.moveTo(0.2, -11.2); ctx.lineTo(3, -10); ctx.strokeStyle = PANEL; ctx.lineWidth = 1; ctx.stroke();
+}
