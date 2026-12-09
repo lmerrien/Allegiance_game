@@ -272,7 +272,7 @@ export class MapView {
   }
   private ringArmies(): string[] { return [...this.sel]; }
   /** Couleurs de bannière qu'on pourrait lever: le sol sous la marche de ce tour, puis les royaumes voisins; la couleur propre si l'armée en porte une autre. */
-  /** The banner row: the three banners this player raised last (whatever the army), without the one this army already flies; a "+" (pick on map) completes it. */
+  /** The banner row: the three banners this player raised last (whatever the army), without the one this army already flies; a "+" (pick a castle on the map) completes it. */
   private bannerChoices(name: string): string[] {
     const a = this.disc(name), cur = a?.flag || null, mine = this.opt.seat;
     return this.recent.filter((k) => k !== mine && k !== cur && this.keys.includes(k)).slice(0, 3);
@@ -409,14 +409,11 @@ export class MapView {
   private startPick(names: string[]) {
     this.pop = null; this.picking = names; this.toast = { text: T().ring.pickHint, until: Infinity }; this.schedule();
   }
-  /** Le royaume touché pendant « choisir sur la carte »: une pile, un château, ou à défaut le sol. */
+  /** Le royaume touché pendant « choisir un château »: seul un château compte (ni armée, ni sol). */
   private realmTapped(p: { x: number; y: number }): string {
     let best = '', bd = 1e9;
-    for (const g of this.stacks) { const d = Math.hypot(g.x - p.x, g.y - p.y); if (d < Math.max(HIT, g.r + 6) && d < bd) { best = g.list[0] ? (g.list[0].flag || g.list[0].owner) : g.owner; bd = d; } }
-    if (best) return best;
     for (const b of this.S!.state.structures) { const d = Math.hypot(this.X(b.x / D) - p.x, this.Y(b.y / D) - p.y); if (d < Math.max(HIT, 0.8 * this.view.s) && d < bd) { best = b.owner; bd = d; } }
-    if (best) return best;
-    const w = this.toWorld(p.x, p.y); return this.realmAt(w[0], w[1]);
+    return best;
   }
   // ---------- actes (effet immédiat): baisser une bannière ----------
   /** Une armée qui porte une bannière étrangère peut être « baissée » par son joueur ou par le propriétaire de la bannière. */
@@ -709,7 +706,7 @@ export class MapView {
       ctx.save(); ctx.fillStyle = PANEL; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
       if (p.kind === 'banner') {
         ctx.beginPath(); ctx.arc(x, y, 18, 0, 6.3); ctx.fill(); ctx.stroke();
-        if (it.key === '__pick') {                       // pipette: toucher n'importe quel royaume sur la carte
+        if (it.key === '__pick') {                       // pipette: toucher un château sur la carte
           ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, 12, 0, 6.3); ctx.stroke(); ctx.setLineDash([]);
           ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x + 6, y); ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6); ctx.lineWidth = 1.6; ctx.stroke();
           this.hits.push({ x, y, r: 22, act: () => this.startPick(names) }); ctx.restore(); return;
