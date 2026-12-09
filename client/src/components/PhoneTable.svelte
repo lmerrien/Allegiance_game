@@ -163,6 +163,9 @@
     try { resetTips(); const s = await api.demo.reset(seat); location.replace('/?' + new URLSearchParams({ seat: s.seat, token: s.token, layout: 'phone', intro: '1' })); }
     catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : e.message; busy = false; }
   }
+  // Replay of the last turn's march (hourglass sheet): close the sheet and drawer so the map is clear, then let the armies slide again.
+  const marched = $derived(MapView.replayCount(S));
+  function replay() { if (busy || !map) return; sheet = null; open = false; map.replay(); }
   function cancelOrder(o: Order) { if (o.army) map?.cancelMove(o.army); orders = map!.orders; }
 </script>
 
@@ -211,6 +214,7 @@
         <div class="row"><span>{t.table.turn}</span><b>{S?.turn}</b></div>
         <div class="row"><span>{t.table.deadline}</span><b>{left || '—'}</b></div>
         <button class="big" disabled={busy} onclick={endTurn}>{busy ? t.table.marching : t.table.closeTurn}</button>
+        <button class="again" disabled={busy || !marched} onclick={replay}>{marched ? t.table.replay : t.table.noReplay}</button>
         <button class="small" disabled={busy} onclick={restart}>{t.table.restart}</button>
       {/if}
     </div>
@@ -265,4 +269,6 @@
   .sheet li button, .small { background: none; border: 1px solid #6B4A20; border-radius: 3px; color: #4d0f07; font: 600 14px var(--title); padding: 3px 8px; }
   .big { width: 100%; margin-top: 12px; padding: 14px; font: 600 19px var(--title); color: #F4EAD0; background: #8E1A0E; border: 0; border-radius: 4px; box-shadow: 0 3px 0 #4d0f07; }
   .big[disabled] { opacity: .7; } .small { margin-top: 12px; }
+  .again { width: 100%; margin-top: 10px; padding: 11px; font: 600 17px var(--title); color: #4d0f07; background: #F4EAD0aa; border: 1.5px solid #8E1A0E; border-radius: 4px; }
+  .again[disabled] { opacity: .55; border-color: #6B4A20; }
 </style>

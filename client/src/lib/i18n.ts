@@ -35,6 +35,8 @@ export const en = {
     deadline: 'Deadline',
     closeTurn: 'Close the turn',
     restart: 'Restart the demo',
+    replay: 'Replay the last turn',
+    noReplay: 'Nothing marched last turn',
   },
   treasury: {
     title: 'Treasury',

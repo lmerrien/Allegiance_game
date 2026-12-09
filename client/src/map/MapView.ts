@@ -146,7 +146,7 @@ export class MapView {
   destroy() {
     clearTimeout(this.lp);
     this.ro.disconnect();
-    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.introRaf);
+    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.introRaf); cancelAnimationFrame(this.animRaf);
     const c = this.canvas;
     c.removeEventListener('pointerdown', this.down); c.removeEventListener('pointermove', this.move);
     c.removeEventListener('pointerup', this.up); c.removeEventListener('pointercancel', this.cancel); c.removeEventListener('contextmenu', this.ctxMenu);
@@ -240,9 +240,25 @@ export class MapView {
   private local(e: PointerEvent | WheelEvent) { const r = this.canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 
   schedule = () => { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); }); };
+  private animRaf = 0;
   private animate() {
-    const step = (now: number) => { this.anim = Math.min(1, (now - this.animT0) / this.animDur); this.draw(); if (this.anim < 1) requestAnimationFrame(step); };
-    requestAnimationFrame(step);
+    cancelAnimationFrame(this.animRaf);
+    const step = (now: number) => { this.anim = Math.min(1, (now - this.animT0) / this.animDur); this.draw(); if (this.anim < 1) this.animRaf = requestAnimationFrame(step); };
+    this.animRaf = requestAnimationFrame(step);
+  }
+
+  /** Armies that marched during the last turn (the server keeps where each stood when it began: state.replay.from, by army id). */
+  static replayCount(S: GameState | null): number {
+    const from = S?.state?.replay?.from; if (!from) return 0;
+    let n = 0; for (const d of S!.state.discs) { const o = from[d.id]; if (o && (o[0] !== d.x || o[1] !== d.y)) n++; }
+    return n;
+  }
+  /** Plays the last turn's march again: every army slides from where it stood when the turn began. False if nothing moved. */
+  replay(): boolean {
+    const from = this.S?.state?.replay?.from; if (!from || !MapView.replayCount(this.S)) return false;
+    for (const d of this.S!.state.discs) { const o = from[d.id]; if (o) { d.px = o[0]; d.py = o[1]; } else { delete d.px; delete d.py; } }
+    this.anim = 0; this.animT0 = performance.now(); this.animate();
+    return true;
   }
 
   // ---------- ordres ----------
