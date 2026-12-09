@@ -543,6 +543,8 @@ export class MapView {
 
   /** My own title is picked: next, the liege's castle. */
   private offer(tid: string) {
+    const open = this.pledges.find((p) => p.tid === tid && p.from === this.opt.seat);
+    if (open) { this.tapLetter(open); return; }          // already pledged: the only move is to withdraw it
     this.select(null); this.offering = tid; this.opt.onHint?.('pickLiege'); this.schedule();
   }
   private askPledge(to: string) {

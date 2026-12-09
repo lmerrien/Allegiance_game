@@ -2528,7 +2528,8 @@ function sendPledge(tid,to){
   var t=T(tid); if(!t) return 'no such title';
   if(!to || to===t.holder) return 'choose another realm';
   var l=liegeOf(tid); if(l!==null && T(l).holder===to) return holdsLabel(tid)+' already reports to '+to+': he can re-attach it himself, no pledge is needed';
-  if(pledgeList().some(function(p){ return p.tid===String(tid) && p.to===to && pledgeLive(p); })) return 'that pledge is already open';
+  var open=pledgeList().filter(function(p){ return p.tid===String(tid) && pledgeLive(p); })[0];
+  if(open) return open.to===to ? 'that pledge is already open' : t.name+' is already pledged to '+open.to+'. Withdraw that pledge first';   // one open pledge per title
   var id=(LED.pledgeSeq=(LED.pledgeSeq||0)+1);
   pledgeList().push({id:id, from:t.holder, to:to, tid:String(tid)});
   actLog(t.holder+' pledges '+t.name+' to '+to+' ('+to+' is told)');
