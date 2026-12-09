@@ -5,9 +5,9 @@
   import Parchment from './Parchment.svelte';
   import TreasuryDoc from './TreasuryDoc.svelte';
   import PaperCard from './PaperCard.svelte';
-  import { api, NoAnswer, type GameState, type Notice, type Order } from '../lib/api';
+  import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge } from '../lib/api';
   import { MapView, hue, type Ask } from '../map/MapView';
-  import { t as T } from '../lib/i18n';
+  import { t as T, domain } from '../lib/i18n';
   import { tipSeen, tipMark, resetTips } from '../lib/tips';
   const t = T();
 
@@ -44,25 +44,56 @@
   }
   // Notices of acts done by another realm are not shown for now (9 Dec): they are only used to refresh the board.
   let notices = $state<Notice[]>([]);
-  // An act (lowering a banner): a written confirmation before anything is sent.
-  let ask = $state<Ask | null>(null);
+  let pledges = $state<Pledge[]>([]);
+  function keepPledges(list: Pledge[]) { pledges = list; map?.setPledges(list); }
   const fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((acc, x, i) => acc.replaceAll(`{${i}}`, String(x)), s);
+  const noteText = (n: Notice) => n.kind === 'lower'
+    ? fill(n.by === n.owner ? t.notice.byArmy : t.notice.byBanner, n.by, n.army!)
+    : fill(t.notice[n.kind], n.by, domain(n.title!));
+
+  // Acts (lowering a banner, pledging): a hint while a gesture is under way, then a written confirmation before anything is sent.
+  let ask = $state<Ask | null>(null);
+  let hint = $state<'pickLiege' | 'pickTitle' | 'startOwn' | null>(null);
+  let hintT = 0;
+  function showHint(h: typeof hint) { clearTimeout(hintT); hint = h; if (h === 'startOwn') hintT = window.setTimeout(() => (hint = null), 4500); }
+  let sending = $state(false);
   const card = $derived.by(() => {
     if (!ask) return null;
-    const L = t.lower, who = fill(ask.names.length > 1 ? L.armies : L.army, ask.names.join(', '));
-    return ask.mine
-      ? { title: fill(L.askMine, ask.banner, who), lines: [fill(L.nowMine, ask.banner)], yes: L.doLower, no: L.cancel }
-      : { title: fill(L.askTheirs, ask.owner, who), lines: [fill(L.nowTheirs, ask.owner)], yes: L.doLower, no: L.cancel };
+    if (ask.kind === 'lower') {
+      const L = t.lower, who = fill(ask.names.length > 1 ? L.armies : L.army, ask.names.join(', '));
+      return ask.mine
+        ? { title: fill(L.askMine, ask.banner, who), lines: [fill(L.nowMine, ask.banner)], yes: L.doLower, no: L.cancel }
+        : { title: fill(L.askTheirs, ask.owner, who), lines: [fill(L.nowTheirs, ask.owner)], yes: L.doLower, no: L.cancel };
+    }
+    const p = t.pledge;
+    if (ask.kind === 'pledge') return { title: fill(p.askPledge, domain(ask.name), ask.to), yes: p.doPledge, no: p.cancel, lines: [fill(p.withIt, ask.provinces, ask.to),
+      ...(ask.leaves ? [fill(p.willLeave, ask.leaves)] : []), ...(ask.ownLiege ? [fill(p.leavesOwn, domain(ask.ownLiege))] : [])] };
+    if (ask.kind === 'accept') return { title: fill(p.askAccept, ask.from), yes: p.doAccept, no: p.notNow,
+      lines: [fill(p.willReport, domain(ask.name), domain(ask.targetName), ask.provinces), ...(ask.leaves ? [fill(p.theyLeave, ask.leaves)] : [])] };
+    return { title: fill(p.askWithdraw, domain(ask.name), ask.to), yes: p.doWithdraw, no: p.keep, lines: [] as string[] };
   });
+  function dropAsk() { ask = null; map?.clearPledge(); }
   function confirmAsk() {
-    if (!ask || !map) return;
-    const a = ask; ask = null;               // the card closes at once; the act is shown before the server answers
-    map.lower(a.names);
+    if (!ask || sending) return;
+    if (ask.kind === 'lower') { const a = ask; ask = null; map?.lower(a.names); return; }   // closes at once; the act is shown before the server answers
+    void sendPledgeAct(ask);
+  }
+  async function sendPledgeAct(a: Exclude<Ask, { kind: 'lower' }>) {
+    sending = true;
+    try {
+      const r = await api.pledgeAct(seat, token, a.kind === 'pledge' ? { act: 'pledge', title: a.title, to: a.to }
+        : a.kind === 'accept' ? { act: 'accept', id: a.id, target: a.target } : { act: 'withdraw', id: a.id });
+      navigator.vibrate?.(30); dropAsk(); status = '';
+      keepPledges(r.pledges);
+      if (a.kind === 'accept') await load(false);
+    } catch (e: any) { dropAsk(); status = e instanceof NoAnswer ? t.table.noAnswer : e.message; setTimeout(() => (status = ''), 5000); }
+    finally { sending = false; }
   }
   // Acts done by the other party (e.g. a banner lowered) are polled every few seconds; a new one refreshes the board so the colour change shows.
   async function pollNotices() {
     try {
-      const r = await api.notices(seat, token);
+      const [r, pl] = await Promise.all([api.notices(seat, token), api.pledges(seat, token)]);
+      keepPledges(pl.pledges);
       const fresh = r.notices.length !== notices.length;
       notices = r.notices;
       if (fresh && map && !busy) await load(false);
@@ -106,6 +137,7 @@
       onTip,
       onTouchMap: () => { if (open) open = false; sheet = null; },
       onAsk: (a) => (ask = a),
+      onHint: showHint,
     });
     if (new URLSearchParams(location.search).has('debug')) (window as any).__mv = map;   // test hook (?debug)
     if (intro) map.overview();            // start on the whole world, not the default close-up, while tiles and state load
@@ -140,6 +172,7 @@
   {#if tip && !sheet}
     <div class="tip" role="status"><span>{(t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
   {/if}
+  {#if hint && !ask}<div class="hint" role="status">{t.pledge[hint]}</div>{/if}
   {#if card}
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
   {/if}
@@ -207,6 +240,7 @@
 
   .tip { position: absolute; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #F4EAD0f5; color: #4A1B0C; border: 1px solid #993C1D; border-radius: 3px; padding: 8px 8px 8px 12px; font: 16px var(--text); box-shadow: 0 3px 10px #000a; z-index: 5; }
   .tip button { background: #993C1D; color: #F4EAD0; border: 0; border-radius: 3px; padding: 6px 10px; font: 600 15px var(--title); white-space: nowrap; }
+  .hint { position: absolute; left: 12px; right: 12px; bottom: calc(40px + env(safe-area-inset-bottom)); text-align: center; background: #4d0f07ee; color: #F4EAD0; padding: 8px 12px; border-radius: 3px; font: 15px var(--text); pointer-events: none; z-index: 4; }
   .drawer { position: absolute; left: 0; right: 0; bottom: 0; transform: translateY(calc(100% - 0px)); transition: transform .35s cubic-bezier(.3,.8,.3,1);
     background: url(/img/wood.jpg) center/cover, #4A3220; border-top: 3px solid #1a0f06; box-shadow: 0 -6px 18px #000a; padding-bottom: env(safe-area-inset-bottom); }
   .drawer.open { transform: none; }

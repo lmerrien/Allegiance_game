@@ -79,6 +79,37 @@ export function drawLowerChip(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.restore();
 }
 
+/** A folded letter closed by a red wax seal: a pledge in waiting. Drawn centred on (0,0), about 30 × 22. */
+export function drawLetter(ctx: CanvasRenderingContext2D, x: number, y: number, strong: boolean) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.fillRect(-13, -8, 30, 22); ctx.restore();
+  ink(ctx, strong ? 2.4 : 1.4); ctx.fillStyle = PANEL; ctx.beginPath(); ctx.rect(-15, -11, 30, 22); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-15, -11); ctx.lineTo(0, 2); ctx.lineTo(15, -11); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 2, 5.5, 0, 6.3); ctx.fillStyle = '#993C1D'; ctx.fill(); ctx.strokeStyle = '#4A1B0C'; ctx.stroke();
+  ctx.restore();
+}
+
+/** The pledge act: a square chip (an act, done at once) with a black kneeling knight, sword planted before him (public/img/knight-pledge.png). */
+export function drawPledgeChip(ctx: CanvasRenderingContext2D, x: number, y: number, look: ChipLook) {
+  const r = CHIP_R - 1, rr = (c: CanvasRenderingContext2D) => { c.beginPath(); const f = (c as any).roundRect; if (f) f.call(c, -r, -r, 2 * r, 2 * r, 4); else c.rect(-r, -r, 2 * r, 2 * r); };
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.translate(2, 3); rr(ctx); ctx.fill(); ctx.restore();
+  rr(ctx); ctx.fillStyle = look === 'on' ? GOLD : look === 'grey' ? '#CFC6B0' : PANEL; ctx.fill();
+  ctx.lineWidth = look === 'on' ? 2.4 : 1.6; ctx.strokeStyle = look === 'grey' ? 'rgba(46,33,18,.45)' : INK; ctx.stroke();
+  ctx.globalAlpha = look === 'grey' ? 0.42 : 1;
+  kneelingKnight(ctx);
+  ctx.restore();
+}
+const knightImg = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: '/img/knight-pledge.png' }) : null;
+/** Called once the knight image has loaded, so the map can redraw. */
+export function onKnightLoad(fn: () => void) { if (knightImg) knightImg.addEventListener('load', fn); }
+/** The kneeling knight, a black silhouette, fitted in a 24 px box. */
+function kneelingKnight(ctx: CanvasRenderingContext2D) {
+  if (!knightImg || !knightImg.complete || !knightImg.naturalWidth) return;
+  const k = 24 / Math.max(knightImg.naturalWidth, knightImg.naturalHeight), w = knightImg.naturalWidth * k, h = knightImg.naturalHeight * k;
+  ctx.drawImage(knightImg, -w / 2, -h / 2, w, h);
+}
+
 // ---------- pending-order marks: shown beside an army on the map until the opening ----------
 export type Arms = { tinct: string; shapes: number[][][] };
 /** Dashed gold over ink: "ordered, not yet in effect". */

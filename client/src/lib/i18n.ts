@@ -87,6 +87,21 @@ export const en = {
     stack: 'A tap selects every unit of the stack. To choose one unit, press and hold.',
     dismiss: 'Got it',
   },
+  pledge: {
+    startOwn: 'To pledge, start at your own castle: tap it, then the kneeling knight.',
+    noTitle: 'No title is seated at this castle, so there is nothing to pledge from here.',
+    pickLiege: 'Tap the castle of the player you want as your liege.',
+    pickTitle: 'Tap the title of yours that will receive this pledge.',
+    askPledge: 'Pledge your {0} to Realm {1}?',
+    withIt: 'Provinces that go with it: {0}. Realm {1} can accept at any moment.',
+    willLeave: 'You will leave Realm {0}, who keeps your levy.',
+    leavesOwn: 'It will no longer report to your {0}.',
+    askAccept: 'Accept the pledge of Realm {0}?',
+    willReport: '{0} will report to your {1}. Provinces that come with it: {2}.',
+    theyLeave: 'It leaves Realm {0}, who keeps the levy.',
+    askWithdraw: 'Withdraw your pledge of {0} to Realm {1}?',
+    doPledge: 'Pledge', doAccept: 'Accept', doWithdraw: 'Withdraw', cancel: 'Cancel', notNow: 'Not now', keep: 'Keep it',
+  },
   lower: {
     askMine: 'Lower the banner of Realm {0} on your {1}?',
     askTheirs: 'Lower your banner on the {1} of Realm {0}?',
@@ -96,11 +111,18 @@ export const en = {
     doLower: 'Lower', cancel: 'Cancel',
   },
   notice: {
+    pledge: 'Realm {0} pledges its {1} to you. Tap the sealed letter at your castle.',
+    withdraw: 'Realm {0} withdraws the pledge of its {1}.',
+    accept: 'Realm {0} accepted your pledge: your {1} now answers to it.',
+    left: 'Realm {0} has left you with its {1}.',
     byBanner: 'Realm {0} lowered the banner on your army {1}.',
     byArmy: 'Realm {0} lowered your banner on its army {1}.',
     dismiss: 'Dismiss',
   },
 };
+/** The land or realm a title names: "Baron of Windsor" reads "Barony of Windsor" when it is pledged. */
+const DOMAIN: Record<string, string> = { Baron: 'Barony', Mayor: 'Mayoralty', Count: 'County', Duke: 'Duchy', King: 'Kingdom', Emperor: 'Empire' };
+export const domain = (titleName: string) => titleName.replace(/^(\w+)(?= of )/, (k) => DOMAIN[k] || k);
 export type Text = typeof en;
 export const lang: { t: Text } = { t: en };   // swap `lang.t` for a French table later
 export const t = (): Text => lang.t;
