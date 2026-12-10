@@ -3,7 +3,7 @@
 // (selection, orders given), so a reload lands on the right card. Text lives in i18n (t.guide).
 import { t as T } from './i18n';
 
-export type GuideId = 'select' | 'drag' | 'deselect' | 'threat' | 'block' | 'close' | 'playing' | 'replay' | 'rescue' | 'claim' | 'claimClose' | 'claiming' | 'done';
+export type GuideId = 'select' | 'drag' | 'deselect' | 'threat' | 'block' | 'close' | 'playing' | 'replay' | 'rescue' | 'retreat' | 'claim' | 'claimClose' | 'claiming' | 'done';
 export interface GuideCard {
   id: GuideId;
   title: string;
@@ -43,6 +43,7 @@ export function guideCard(g: GuideIn): GuideCard | null {
       if (!g.seen('replay')) return c('replay', { next: t.next, beckon: 'clock', show: 'drawer' });
       const k = c('rescue', { show: 'ally' }); if (g.forced) k.lines[0] = t.rescueForced; return k;
     }
+    case 'retreat': return c('retreat', { show: 'foe' });
     case 'claim':
       if (g.claimStanding && !g.claimOrdered) return c('claiming');
       if (g.claimOrdered) return c('claimClose');
@@ -56,6 +57,6 @@ export function guideCard(g: GuideIn): GuideCard | null {
 export function guideLocks(g: GuideIn): { chips: { banner?: string; claim?: string }; props: 'all' | 'allButClock' | 'none' } {
   const t = T().guide;
   if (g.phase === 'march') return { chips: { banner: t.notYet, claim: t.notYet }, props: g.seen('practice') && g.seen('threat') && g.meMoved ? 'allButClock' : 'all' };
-  if (g.phase === 'rescue') return { chips: { claim: t.claimLater }, props: 'none' };
+  if (g.phase === 'rescue' || g.phase === 'retreat') return { chips: { claim: t.claimLater }, props: 'none' };
   return { chips: {}, props: 'none' };
 }
