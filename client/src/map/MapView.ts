@@ -3,8 +3,11 @@
 //
 // Gestes (Pointer Events, doigt ou souris):
 //   un doigt qui glisse: déplacer la vue · deux doigts: zoomer · molette: zoomer
-//   toucher une de ses armées: la choisir (seulement si aucune n'est choisie) · la retoucher: la lâcher (une pile de plusieurs: chaque toucher passe à la suivante, puis lâche)
-//   armée choisie: toucher la carte = ordre de marche vers ce point · toucher la croix de sa destination = ordre annulé
+//   toucher une de ses armées: la choisir (une autre armée choisie est lâchée) · la retoucher: la lâcher · toucher le sol: tout lâcher
+//   toucher la croix de la destination d'une armée choisie = marche annulée. A tap never orders a march (drag only).
+//   drag-move (9 Dec): press one of your armies and drag = march order (the only way to order one) to where the finger lifts (the cross floats above
+//   the finger on a touch screen); dragged back onto the army = march cancelled. Dragging the cross of a selected army moves
+//   its destination. Near the screen edge the map scrolls by itself. Only a drag that starts away from your armies pans.
 // Dessin d'un ordre (comme le Sandbox 2): trait plein à la couleur du royaume jusqu'à la portée du tour (3 d), pointe là où
 // l'armée s'arrêtera ce tour; tirets au-delà jusqu'à la croix; un trait en travers des tirets à chaque tour supplémentaire.
 
@@ -24,6 +27,8 @@ export const TURN_D = 3;                            // marche d'un tour, en d
 const SHEET_C = '#C6D5D3', INK = '#2E2112', PANEL = '#F4EAD0';
 const FINGER_LIFT = 46;                             // la croix flotte au-dessus du doigt (px CSS)
 const HIT = 24;                                     // rayon de toucher minimal (≈ cible de 48 px)
+const DRAG_START = 9;                               // px the finger travels before a press on an army becomes a drag
+const EDGE = 44;                                    // px band along the screen edge where a drag scrolls the map
 
 export const hueDeg = (i: number) => (i * 137.508) % 360;
 function hslRgb(h: number, sat: number, l: number): number[] {
@@ -96,7 +101,8 @@ export class MapView {
   private g0: any = null;
   private lp = 0;                                   // minuterie de l'appui long
   private fan: { x: number; y: number; items: { name: string; x: number; y: number; i: number; fi?: number }[] } | null = null;   // éventail de choix d'une pile
-  private preview: { army: string; x: number; y: number } | null = null;
+  private preview: { armies: string[]; x: number; y: number } | null = null;   // march being dragged (destination in d)
+  private edgeRaf = 0;                              // edge scrolling while a march is dragged
   // claim: formes proposées par le serveur pour les claims du tour, et formes des claims en cours
   private claimShapes = new Map<string, { shape: Shape; target: number; cands: number[] }>();      // clé: tour|armée|point
   private claimAsked = new Set<string>();
@@ -147,7 +153,7 @@ export class MapView {
   destroy() {
     clearTimeout(this.lp);
     this.ro.disconnect();
-    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.introRaf); cancelAnimationFrame(this.animRaf);
+    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.introRaf); cancelAnimationFrame(this.animRaf); cancelAnimationFrame(this.edgeRaf);
     const c = this.canvas;
     c.removeEventListener('pointerdown', this.down); c.removeEventListener('pointermove', this.move);
     c.removeEventListener('pointerup', this.up); c.removeEventListener('pointercancel', this.cancel); c.removeEventListener('contextmenu', this.ctxMenu);
@@ -405,17 +411,34 @@ export class MapView {
   }
   private say(text: string) { this.toast = { text, until: performance.now() + 3200 }; this.pop = null; this.schedule(); setTimeout(() => this.schedule(), 3300); }
 
+  /** The order on the spot (banner, claim, build, disband) already given to one of these armies, if any, as a key of ring.names. */
+  private standingOrder(names: string[]): string | null {
+    const op = ['flag', 'claim', 'build', 'disband'].find((o) => this.orders.some((q) => q.op === o && q.army && names.includes(q.army)));
+    return op ? (op === 'flag' ? 'banner' : op) : null;
+  }
+  /** A march is refused while an order on the spot stands: the armies are selected so its gold chip shows, with the reason. */
+  private refuseMarch(names: string[]): boolean {
+    const busy = this.standingOrder(names); if (!busy) return false;
+    if (names.length !== this.sel.size || names.some((n) => !this.sel.has(n))) this.select(names);
+    this.say(T().ring.busy.replace('{0}', T().ring.names[busy]));
+    return true;
+  }
   /** État d'une puce pour l'ensemble des armées choisies. */
   private chipState(id: ChipId, names: string[]): { look: ChipLook; why: string | null } {
     const t = T().ring, has = (op: string) => names.filter((n) => this.orders.some((q) => q.op === op && q.army === n)).length;
     const busyBy = (skip: string) => ['flag', 'claim', 'build', 'disband'].find((op) => op !== skip && has(op) > 0);
+    const marching = names.some((n) => this.destination(n));      // a march stands (this turn's or carried on): it is never cancelled by another order
+    const busyMarch = { look: 'grey' as ChipLook, why: t.busyMarch };
     if (id === 'banner') {                           // aucune restriction du serveur: seulement les autres ordres de la même armée
       if (has('flag') === names.length) return { look: 'on', why: null };
       if (names.some((n) => this.disc(n)?.levy)) return { look: 'grey', why: t.levy };
       const other = busyBy('flag'); if (other) return { look: 'grey', why: t.busy.replace('{0}', t.names[other === 'flag' ? 'banner' : other]) };
+      if (marching) return busyMarch;
       return { look: 'ok', why: null };
     }
     if (has('flag') > 0) return { look: 'grey', why: t.busy.replace('{0}', t.names.banner) };
+    if (has(id) === names.length && names.length) return { look: 'on', why: null };
+    if (marching) return busyMarch;
     if (id === 'claim') {                            // the order list is up to date at once; the server's answer lags behind it
       if (has('claim') === names.length) return { look: 'on', why: null };
       const ids = names.map((n) => this.disc(n)?.id);
@@ -698,16 +721,53 @@ export class MapView {
     const hh = this.pts.size === 1 ? this.hitAt(p) : null;
     if (hh) { this.mode = 'chip'; this.g0 = { p, moved: false, t: performance.now() }; return; }
     if (this.pts.size === 2) {                       // deuxième doigt: zoom, on oublie l’appui en cours
-      this.preview = null; clearTimeout(this.lp); this.fan = null;
+      this.preview = null; clearTimeout(this.lp); this.fan = null; cancelAnimationFrame(this.edgeRaf);
       const [a, b] = [...this.pts.values()];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       this.mode = 'pinch'; this.g0 = { dist: Math.hypot(a.x - b.x, a.y - b.y), w: this.toWorld(mid.x, mid.y), s: this.view.s };
       this.schedule(); return;
     }
     if (this.pts.size > 2) return;
-    this.mode = 'pan'; this.g0 = { p, vx: this.view.x, vy: this.view.y, moved: false, long: false };
     clearTimeout(this.lp); this.lp = window.setTimeout(this.longPress, 480);
+    const grab = this.grabAt(p);
+    if (grab) { this.mode = grab.kind; this.g0 = { p, moved: false, long: false, kind: grab.kind, names: grab.names, touch: e.pointerType === 'touch' }; return; }
+    this.mode = 'pan'; this.g0 = { p, vx: this.view.x, vy: this.view.y, moved: false, long: false };
   };
+  /** What a press can drag: the cross of a selected army's march (its destination moves), or one of my armies (a new march).
+   *  None while another gesture is under way (banner pick, pledge, a pile's fan, a pop-up). */
+  private grabAt(p: { x: number; y: number }): { kind: 'army' | 'cross'; names: string[] } | null {
+    if (this.picking || this.offering || this.reading || this.fan || this.pop) return null;
+    const st = this.ownStackAt(p), cross = this.crossAt(p);
+    if (cross.length) {
+      const t = this.destination(cross[0])!;
+      if (!st || Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y) <= Math.hypot(st.x - p.x, st.y - p.y)) return { kind: 'cross', names: cross };
+    }
+    if (!st) return null;
+    const chosen = st.list.filter((a: any) => this.sel.has(a.name)).map((a: any) => a.name);   // one army picked from the pile's fan stays alone
+    return { kind: 'army', names: chosen.length ? chosen : st.list.map((a: any) => a.name) };
+  }
+  /** Destination under the finger, in d. On a touch screen it floats above the finger so the finger does not hide it. */
+  private dragPoint(p: { x: number; y: number }, touch: boolean): [number, number] {
+    return this.toWorld(p.x, Math.max(0, p.y - (touch ? FINGER_LIFT : 0)));
+  }
+  /** The stack where these armies stand now (on screen). */
+  private stackOf(names: string[]): Stack | null { return this.stacks.find((q) => q.list.some((a: any) => names.includes(a.name))) ?? null; }
+  /** The finger is in the band along the screen edge: the map scrolls toward it while the march is dragged. */
+  private edgeScroll() {
+    cancelAnimationFrame(this.edgeRaf);
+    const step = () => {
+      const g = this.g0; if (!g || !g.moved || (this.mode !== 'army' && this.mode !== 'cross') || !g.last) return;
+      const p = g.last, sp = (d: number) => d < EDGE ? Math.min(1, (EDGE - d) / EDGE) * 9 : 0;
+      const dx = sp(this.cw - p.x) - sp(p.x), dy = sp(this.ch - p.y) - sp(p.y);
+      if (!dx && !dy) return;
+      const vx = this.view.x, vy = this.view.y;
+      this.view.x += dx / this.view.s; this.view.y += dy / this.view.s; this.clamp();
+      if (this.view.x === vx && this.view.y === vy) return;                   // already at the limit
+      const w = this.dragPoint(p, g.touch); this.preview = { armies: g.names, x: w[0], y: w[1] }; this.schedule();
+      this.edgeRaf = requestAnimationFrame(step);
+    };
+    this.edgeRaf = requestAnimationFrame(step);
+  }
   private move = (e: PointerEvent) => {
     if (!this.pts.has(e.pointerId)) return;
     const p = this.local(e); this.pts.set(e.pointerId, p);
@@ -718,6 +778,19 @@ export class MapView {
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, dist = Math.hypot(a.x - b.x, a.y - b.y);
       this.view.s = g.s * dist / Math.max(1, g.dist); this.clamp();
       this.view.x = g.w[0] - mid.x / this.view.s; this.view.y = g.w[1] - mid.y / this.view.s; this.clamp(); this.schedule();
+      return;
+    }
+    if (this.mode === 'army' || this.mode === 'cross') {          // a march being dragged
+      if (g.long) return;
+      if (!g.moved && Math.hypot(p.x - g.p.x, p.y - g.p.y) <= DRAG_START) return;
+      if (!g.moved) {
+        clearTimeout(this.lp);
+        if (g.kind !== 'cross' && this.refuseMarch(g.names)) { g.long = true; return; }   // another order stands: no arrow, the rest of the gesture is ignored
+        g.moved = true; this.toast = null; navigator.vibrate?.(8);
+      }
+      g.last = p;
+      const w = this.dragPoint(p, g.touch); this.preview = { armies: g.names, x: w[0], y: w[1] }; this.schedule();
+      this.edgeScroll();
       return;
     }
     if (!g.moved && Math.hypot(p.x - g.p.x, p.y - g.p.y) > 8) { g.moved = true; clearTimeout(this.lp); if (this.fan) { this.fan = null; this.schedule(); } }
@@ -731,12 +804,27 @@ export class MapView {
     if (mode === 'pinch') { if (!this.pts.size) { this.mode = 'none'; this.g0 = null; } return; }
     this.mode = 'none'; this.g0 = null;
     if (mode === 'chip') { const h = !g.moved && this.hitAt(this.local(e)); if (h) h.act(); return; }
-    if (!g || g.moved || g.long || mode !== 'pan') return;
+    if (g && (mode === 'army' || mode === 'cross') && g.moved && !g.long) { this.drop(g, this.local(e)); return; }
+    if (!g || g.moved || g.long || (mode !== 'pan' && mode !== 'army' && mode !== 'cross')) return;
     this.tap(g.p);
   };
+  /** The dragged march is let go: back onto the army = march cancelled; anywhere else = march there (the armies become selected). */
+  private drop(g: any, p: { x: number; y: number }) {
+    cancelAnimationFrame(this.edgeRaf);
+    this.preview = null;
+    const names: string[] = g.names, st = this.stackOf(names), w = this.dragPoint(p, g.touch);
+    const sx = st ? st.x : -1e9, sy = st ? st.y : -1e9;
+    if (Math.hypot(this.X(w[0]) - sx, this.Y(w[1]) - sy) < Math.max(HIT, (st?.r ?? 0) + 6)) {   // brought back home
+      for (const n of names) if (this.destination(n)) this.cancelMove(n);
+      this.schedule(); return;
+    }
+    if (this.refuseMarch(names)) return;                                      // never replaces a pending order on the spot
+    if (names.length !== this.sel.size || names.some((n) => !this.sel.has(n))) this.select(names);
+    for (const n of names) this.setMove(n, w[0], w[1]);
+  }
   /** Appui long (le doigt reste immobile): sur une pile = éventail pour en choisir une armée; ailleurs = tout lâcher (équivalent du clic droit). */
   private longPress = () => {
-    const g = this.g0; if (!g || g.moved || this.mode !== 'pan') return;
+    const g = this.g0; if (!g || g.moved || (this.mode !== 'pan' && this.mode !== 'army' && this.mode !== 'cross')) return;
     g.long = true;
     const st = this.ownStackAt(g.p);
     if (!this.fan && st && st.list.length >= 2) { this.openFan(st); navigator.vibrate?.(15); return; }
@@ -775,35 +863,39 @@ export class MapView {
       return;
     }
     if (this.reading) { this.endPledge(); return; }
+    // drag-move (9 Dec): a tap never orders a march; marching is only by dragging (see grabAt / drop)
     const st = this.ownStackAt(p), cross = this.crossAt(p);
-    if (!this.sel.size) {                            // a castle shows its titles (mine can then be offered); armies inside are selected too
-      const b = this.buildingAt(p);
-      if (b && !(b.owner !== this.opt.seat && can('lower') && this.wearerAt(p))) {
-        if (st && st.inb === b) { this.select(st.list.map((a: any) => a.name)); this.bsel = b.id; if (st.list.length >= 2) this.opt.onTip?.('stack'); this.schedule(); return; }
-        if (!st) { this.bsel = this.bsel === b.id ? null : b.id; this.choosing = false; this.lowerNames = null; this.schedule(); return; }
+    if (cross.length) {                                          // the cross of a selected army's march: tap = march cancelled
+      const t = this.destination(cross[0])!;
+      if (!st || Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y) <= Math.hypot(st.x - p.x, st.y - p.y)) { for (const n of cross) this.cancelMove(n); return; }
+    }
+    const mine = (q: Stack) => q.list.some((a: any) => this.sel.has(a.name));
+    const b = this.buildingAt(p);                                // a castle shows its titles (mine can then be offered); armies inside are selected too
+    if (b && !(b.owner !== this.opt.seat && can('lower') && this.wearerAt(p))) {
+      if (st && st.inb === b) {
+        if (mine(st)) { this.select(null); return; }
+        this.select(st.list.map((a: any) => a.name)); this.bsel = b.id; if (st.list.length >= 2) this.opt.onTip?.('stack'); this.schedule(); return;
       }
+      if (!st) { const was = this.bsel === b.id; if (this.sel.size) this.select(null); this.bsel = was ? null : b.id; this.choosing = false; this.lowerNames = null; this.schedule(); return; }
     }
     if (this.bsel != null) { this.bsel = null; this.schedule(); }
-    const fw = !st && !this.sel.size && can('lower') ? this.wearerAt(p) : null;                 // an army of another realm flying my banner: offer the Lower chip
-    if (fw) { this.lowerNames = fw.list.filter((a: any) => this.lowerable(a)).map((a: any) => a.name); this.toast = null; this.schedule(); return; }
+    const fw = !st && can('lower') ? this.wearerAt(p) : null;                   // an army of another realm flying my banner: offer the Lower chip
+    if (fw) { if (this.sel.size) this.select(null); this.lowerNames = fw.list.filter((a: any) => this.lowerable(a)).map((a: any) => a.name); this.toast = null; this.schedule(); return; }
     if (this.lowerNames) { this.lowerNames = null; this.schedule(); }
-    if (cross.length) {
-      const t = this.destination(cross[0])!;                       // une armée posée sur la croix: on prend le plus proche des deux
-      const other = st && !st.list.some((a: any) => this.sel.has(a.name));
-      if (!other || Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y) <= Math.hypot(st!.x - p.x, st!.y - p.y)) { for (const n of cross) this.cancelMove(n); return; }
-    }
     if (st) {
-      if (st.list.some((a: any) => this.sel.has(a.name))) { this.select(null); return; }       // retoucher une pile choisie: la lâcher
-      if (!this.sel.size) { this.select(st.list.map((a: any) => a.name)); if (st.list.length >= 2) this.opt.onTip?.('stack'); return; }           // rien de choisi: on choisit toute la pile
-      // des armées sont déjà choisies: toucher une autre armée = ordre de marche vers elle (il faut d'abord lâcher les premières)
+      if (mine(st)) { this.select(null); return; }               // tap the selected pile again: deselect it
+      this.select(st.list.map((a: any) => a.name)); if (st.list.length >= 2) this.opt.onTip?.('stack'); return;   // another pile: it becomes the selection
     }
-    if (this.sel.size) { const w = this.toWorld(p.x, p.y); if (!st && this.switchClaim(w[0], w[1])) return; for (const n of this.sel) this.setMove(n, w[0], w[1]); }
+    if (this.sel.size) {                                         // open ground: a claim astride two grounds may switch ground; otherwise deselect
+      const w = this.toWorld(p.x, p.y); if (this.switchClaim(w[0], w[1])) return;
+      this.select(null);
+    }
   }
 
   private cancel = (e: PointerEvent) => {
     this.pts.delete(e.pointerId);
     clearTimeout(this.lp);
-    if (!this.pts.size) { this.mode = 'none'; this.g0 = null; this.preview = null; this.schedule(); }
+    if (!this.pts.size) { cancelAnimationFrame(this.edgeRaf); this.mode = 'none'; this.g0 = null; this.preview = null; this.schedule(); }
   };
   private wheel = (e: WheelEvent) => {
     e.preventDefault(); cancelAnimationFrame(this.introRaf);
@@ -871,7 +963,7 @@ export class MapView {
   private drawRing() {
     this.hits = [];
     const foreign = !this.sel.size && !!this.lowerNames?.length, focus = foreign ? this.lowerNames! : [...this.sel];
-    if (this.fan || !focus.length || !this.S) return;
+    if (this.fan || !focus.length || !this.S || this.preview) return;      // no ring while a march is dragged
     if (this.picking) { this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.ctx.fillStyle = 'rgba(20,12,4,.22)'; this.ctx.fillRect(0, 0, this.cw, this.ch); }
     const g = this.stacks.find((q) => q.list.some((a: any) => focus.includes(a.name))); if (!g) return;
     const ctx = this.ctx, names = this.ringArmies(), R = Math.max(g.r, 17) + CHIP_R + 14;
@@ -1015,10 +1107,11 @@ export class MapView {
     if (!this.S) return;
     const mine = this.S.state.discs.filter((a: any) => a.owner === this.opt.seat);
     for (const a of mine) {
-      const isPrev = this.preview && this.preview.army === a.name;
+      const isPrev = !!this.preview && this.preview.armies.includes(a.name);
       const t = isPrev ? [this.preview!.x, this.preview!.y] : this.destination(a.name);
       if (!t) continue;
       const g = this.stacks.find((q) => q.list.indexOf(a) >= 0); if (!g) continue;
+      if (isPrev && Math.hypot(this.X(t[0]) - g.x, this.Y(t[1]) - g.y) < Math.max(HIT, g.r + 6)) continue;   // dragged back home: no march
       this.arrow(g.x, g.y, this.X(t[0]), this.Y(t[1]), this.keys.indexOf(a.owner), this.sel.has(a.name) || !!isPrev);
     }
   }
@@ -1076,7 +1169,7 @@ export class MapView {
     for (const it of items) {
       let px = (it.mx - this.view.x) * s, py = (it.my - this.view.y - (it.g ? it.g.up : 0)) * s; const m = 2 * s + 40;
       if (px < -m || py < -m || px > this.cw + m || py > this.ch + m) continue;
-      const lifted = !!it.g && it.g.list.some((a) => this.sel.has(a.name));
+      const lifted = !!it.g && it.g.list.some((a) => this.sel.has(a.name) || !!this.preview?.armies.includes(a.name));   // selected, or being dragged
       if (lifted) {                                  // pièce soulevée: ombre portée plus large, pièce un peu plus haut
         ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.35)'; ctx.filter = 'blur(3px)';
         ctx.beginPath(); ctx.ellipse((px + 4) * dpr, (py + 2) * dpr, 0.55 * sd, 0.3 * sd, 0, 0, 6.2832); ctx.fill(); ctx.restore();
