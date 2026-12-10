@@ -65,6 +65,18 @@ Chaque profil dit quelles puces et quels actes sont ouverts (`features`: banner,
 
 Vercel: *Production* → `PROFILE=demo`; *Preview* → `PROFILE=test` (tous les aperçus jouent alors la partie de test, plus celle de la démo). Une branche `test` donne une adresse fixe d'aperçu.
 
+## Démo guidée (`lib/scenario.js`, `client/src/lib/guide.ts`)
+Le profil nomme un scénario (`script: 'essex'`). L'invité est le baron d'Essex (U), seul; seuls marcher, réclamer (claim) et la bannière existent.
+L'histoire vit dans l'état de la partie (`state.script`: `phase`, `t` = tours dans la phase, `run`, `cast`), le serveur la fait avancer à chaque résolution:
+`march` (apprendre à choisir et marcher; le Wiltshire (V) se masse à la frontière; le Surrey (b), allié, lève la bannière d'Essex) →
+`block` (le Wiltshire marche sur le château d'Essex jusqu'à être tenu: autant d'armées d'Essex que de Wiltshire au contact; le Surrey reste chez lui; après 6 tours il vient quand même) →
+`rescue` (le Surrey, sous la bannière d'Essex, marche sur le Wiltshire; fini quand le Surrey a rejoint le combat et que chaque armée du Wiltshire est à 1 d dans ses terres) →
+`retreat` (un tour: le Wiltshire se replie vers son château, le Surrey rentre) → `claim` (l'invité réclame une terre du Wiltshire) → `done` (l'Essex tient ½ d² de l'ancienne terre du Wiltshire).
+- Les autres royaumes à moins de 17 d de la scène ne bougent pas; les autres font leur pas au hasard.
+- `fresh: true`: l'écran-titre recommence toujours l'histoire; recharger la table la garde. Une seule partie démo pour tous: deux invités en même temps se gêneraient.
+- Le client lit la phase et ce que l'invité a fait (sélection, ordres) pour choisir la carte du guide; il grise les puces et les accessoires pas encore ouverts.
+- Points et seuils du scénario: en haut de `lib/scenario.js` (`SCRIPTS.essex`).
+
 ## Mode démo (présentation à un tiers)
 Variables: `DEMO=1` (+ `DEMO_SEAT=U`, siège jouable: royaume côtier entouré de voisins). Pas de connexion: l'écran-titre (lettrine enluminée) appelle `POST /api/demo/start`, qui charge `data/demo-state.json` (partie au tour 12, 52 royaumes, terres étendues jusqu’à remplir l’aire de jeu, terres libres au-delà) si aucune partie n'existe, puis remet un jeton au siège de la démo. Un zoom d'ouverture mène du monde entier au château du joueur.
 - Bouton **Clore le tour** (coin haut-droit): envoie les ordres de déplacement du joueur, `POST /api/demo/resolve` donne un pas aléatoire (≤ 2,5 d) à ~75 % des armées des 51 autres royaumes, résout (~35–40 s) et anime les déplacements. Revendications et constructions sont masquées.

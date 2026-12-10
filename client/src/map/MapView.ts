@@ -197,6 +197,25 @@ export class MapView {
 
   setOrders(orders: Order[]) { this.orders = orders; this.refreshAvail(); this.ensureShapes(); this.schedule(); }
 
+  /** Chips held back by the guide of a scripted demo: shown greyed out; a tap says why. */
+  private locks: Partial<Record<ChipId, string>> = {};
+  setLocks(l: Partial<Record<ChipId, string>>) {
+    const same = JSON.stringify(l) === JSON.stringify(this.locks); this.locks = l; if (!same) { this.pop = null; this.schedule(); }
+  }
+
+  /** Glides the view to a point of the map (in d), at scale s (default: the current one). */
+  flyTo(x: number, y: number, s = this.view.s, T = 1300) {
+    cancelAnimationFrame(this.introRaf);
+    const s0 = this.view.s, c0x = this.view.x + this.cw / s0 / 2, c0y = this.view.y + this.ch / s0 / 2, t0 = performance.now();
+    const step = (now: number) => {
+      const u = Math.min(1, (now - t0) / T), e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+      const sc = Math.exp(Math.log(s0) + (Math.log(s) - Math.log(s0)) * e), cx = c0x + (x - c0x) * e, cy = c0y + (y - c0y) * e;
+      this.view.s = sc; this.view.x = cx - this.cw / 2 / sc; this.view.y = cy - this.ch / 2 / sc; this.clamp(); this.draw();
+      if (u < 1 && this.mode === 'none') this.introRaf = requestAnimationFrame(step);
+    };
+    this.introRaf = requestAnimationFrame(step);
+  }
+
   /** Centre la vue sur le château du joueur (ou le centre du monde) à l'échelle s. */
   centreOnSeat(s = 26) {
     const c = this.homeCentre();
@@ -432,6 +451,7 @@ export class MapView {
     const busyBy = (skip: string) => ['flag', 'claim', 'build', 'disband'].find((op) => op !== skip && has(op) > 0);
     const marching = names.some((n) => this.destination(n));      // a march stands (this turn's or carried on): it is never cancelled by another order
     const busyMarch = { look: 'grey' as ChipLook, why: t.busyMarch };
+    if (this.locks[id]) return { look: 'grey', why: this.locks[id]! };   // held back by the guide
     if (id === 'banner') {                           // aucune restriction du serveur: seulement les autres ordres de la même armée
       if (has('flag') === names.length) return { look: 'on', why: null };
       if (names.some((n) => this.disc(n)?.levy)) return { look: 'grey', why: t.levy };
