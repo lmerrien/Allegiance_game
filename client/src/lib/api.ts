@@ -1,7 +1,7 @@
 // Accès au serveur: une fonction par route de l'API (lib/router.js). Aucune logique de jeu ici.
 
 export interface Meta { game: string; exists: boolean; turn?: number; deadline?: string | null; resolving?: boolean; realms?: string }
-export interface DemoInfo { demo: boolean; seat: string | null; seats?: { seat: string; index: number }[] }
+export interface DemoInfo { demo: boolean; seat: string | null; seats?: { seat: string; index: number; name?: string }[] }
 export interface Seat { seat: string; token: string; turn?: number }
 /** Un ordre tel que le serveur le range (lib/router.js): op = 'move' | 'claim' | … */
 export interface Order { op: string; army?: string; building?: unknown; x?: number; y?: number; r?: number; kind?: string; color?: unknown; on?: unknown; at?: [number, number] }

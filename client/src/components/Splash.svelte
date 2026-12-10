@@ -85,7 +85,7 @@
           <div class="seats">
             {#each seats as s (s.seat)}
               <button class="enter seat" onclick={() => enter(s.seat)} disabled={busy}>
-                <span class="sw">{@html (window as any).Pieces.armsSVG(s.index, (s.index * 137.508) % 360, 24)}</span>{busy ? '…' : t.splash.realm + ' ' + s.seat}
+                <span class="sw">{@html (window as any).Pieces.armsSVG(s.index, (s.index * 137.508) % 360, 24)}</span>{busy ? '…' : (s.name || t.splash.realm + ' ' + s.seat)}
               </button>
             {/each}
           </div>

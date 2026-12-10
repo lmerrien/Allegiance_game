@@ -8,6 +8,7 @@
   import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge } from '../lib/api';
   import { MapView, hue, type Ask } from '../map/MapView';
   import { t as T, domain } from '../lib/i18n';
+  import { realmName, nameReportLine } from '../lib/names';
   import { tipSeen, tipMark, resetTips } from '../lib/tips';
   import { profile } from '../lib/profile';
   const t = T();
@@ -52,10 +53,11 @@
   let notices = $state<Notice[]>([]);
   let pledges = $state<Pledge[]>([]);
   function keepPledges(list: Pledge[]) { pledges = list; map?.setPledges(list); }
+  const rn = (k: string | null | undefined) => realmName(S?.state, k);   // a realm by its name, never its letter
   const fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((acc, x, i) => acc.replaceAll(`{${i}}`, String(x)), s);
   const noteText = (n: Notice) => n.kind === 'lower'
-    ? fill(n.by === n.owner ? t.notice.byArmy : t.notice.byBanner, n.by, n.army!)
-    : fill(t.notice[n.kind], n.by, domain(n.title!));
+    ? fill(n.by === n.owner ? t.notice.byArmy : t.notice.byBanner, rn(n.by), n.army!)
+    : fill(t.notice[n.kind], rn(n.by), domain(n.title!));
 
   // Acts (lowering a banner, pledging): a hint while a gesture is under way, then a written confirmation before anything is sent.
   let ask = $state<Ask | null>(null);
@@ -68,15 +70,15 @@
     if (ask.kind === 'lower') {
       const L = t.lower, who = fill(ask.names.length > 1 ? L.armies : L.army, ask.names.join(', '));
       return ask.mine
-        ? { title: fill(L.askMine, ask.banner, who), lines: [fill(L.nowMine, ask.banner)], yes: L.doLower, no: L.cancel }
-        : { title: fill(L.askTheirs, ask.owner, who), lines: [fill(L.nowTheirs, ask.owner)], yes: L.doLower, no: L.cancel };
+        ? { title: fill(L.askMine, rn(ask.banner), who), lines: [fill(L.nowMine, rn(ask.banner))], yes: L.doLower, no: L.cancel }
+        : { title: fill(L.askTheirs, rn(ask.owner), who), lines: [fill(L.nowTheirs, rn(ask.owner))], yes: L.doLower, no: L.cancel };
     }
     const p = t.pledge;
-    if (ask.kind === 'pledge') return { title: fill(p.askPledge, domain(ask.name), ask.to), yes: p.doPledge, no: p.cancel, lines: [fill(p.withIt, ask.provinces, ask.to),
-      ...(ask.leaves ? [fill(p.willLeave, ask.leaves)] : []), ...(ask.ownLiege ? [fill(p.leavesOwn, domain(ask.ownLiege))] : [])] };
-    if (ask.kind === 'accept') return { title: fill(p.askAccept, ask.from), yes: p.doAccept, no: p.notNow,
-      lines: [fill(p.willReport, domain(ask.name), domain(ask.targetName), ask.provinces), ...(ask.leaves ? [fill(p.theyLeave, ask.leaves)] : [])] };
-    return { title: fill(p.askWithdraw, domain(ask.name), ask.to), yes: p.doWithdraw, no: p.keep, lines: [] as string[] };
+    if (ask.kind === 'pledge') return { title: fill(p.askPledge, domain(ask.name), rn(ask.to)), yes: p.doPledge, no: p.cancel, lines: [fill(p.withIt, ask.provinces, rn(ask.to)),
+      ...(ask.leaves ? [fill(p.willLeave, rn(ask.leaves))] : []), ...(ask.ownLiege ? [fill(p.leavesOwn, domain(ask.ownLiege))] : [])] };
+    if (ask.kind === 'accept') return { title: fill(p.askAccept, rn(ask.from)), yes: p.doAccept, no: p.notNow,
+      lines: [fill(p.willReport, domain(ask.name), domain(ask.targetName), ask.provinces), ...(ask.leaves ? [fill(p.theyLeave, rn(ask.leaves))] : [])] };
+    return { title: fill(p.askWithdraw, domain(ask.name), rn(ask.to)), yes: p.doWithdraw, no: p.keep, lines: [] as string[] };
   });
   function dropAsk() { ask = null; map?.clearPledge(); }
   function confirmAsk() {
@@ -239,7 +241,7 @@
         {/if}
       {:else if sheet === 'pile'}
         <h2>{t.table.dispatches} {S?.turn}</h2>
-        {#if S?.report?.length}<ul>{#each S.report as l}<li>{l}</li>{/each}</ul>
+        {#if S?.report?.length}<ul>{#each S.report as l}<li>{nameReportLine(l, S.state, keys)}</li>{/each}</ul>
         {:else}<p class="soon">{t.table.quiet}</p>{/if}
       {:else if sheet === 'book'}
         <h2>{t.table.vassalsTitle}</h2>

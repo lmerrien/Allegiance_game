@@ -13,6 +13,7 @@
 
 import { TileStore } from './tiles';
 import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
+import { layoutNames, drawNames, NAME_FONT, type Label } from './names';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail, Pledge } from '../lib/api';
 import { can } from '../lib/profile';
@@ -128,11 +129,13 @@ export class MapView {
   private choosing = false;                          // the knight chip was tapped on a castle with several titles: pick one
   private reading: Pledge | null = null;
   private provGrid: Int16Array | null = null;
+  private labels: Label[] | null = null;          // province names, laid out in d (rebuilt with the provinces)
   private lit = new Map<string, { shape: Shape; n: number }>();
   private shields = new Map<number, HTMLImageElement>();
 
   constructor(private canvas: HTMLCanvasElement, private opt: MapOptions) {
     onKnightLoad(() => this.schedule());
+    document.fonts?.load(`600 40px ${NAME_FONT}`).then(() => { this.labels = null; this.schedule(); }).catch(() => {});   // names are measured in their own font
     this.ctx = canvas.getContext('2d')!;
     this.maxScale = opt.maxScale ?? 80;
     this.tiles = new TileStore(() => this.schedule(), opt.maxTiles ?? 120, 1);
@@ -181,7 +184,7 @@ export class MapView {
     this.wash = realmWash(land, GW, rgb); this.borders = borderPaths(land, GW, keys.length);
     for (const n of [...this.sel]) if (!S.state.discs.some((d: any) => d.name === n)) this.sel.delete(n);
     this.ensureShapes();
-    this.provGrid = null; this.lit.clear();
+    this.provGrid = null; this.labels = null; this.lit.clear();
     if (this.offering && this.titles()[this.offering]?.holder !== this.opt.seat) this.endPledge();
     this.schedule();
   }
@@ -561,12 +564,25 @@ export class MapView {
     const T = this.titles(), best = Object.keys(T).filter((k) => T[k].holder === realm).sort((a, b) => T[b].rank - T[a].rank)[0];
     return (best && this.building(T[best].seat)) || this.S?.state.structures.find((b: any) => b.owner === realm);
   }
+  /** Province of every cell (8 per d), from the state's RLE. */
+  private grid(): Int16Array {
+    if (!this.provGrid) { const gw = this.WD * 8, a = this.S!.state.prov, g = new Int16Array(gw * gw); let k = 0; for (let i = 0; i < a.length; i += 2) { g.fill(a[i], k, k + a[i + 1]); k += a[i + 1]; } this.provGrid = g; }
+    return this.provGrid;
+  }
+  /** Province names along their provinces (Sandbox 2 style), shown once the zoom makes them readable. */
+  private drawProvinceNames() {
+    const st = this.S!.state; if (!st.prov || !st.led?.provinces || !this.WD) return;
+    if (!this.labels) this.labels = layoutNames(this.grid(), this.WD * 8, st.led.provinces, (id) => { const b = this.building(id); return b ? { x: b.x / D, y: b.y / D } : null; });
+    drawNames(this.ctx, this.labels, this.view, this.cw, this.ch, (owner) => {
+      const c = hslRgb(hueDeg(Math.max(0, this.keys.indexOf(owner))), .58, .47).map((v) => Math.round(v * 0.7));   // the owner's colour, 30 % darker
+      return `rgb(${c[0]},${c[1]},${c[2]})`;
+    });
+  }
   private provincesOf(tid: string): { shape: Shape; n: number } {
     let hit = this.lit.get(tid); if (hit) return hit;
-    const gw = this.WD * 8;
-    if (!this.provGrid) { const a = this.S!.state.prov, g = new Int16Array(gw * gw); let k = 0; for (let i = 0; i < a.length; i += 2) { g.fill(a[i], k, k + a[i + 1]); k += a[i + 1]; } this.provGrid = g; }
+    const gw = this.WD * 8, grid = this.grid();
     const T = this.titles(), ids = new Set<number>(this.covered(tid).map((k) => T[k].province).filter((p) => p != null).map(Number));
-    const cells: number[] = []; for (let c = 0; c < this.provGrid.length; c++) if (ids.has(this.provGrid[c])) cells.push(c);
+    const cells: number[] = []; for (let c = 0; c < grid.length; c++) if (ids.has(grid[c])) cells.push(c);
     hit = { shape: cellShape(cells, gw), n: ids.size }; this.lit.set(tid, hit); return hit;
   }
   private endPledge() {
@@ -912,6 +928,7 @@ export class MapView {
     this.drawRealms();
     this.stacks = this.computeStacks();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.drawProvinceNames();
     this.drawReach();
     this.drawTrails();
     this.drawOrders();
@@ -1009,7 +1026,7 @@ export class MapView {
         }
         ctx.beginPath(); ctx.arc(x, y, 12, 0, 6.3); ctx.fillStyle = it.color!; ctx.fill(); ctx.lineWidth = 1; ctx.stroke();
         if (it.key === 'none') { ctx.fillStyle = INK; ctx.font = '600 9px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText('own', x, y + 3); }
-        else { ctx.fillStyle = '#fff'; ctx.font = '600 10px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText(it.key, x, y + 3.5); }
+        else { const im = this.shield(it.key); if (im.complete && im.naturalWidth) ctx.drawImage(im, x - 8, y - 9.5, 16, 19); }   // the realm's arms, not its letter
         this.hits.push({ x, y, r: 22, act: () => (it.key === '__pick' ? this.startPick(names) : this.giveOrder('banner', names, { color: it.key })) });
       } else {
         ctx.beginPath(); ctx.rect(x - w / 2 + 3, y - 17, w - 6, 34); ctx.fill(); ctx.stroke();
