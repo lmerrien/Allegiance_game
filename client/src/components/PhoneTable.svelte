@@ -127,7 +127,7 @@
   const moveOrders = $derived(orders.filter((o) => o.op === 'move'));
 
   // ---------- the guide of a scripted demo (lib/guide.ts; the story itself is played by the server, lib/scenario.js) ----------
-  const script = $derived(S?.state?.script as { name: string; run: string; phase: string; t: number; forced?: boolean; cast?: { me: string; foe: string; ally: string } } | undefined);
+  const script = $derived(S?.state?.script as { name: string; run: string; phase: string; t: number; forced?: boolean; cast?: { me: string; foe: string; ally: string; meArmy?: string; foeArmy?: string; allyArmy?: string } } | undefined);
   let guideReady = $state(false);                 // after the opening zoom
   let selCount = $state(0);
   let seenTick = $state(0);                       // bumps when an information card is closed
@@ -139,6 +139,7 @@
     const mine = S.state.discs.filter((d: any) => d.owner === seat), ids = new Set(mine.map((d: any) => d.id));
     return {
       phase: script.phase, t: script.t || 0, forced: !!script.forced, selected: selCount, armies: mine.length,
+      meMoved: orders.some((o) => o.op === 'move' && o.army === (script.cast?.meArmy || 'U4')),
       moves: new Set(orders.filter((o) => o.op === 'move' && mine.some((d: any) => d.name === o.army)).map((o) => o.army)).size,
       claimOrdered: orders.some((o) => o.op === 'claim'), claimStanding: (S.state.claims || []).some((c: any) => ids.has(c.armyId)),
       busy, seen, selectedOnce: seen('selected'),
@@ -151,13 +152,24 @@
   $effect(() => { map?.setLocks(glocks?.chips ?? {}); });
   $effect(() => { if (selCount > 0 && script && !seen('selected')) markSeen('selected'); });
   let opened = '';
-  $effect(() => { if (gcard?.beckon && gcard.id !== opened) { opened = gcard.id; open = true; } });   // the drawer comes out when the guide points into it
+  $effect(() => { if (script?.phase === 'march' && guideIn && guideIn.moves >= 1 && selCount === 0 && !seen('practice')) markSeen('practice'); });   // a march ordered and the army let go: the gesture is learnt
+  // The camera follows the story: it goes where the card points when the card appears.
+  const armyAt = (name?: string, owner?: string): [number, number] | null => { const d = (S?.state.discs || []).find((a: any) => a.name === name && (!owner || a.owner === owner)); return d ? [d.x / 34, d.y / 34] : null; };
+  let looked = '';
+  $effect(() => {
+    const id = gcard?.id, look = gcard?.look; if (!id || !look || id === looked || !map || !script) return;
+    looked = id;
+    const cast = script.cast || ({} as any), mine = (S?.state.discs || []).filter((a: any) => a.owner === seat && a.name !== (cast.meArmy || 'U4'));
+    const south = mine.sort((a: any, b: any) => b.y - a.y)[0];
+    const p = look === 'south' ? (south ? [south.x / 34, south.y / 34] as [number, number] : null) : look === 'foe' ? armyAt(cast.foeArmy || 'V4') : armyAt(cast.meArmy || 'U4');
+    if (p) { open = false; sheet = null; map.flyTo(p[0], p[1], 30); }
+  });
   $effect(() => { if (UNBUILT.has(sheet as Prop)) sheet = null; });
   function guideNext() { if (gcard) markSeen(gcard.id); }
-  function guideShow(who: 'foe' | 'ally') {
-    const k = script?.cast?.[who], l = (S?.state.discs || []).filter((d: any) => d.owner === k); if (!l.length || !map) return;
-    open = false; sheet = null;
-    map.flyTo(l.reduce((a: number, d: any) => a + d.x / 34, 0) / l.length, l.reduce((a: number, d: any) => a + d.y / 34, 0) / l.length);
+  function guideShow(who: 'foe' | 'ally' | 'drawer') {
+    if (who === 'drawer') { sheet = null; open = true; return; }
+    const cast = script?.cast, p = armyAt(who === 'foe' ? (cast?.foeArmy || 'V4') : (cast?.allyArmy || 'c4')); if (!p || !map) return;
+    open = false; sheet = null; map.flyTo(p[0], p[1]);
   }
 
   function badge(p: Prop): number { return p === 'scroll' ? orders.length : 0; }

@@ -5,7 +5,7 @@
   import type { GuideCard } from '../lib/guide';
   const t = T();
 
-  let { card, onnext, onshow }: { card: GuideCard; onnext: () => void; onshow: (who: 'foe' | 'ally') => void } = $props();
+  let { card, onnext, onshow }: { card: GuideCard; onnext: () => void; onshow: (who: 'foe' | 'ally' | 'drawer') => void } = $props();
 
   let folded = $state(false);
   let lastId = '';
