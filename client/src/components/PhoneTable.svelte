@@ -269,6 +269,17 @@
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
   {/if}
   {#if status && !busy}<div class="status">{status}</div>{/if}
+  {#if busy}
+    <!-- the turn is being played: a small hourglass that pours, then turns over -->
+    <div class="wait" role="status" aria-label={t.table.marching}>
+      <svg viewBox="0 0 40 56" width="30" height="42" class="hg" aria-hidden="true">
+        <g class="sandtop"><path d="M11 7c0 9 6 12 9 19 3-7 9-10 9-19z" /></g>
+        <g class="sandbot"><path d="M11 49c0-9 6-12 9-19 3 7 9 10 9 19z" /></g>
+        <path class="glass" d="M9 4c0 14 9 16 11 24-2 8-11 10-11 24M31 4c0 14-9 16-11 24 2 8 11 10 11 24" />
+        <path class="frame" d="M5 4h30M5 52h30" />
+      </svg>
+    </div>
+  {/if}
 
   {#if sheet === 'chest'}
     <Parchment initial={t.treasury.title[0]} title={t.treasury.title.slice(1)} subtitle={t.treasury.subtitle}
@@ -329,6 +340,18 @@
 <style>
   .root { position: fixed; inset: 0; overflow: hidden; background: #2A1C10; color: #2E2112; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .wait { position: absolute; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 6; width: 54px; height: 54px; border-radius: 50%;
+    display: grid; place-items: center; background: #F4EAD0ee; border: 1px solid #6B4A2088; box-shadow: 0 3px 10px #0006; }
+  .hg { animation: turnover 4s ease-in-out infinite; transform-origin: 50% 50%; }
+  .hg .glass { fill: none; stroke: #4d0f07; stroke-width: 2; stroke-linecap: round; }
+  .hg .frame { fill: none; stroke: #4d0f07; stroke-width: 3.4; stroke-linecap: round; }
+  .hg .sandtop path, .hg .sandbot path { fill: #B8862B; }
+  .hg .sandtop { transform-box: fill-box; transform-origin: 50% 100%; animation: pourTop 4s linear infinite; }
+  .hg .sandbot { transform-box: fill-box; transform-origin: 50% 100%; animation: pourBot 4s linear infinite; }
+  @keyframes pourTop { 0% { transform: scaleY(1); } 80%, 100% { transform: scaleY(0.03); } }
+  @keyframes pourBot { 0% { transform: scaleY(0.03); } 80%, 100% { transform: scaleY(1); } }
+  @keyframes turnover { 0%, 82% { transform: rotate(0); } 100% { transform: rotate(180deg); } }
+  @media (prefers-reduced-motion: reduce) { .hg, .hg .sandtop, .hg .sandbot { animation-duration: 12s; } }
   .status { position: absolute; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); background: #4d0f07ee; color: #F4EAD0; padding: 6px 12px; border-radius: 3px; font-size: 14px; }
 
   .tip { position: absolute; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #F4EAD0f5; color: #4A1B0C; border: 1px solid #993C1D; border-radius: 3px; padding: 8px 8px 8px 12px; font: 16px var(--text); box-shadow: 0 3px 10px #000a; z-index: 5; }
