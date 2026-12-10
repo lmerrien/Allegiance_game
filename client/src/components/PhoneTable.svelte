@@ -16,6 +16,8 @@
   type Prop = 'book' | 'scroll' | 'pile' | 'clock' | 'chest';
   const PROPS: { id: Prop; img: string; label: string }[] = (['book', 'scroll', 'pile', 'clock', 'chest'] as Prop[])
     .map((id) => ({ id, img: id, label: t.table.props[id] }));
+  // Not built yet: shown greyed out in the drawer and not tappable.
+  const UNBUILT = new Set<Prop>(['book', 'scroll', 'pile']);
 
   let canvas: HTMLCanvasElement;
   let map: MapView | null = null;
@@ -90,15 +92,22 @@
     finally { sending = false; }
   }
   // Acts done by the other party (e.g. a banner lowered) are polled every few seconds; a new one refreshes the board so the colour change shows.
+  // A new turn on the server (closed by another player, by the deadline, or by us while the page was in the background) also reloads the board, with the march.
+  let polling = false;
   async function pollNotices() {
+    if (polling) return; polling = true;
     try {
       const [r, pl] = await Promise.all([api.notices(seat, token), api.pledges(seat, token)]);
       keepPledges(pl.pledges);
       const fresh = r.notices.length !== notices.length;
       notices = r.notices;
-      if (fresh && map && !busy) await load(false);
+      const newTurn = !!S && r.turn !== S.turn;
+      if ((fresh || newTurn) && map && !busy) await load(newTurn);
     } catch { /* hors ligne: on réessaie au prochain passage */ }
+    finally { polling = false; }
   }
+  // Back from another app or a locked screen: the phone paused the page, so check at once instead of waiting for the next poll.
+  function onVisible() { if (document.visibilityState === 'visible' && map) void pollNotices(); }
 
   const left = $derived.by(() => {
     if (!S?.deadline) return '';
@@ -148,14 +157,36 @@
     setTimeout(() => showTip('pick'), intro ? 4000 : 800);
     timer = window.setInterval(() => (now = Date.now()), 15000);
     await pollNotices(); noteTimer = window.setInterval(pollNotices, 6000);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pageshow', onVisible);
   });
-  onDestroy(() => { clearInterval(timer); clearInterval(noteTimer); clearTimeout(saveT); map?.destroy(); });
+  onDestroy(() => {
+    clearInterval(timer); clearInterval(noteTimer); clearTimeout(saveT); map?.destroy();
+    document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('pageshow', onVisible);
+  });
 
   function pick(p: Prop) { sheet = sheet === p ? null : p; }
 
+  // Resolving takes about a minute. If the phone drops the request (the browser was sent to the background), the server goes on:
+  // keep the lords marching and watch for the new turn instead of reporting a failure.
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  async function waitForTurn(from: number, ms = 300000): Promise<boolean> {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      await sleep(4000);
+      try { if ((await api.notices(seat, token)).turn !== from) return true; } catch { /* still offline: keep waiting */ }
+    }
+    return false;
+  }
   async function endTurn() {
     if (busy) return; busy = true; status = t.table.marching;
-    try { clearTimeout(saveT); await api.sendOrders(seat, token, orders, S?.turn); await api.demo.resolve(token); await load(true); status = ''; sheet = null; open = false; }
+    const from = S?.turn ?? 0;
+    try {
+      clearTimeout(saveT); await api.sendOrders(seat, token, orders, S?.turn);
+      try { await api.demo.resolve(token); }
+      catch (e) { if (!(e instanceof NoAnswer) || !(await waitForTurn(from))) throw e; }
+      await load(true); status = ''; sheet = null; open = false;
+    }
     catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : e.message; } finally { busy = false; }
   }
   async function restart() {
@@ -227,9 +258,9 @@
     </button>
     <div class="shelf">
       {#each PROPS as p}
-        <button class="prop" class:on={sheet === p.id} onclick={() => pick(p.id)}>
+        <button class="prop" class:on={sheet === p.id} disabled={UNBUILT.has(p.id)} onclick={() => pick(p.id)}>
           <img src={`/img/props/${p.img}.png`} alt="" draggable="false" />
-          {#if badge(p.id)}<span class="b">{badge(p.id)}</span>{/if}
+          {#if badge(p.id) && !UNBUILT.has(p.id)}<span class="b">{badge(p.id)}</span>{/if}
           <span class="l">{p.id === 'clock' && left ? left : p.label}</span>
         </button>
       {/each}
@@ -256,6 +287,9 @@
   .prop { position: relative; background: none; border: 0; padding: 0; width: 19%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; color: #F4EAD0; }
   .prop img { max-width: 100%; max-height: 54px; object-fit: contain; filter: drop-shadow(0 3px 3px #000a); transition: transform .15s; }
   .prop.on img, .prop:active img { transform: translateY(-5px) scale(1.06); }
+  .prop:disabled { cursor: default; }
+  .prop:disabled img { filter: grayscale(1) brightness(.8) drop-shadow(0 3px 3px #000a); opacity: .45; transform: none; }
+  .prop:disabled .l { opacity: .45; }
   .prop .l { font: 600 13px var(--title); letter-spacing: .2px; margin-top: 4px; text-shadow: 0 1px 2px #000; white-space: nowrap; }
   .b { position: absolute; right: 8%; top: 2px; min-width: 18px; height: 18px; border-radius: 9px; background: #8E1A0E; color: #fff; font: 700 11px sans-serif; display: grid; place-items: center; border: 1px solid #F4EAD0; }
 
