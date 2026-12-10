@@ -75,6 +75,7 @@ Un combat d'une armée contre une, puis un allié:
 Parcours simulé: 6 tours (T12 à T17), 4 à 5 minutes. Une armée qui en traverse une autre dont elle n'est pas au contact au départ l'écrase: les placements de `SCRIPTS.essex` (allyAt, flank) sont calculés pour cela.
 - Les autres royaumes à moins de 17 d de la scène ne bougent pas; les autres font leur pas au hasard.
 - `fresh: true`: l'écran-titre recommence toujours l'histoire; recharger la table la garde. Une seule partie démo pour tous: deux invités en même temps se gêneraient.
+- Dans la démo guidée le bouton « Close the turn » est sur la carte du guide (plus dans le tiroir/sablier); la carte disparaît pendant que le tour se joue (pas de « The lords are marching »). Le sablier garde le tour, l'échéance et le rejeu.
 - Le client lit la phase et ce que l'invité a fait (sélection, ordres) pour choisir la carte du guide; il grise les puces et les accessoires pas encore ouverts.
 - Points et seuils du scénario: en haut de `lib/scenario.js` (`SCRIPTS.essex`).
 

@@ -13,6 +13,7 @@ export interface GuideCard {
   show?: 'foe' | 'ally' | 'drawer'; // a "Show me" button: brings that realm's army into view, or opens the drawer
   look?: 'south' | 'foe' | 'blocker'; // where the camera goes when this card appears
   beckon?: 'clock';                // the drawer prop to draw the eye to
+  close?: boolean;                 // a "Close the turn" button on the card itself (the card goes away while the turn is played)
 }
 export interface GuideIn {
   phase: string; t: number; forced: boolean;
@@ -29,7 +30,7 @@ export interface GuideIn {
 
 export function guideCard(g: GuideIn): GuideCard | null {
   const t = T().guide, c = (id: GuideId, extra: Partial<GuideCard> = {}): GuideCard => ({ id, title: t[id].title, lines: [...t[id].lines], ...extra });
-  if (g.busy) return c('playing');
+  if (g.busy) return null;                                         // the card goes away while the turn is played
   switch (g.phase) {
     case 'march':
       if (!g.seen('practice')) {                                   // learn the gesture on an army of the south, away from the invader
@@ -38,15 +39,15 @@ export function guideCard(g: GuideIn): GuideCard | null {
       }
       if (!g.seen('threat')) return c('threat', { next: t.next, look: 'foe' });
       if (!g.meMoved) return c('block', { look: 'blocker' });
-      return c('close', { beckon: 'clock', show: 'drawer' });
+      return c('close', { close: true });
     case 'rescue': {
       if (!g.seen('replay')) return c('replay', { next: t.next, beckon: 'clock', show: 'drawer' });
-      const k = c('rescue', { show: 'ally' }); if (g.forced) k.lines[0] = t.rescueForced; return k;
+      const k = c('rescue', { show: 'ally', close: true }); if (g.forced) k.lines[0] = t.rescueForced; return k;
     }
-    case 'retreat': return c('retreat', { show: 'foe' });
+    case 'retreat': return c('retreat', { show: 'foe', close: true });
     case 'claim':
-      if (g.claimStanding && !g.claimOrdered) return c('claiming');
-      if (g.claimOrdered) return c('claimClose');
+      if (g.claimStanding && !g.claimOrdered) return c('claiming', { close: true });
+      if (g.claimOrdered) return c('claimClose', { close: true });
       return c('claim');
     case 'done': return g.seen('done') ? null : c('done', { next: t.closeCard });
     default: return null;

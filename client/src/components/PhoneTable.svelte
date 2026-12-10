@@ -236,6 +236,7 @@
   }
   async function endTurn() {
     if (busy) return; busy = true; status = t.table.marching;
+    if (script) { sheet = null; open = false; }
     const from = S?.turn ?? 0;
     try {
       clearTimeout(saveT); await api.sendOrders(seat, token, orders, S?.turn);
@@ -259,7 +260,7 @@
 <div class="root">
   <canvas bind:this={canvas}></canvas>
 
-  {#if gcard && !ask}<Guide card={gcard} onnext={guideNext} onshow={guideShow} />{/if}
+  {#if gcard && !ask}<Guide card={gcard} onnext={guideNext} onshow={guideShow} onclose={endTurn} />{/if}
   {#if tip && !sheet}
     <div class="tip" role="status"><span>{(t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
   {/if}
@@ -301,7 +302,7 @@
         <h2>{t.table.clockTitle}</h2>
         <div class="row"><span>{t.table.turn}</span><b>{S?.turn}</b></div>
         <div class="row"><span>{t.table.deadline}</span><b>{left || '—'}</b></div>
-        <button class="big" disabled={busy} onclick={endTurn}>{busy ? t.table.marching : t.table.closeTurn}</button>
+        {#if !script}<button class="big" disabled={busy} onclick={endTurn}>{busy ? t.table.marching : t.table.closeTurn}</button>{/if}
         <button class="again" disabled={busy || !marched} onclick={replay}>{marched ? t.table.replay : t.table.noReplay}</button>
         {#if prof.restart !== false}<button class="small" disabled={busy} onclick={restart}>{t.table.restart}</button>{/if}
       {/if}

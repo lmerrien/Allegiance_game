@@ -5,7 +5,7 @@
   import type { GuideCard } from '../lib/guide';
   const t = T();
 
-  let { card, onnext, onshow }: { card: GuideCard; onnext: () => void; onshow: (who: 'foe' | 'ally' | 'drawer') => void } = $props();
+  let { card, onnext, onshow, onclose }: { card: GuideCard; onnext: () => void; onshow: (who: 'foe' | 'ally' | 'drawer') => void; onclose: () => void } = $props();
 
   let folded = $state(false);
   let lastId = '';
@@ -27,10 +27,11 @@
       </div>
     {/if}
     {#if card.id === 'playing'}<div class="sand" aria-hidden="true"></div>{/if}
-    {#if card.next || card.show}
+    {#if card.next || card.show || card.close}
       <div class="acts">
         {#if card.show}<button class="ink" onclick={() => onshow(card.show!)}>{t.guide.showMe}</button>{/if}
         {#if card.next}<button class="wax" onclick={onnext}>{card.next}</button>{/if}
+        {#if card.close}<button class="wax" onclick={onclose}>{t.table.closeTurn}</button>{/if}
       </div>
     {/if}
   </section>
