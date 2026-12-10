@@ -70,8 +70,7 @@ Le profil nomme un scénario (`script: 'essex'`). L'invité est le baron d'Essex
 L'histoire vit dans l'état de la partie (`state.script`: `phase`, `t` = tours dans la phase, `run`, `cast`), le serveur la fait avancer à chaque résolution:
 Un combat d'une armée contre une, puis un allié:
 `march` (tour 12: une armée du Wiltshire (V4) près de la frontière marche sur le château d'Essex; une armée d'Essex (U4) est entre les deux, l'invité doit la choisir et la faire marcher pour bloquer; le même tour, une armée du Sussex (c4), à la pointe de sa frontière nord, lève la bannière d'Essex) →
-`block` (seulement si l'invité n'a pas arrêté l'invasion au premier tour; le Sussex attend, 3 tours au plus) →
-`rescue` (l'armée du Wiltshire est tenue, 1 contre 1: le Sussex, sous la bannière d'Essex, marche sur elle; 2 contre 1 la repousse; fini quand elle est détruite ou à 1 d dans ses terres, le Sussex ayant rejoint le combat) →
+`rescue` (dès le tour 2, que l'invasion ait été arrêtée ou non: le Sussex, sous la bannière d'Essex, marche sur elle; 2 contre 1 la repousse; fini quand elle est détruite ou à 1 d dans ses terres, le Sussex ayant rejoint le combat) →
 `claim` (l'armée du Wiltshire se replie, le Sussex rentre; l'invité réclame une terre du Wiltshire) → `done` (l'Essex tient ½ d² de l'ancienne terre du Wiltshire).
 Parcours simulé: 5 tours (T12 à T16), 3 à 4 minutes.
 - Les autres royaumes à moins de 17 d de la scène ne bougent pas; les autres font leur pas au hasard.
