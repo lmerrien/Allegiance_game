@@ -3,7 +3,7 @@
 // (selection, orders given), so a reload lands on the right card. Text lives in i18n (t.guide).
 import { t as T } from './i18n';
 
-export type GuideId = 'select' | 'drag' | 'all' | 'close' | 'playing' | 'replay' | 'block' | 'rescue' | 'retreat' | 'claim' | 'claimClose' | 'claiming' | 'done';
+export type GuideId = 'select' | 'drag' | 'close' | 'playing' | 'replay' | 'block' | 'rescue' | 'claim' | 'claimClose' | 'claiming' | 'done';
 export interface GuideCard {
   id: GuideId;
   title: string;
@@ -17,7 +17,7 @@ export interface GuideIn {
   phase: string; t: number; forced: boolean;
   selected: number;                // own armies selected now
   moves: number;                   // own armies with a march ordered this turn
-  armies: number;                  // own armies
+  armies: number;                  // own armies (the demo asks for a single march: the nearest army blocks the invader)
   claimOrdered: boolean;           // a claim is in this turn's orders
   claimStanding: boolean;          // a claim of ours is under way on the board
   busy: boolean;                   // the turn is being played
@@ -30,18 +30,18 @@ export function guideCard(g: GuideIn): GuideCard | null {
   if (g.busy) return c('playing');
   switch (g.phase) {
     case 'march':
-      if (g.moves >= g.armies) return c('close', { beckon: 'clock' });
-      if (g.moves > 0) return c('all', { progress: [g.moves, g.armies] });
-      if (g.selected > 0 || g.selectedOnce) return c('drag');
-      return c('select');
+      if (g.moves >= 1) return c('close', { beckon: 'clock', show: 'foe' });
+      return g.selected > 0 || g.selectedOnce ? c('drag', { show: 'foe' }) : c('select', { show: 'foe' });
     case 'block': {
       if (!g.seen('replay')) return c('replay', { next: t.next, beckon: 'clock' });
       const k = c('block', { show: 'foe' });
       if (g.t >= 2) k.lines.push(t.blockHint);
       return k;
     }
-    case 'rescue': { const k = c('rescue', { show: 'ally' }); if (g.forced) k.lines[0] = t.rescueForced; return k; }
-    case 'retreat': return c('retreat', { show: 'foe' });
+    case 'rescue': {
+      if (!g.seen('replay')) return c('replay', { next: t.next, beckon: 'clock' });
+      const k = c('rescue', { show: 'ally' }); if (g.forced) k.lines[0] = t.rescueForced; return k;
+    }
     case 'claim':
       if (g.claimStanding && !g.claimOrdered) return c('claiming');
       if (g.claimOrdered) return c('claimClose');
@@ -54,7 +54,7 @@ export function guideCard(g: GuideIn): GuideCard | null {
 /** What the guide holds back at this point: chips (greyed, with the reason) and drawer props (greyed). */
 export function guideLocks(g: GuideIn): { chips: { banner?: string; claim?: string }; props: 'all' | 'allButClock' | 'none' } {
   const t = T().guide;
-  if (g.phase === 'march') return { chips: { banner: t.notYet, claim: t.notYet }, props: g.moves >= g.armies ? 'allButClock' : 'all' };
-  if (g.phase === 'block' || g.phase === 'rescue' || g.phase === 'retreat') return { chips: { claim: t.claimLater }, props: 'none' };
+  if (g.phase === 'march') return { chips: { banner: t.notYet, claim: t.notYet }, props: g.moves >= 1 ? 'allButClock' : 'all' };
+  if (g.phase === 'block' || g.phase === 'rescue') return { chips: { claim: t.claimLater }, props: 'none' };
   return { chips: {}, props: 'none' };
 }
