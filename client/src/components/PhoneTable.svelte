@@ -14,7 +14,7 @@
   import { profile, can } from '../lib/profile';
   const t = T();
 
-  let { seat, token, intro = false }: { seat: string; token: string; intro?: boolean } = $props();
+  let { seat, token, intro = false, hold = null, onReady }: { seat: string; token: string; intro?: boolean; hold?: Promise<void> | null; onReady?: (map: MapView) => void } = $props();   // hold: the opening cinematic; the zoom to the castle waits for it
 
   type Prop = 'book' | 'scroll' | 'pile' | 'clock' | 'chest';
   // The profile (lib/profiles.js on the server) says which props the drawer shows: on, greyed out (not built yet, not tappable) or hidden.
@@ -170,6 +170,8 @@
     await map.loadTiles();
     if (zoomIn) map.overview();           // again, now that the world size (WD) is known
     await load();
+    onReady?.(map);                       // the cinematic takes its table picture from here
+    if (hold) await hold;                 // ... and hands over when its last frame (the whole-map view) is on screen
     if (zoomIn) map.intro(3600, 26); else map.centreOnSeat(26);
     setTimeout(() => showTip('pick'), zoomIn ? 4000 : 800);
     timer = window.setInterval(() => (now = Date.now()), 15000);

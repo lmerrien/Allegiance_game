@@ -5,12 +5,32 @@
   import { onMount } from 'svelte';
   import Splash from './components/Splash.svelte';
   import PhoneTable from './components/PhoneTable.svelte';
+  import Intro from './components/Intro.svelte';
+  import type { MapView } from './map/MapView';
   import { api } from './lib/api';
   import { currentLayout, type Layout } from './lib/device';
-  import { loadProfile } from './lib/profile';
+  import { loadProfile, profile } from './lib/profile';
 
   let ready = $state(false);
   let phone = $state<{ seat: string; token: string; intro: boolean } | null>(null);
+
+  // Opening cinematic (profile `cinematic`, phone only): plays over the phone table while it loads; the table's own zoom to the
+  // player's castle waits for it (`hold`). Not on a reload (the address no longer says `intro`), not with ?cine=0, not with reduced motion.
+  let cine = $state(false);
+  let hold: Promise<void> | null = $state(null);
+  let release = () => {};
+  let tableReady: Promise<MapView> | null = null;
+  let tableUp = (_m: MapView) => {};
+  function startCine() {
+    hold = new Promise<void>((r) => (release = r));
+    tableReady = new Promise<MapView>((r) => (tableUp = r));
+    cine = true;
+  }
+  const wantsCine = () => {
+    const p = profile();
+    return !!p.cinematic && p.zoom !== false && new URLSearchParams(location.search).get('cine') !== '0'
+      && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  };
 
   const toTable = (query: string) => location.replace('/table.html' + query);
 
@@ -35,6 +55,7 @@
   function enter(seat: string, token: string, layout: Layout) {
     if (layout === 'phone') {                         // la table du téléphone vit dans cette page; l'adresse permet de recharger
       history.replaceState(null, '', '?' + new URLSearchParams({ seat, token, layout }).toString());
+      if (wantsCine()) startCine();
       ready = false; phone = { seat, token, intro: true }; return;
     }
     toTable('?' + new URLSearchParams({ seat, token, intro: '1', layout }).toString());
@@ -42,7 +63,8 @@
 </script>
 
 {#if phone}
-  <PhoneTable seat={phone.seat} token={phone.token} intro={phone.intro} />
+  <PhoneTable seat={phone.seat} token={phone.token} intro={phone.intro} {hold} onReady={tableUp} />
+  {#if cine && tableReady}<Intro ready={tableReady} onDone={() => { cine = false; release(); }} />{/if}
 {:else if ready}
   <Splash onEnter={enter} />
 {/if}

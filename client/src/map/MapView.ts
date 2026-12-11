@@ -209,6 +209,21 @@ export class MapView {
    *  pour que la carte ne montre pas d'abord un gros plan du coin haut-gauche (la vue par défaut). */
   overview() { this.view.s = 1e-6; this.view.x = 0; this.view.y = 0; this.clamp(); this.schedule(); }
 
+  /** The whole world as a square picture (tiles, realms, pieces), drawn with the normal code on a spare canvas: the table texture of the opening cinematic. */
+  private snapping = false;
+  snapshot(px = 2048): HTMLCanvasElement {
+    const cv = document.createElement('canvas'); cv.width = cv.height = px;
+    const keep = { canvas: this.canvas, ctx: this.ctx, cw: this.cw, ch: this.ch, dpr: this.dpr, view: this.view, stacks: this.stacks };
+    this.canvas = cv; this.ctx = cv.getContext('2d')!; this.cw = this.ch = px; this.dpr = 1; this.view = { s: px / this.WD, x: 0, y: 0 };
+    this.snapping = true;
+    try { this.draw(); } finally {
+      this.snapping = false;
+      this.canvas = keep.canvas; this.ctx = keep.ctx; this.cw = keep.cw; this.ch = keep.ch; this.dpr = keep.dpr; this.view = keep.view; this.stacks = keep.stacks;
+      this.labels = null; this.schedule();
+    }
+    return cv;
+  }
+
   /** Zoom d'ouverture: du monde entier jusqu'au château du joueur. */
   intro(T = 3600, s1 = 26) {
     const c = this.homeCentre();
@@ -949,6 +964,7 @@ export class MapView {
     this.drawClaims();
     this.drawPieces();
     this.drawOrderMarks();
+    if (this.snapping) return;                          // the cinematic's table picture: the map itself, none of the controls
     this.drawDrops();
     this.drawRing();
     this.drawAllegiance();
