@@ -5,6 +5,8 @@
   import Parchment from './Parchment.svelte';
   import TreasuryDoc from './TreasuryDoc.svelte';
   import PaperCard from './PaperCard.svelte';
+  import Guide from './Guide.svelte';
+  import { guideCard, guideLocks, type GuideIn } from '../lib/guide';
   import LettersDoc, { type LetterView } from './LettersDoc.svelte';
   import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter } from '../lib/api';
   import { MapView, hue, hueDeg, type Ask } from '../map/MapView';
@@ -22,9 +24,9 @@
   const PROPS: { id: Prop; img: string; label: string }[] = (['book', 'scroll', 'pile', 'clock', 'chest'] as Prop[])
     .filter((id) => prof.props?.[id] !== 'hidden')
     .map((id) => ({ id, img: id === 'pile' && can('letters') ? 'letters' : id, label: id === 'pile' && can('letters') ? t.letters.title : t.table.props[id] }));
-  const UNBUILT = new Set<Prop>(PROPS.map((p) => p.id).filter((id) => prof.props?.[id] === 'grey'));
+  const GREY = PROPS.map((p) => p.id).filter((id) => prof.props?.[id] === 'grey');
   // Dispatches (profile feature `letters`): what is open in the sheet is kept when the sheet is lowered to look at the map.
-  const mail = can('letters') && !UNBUILT.has('pile');
+  const mail = can('letters') && !GREY.includes('pile');
   let letters = $state<Letter[]>([]);
   let lv = $state<LetterView>({ mode: 'list', other: '' });
   const unread = $derived(letters.filter((l) => l.to === seat && !l.read));
@@ -134,6 +136,58 @@
   });
   const moveOrders = $derived(orders.filter((o) => o.op === 'move'));
 
+  // ---------- the guide of a scripted demo (lib/guide.ts; the story itself is played by the server, lib/scenario.js) ----------
+  const script = $derived(S?.state?.script as { name: string; run: string; phase: string; t: number; forced?: boolean; cast?: { me: string; foe: string; ally: string; meArmy?: string; foeArmy?: string } } | undefined);
+  let guideReady = $state(false);                 // after the opening zoom
+  let selCount = $state(0);
+  let seenTick = $state(0);                       // bumps when an information card is closed
+  const seenKey = (id: string) => `allegiance.guide.${script?.run}.${id}`;
+  const seen = (id: string) => { void seenTick; try { return !!localStorage.getItem(seenKey(id)); } catch { return false; } };
+  const markSeen = (id: string) => { try { localStorage.setItem(seenKey(id), '1'); } catch { /* stockage indisponible */ } seenTick++; };
+  const guideIn = $derived.by((): GuideIn | null => {
+    if (!script || !S) return null;
+    const mine = S.state.discs.filter((d: any) => d.owner === seat);
+    return {
+      phase: script.phase, t: script.t || 0, selected: selCount, armies: mine.length,
+      // armies in the line: those with a march ordered this turn, and the one that already holds the first invader
+      lined: new Set([script.cast?.meArmy || 'U4', ...orders.filter((o) => o.op === 'move').map((o) => o.army)].filter((n) => mine.some((d: any) => d.name === n))).size,
+      meMoved: orders.some((o) => o.op === 'move' && o.army === (script.cast?.meArmy || 'U4')),
+      moves: new Set(orders.filter((o) => o.op === 'move' && mine.some((d: any) => d.name === o.army)).map((o) => o.army)).size,
+      busy, seen, selectedOnce: seen('selected'),
+    };
+  });
+  const gcard = $derived(guideIn && guideReady ? guideCard(guideIn) : null);
+  const glocks = $derived(guideIn ? guideLocks(guideIn) : null);
+  // The Close-the-turn button of a scripted demo: drawn at the top right from the first time the guide asks for it, and kept for the rest of the demo.
+  const endBtn = $derived(!!script && guideReady && (seen('closeShown') || !!gcard?.close));
+  $effect(() => { if (script && gcard?.close && !seen('closeShown')) markSeen('closeShown'); });
+  const UNBUILT = $derived(new Set<Prop>([...GREY, ...PROPS.map((p) => p.id).filter((id) =>
+    glocks?.props === 'all' || (glocks?.props === 'allButClock' && id !== 'clock'))]));
+  $effect(() => { map?.setLocks(glocks?.chips ?? {}); });
+  $effect(() => { if (selCount > 0 && script && !seen('selected')) markSeen('selected'); });
+  $effect(() => { if (script?.phase === 'march' && guideIn && guideIn.moves >= 1 && selCount === 0 && !seen('practice')) markSeen('practice'); });   // a march ordered and the army let go: the gesture is learnt
+  // The camera follows the story: it goes where the card points when the card appears.
+  const armyAt = (name?: string, owner?: string): [number, number] | null => { const d = (S?.state.discs || []).find((a: any) => a.name === name && (!owner || a.owner === owner)); return d ? [d.x / 34, d.y / 34] : null; };
+  let looked = '';
+  $effect(() => {
+    const id = gcard?.id, look = gcard?.look; if (!id || !look || id === looked || !map || !script) return;
+    looked = id;
+    const cast = script.cast || ({} as any), mine = (S?.state.discs || []).filter((a: any) => a.owner === seat && a.name !== (cast.meArmy || 'U4'));
+    if (look === 'front') {                          // both lines of armies at once, kept below the card
+      const f = (S?.state.discs || []).filter((d: any) => d.owner === seat || d.owner === cast.foe);
+      if (!f.length) return;
+      const xs = f.map((d: any) => d.x / 34), ys = f.map((d: any) => d.y / 34);
+      open = false; sheet = null; map.flyTo((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2 - 3, 28);
+      return;
+    }
+    const south = mine.sort((a: any, b: any) => b.y - a.y)[0];
+    const p = look === 'south' ? (south ? [south.x / 34, south.y / 34] as [number, number] : null) : look === 'foe' ? armyAt(cast.foeArmy || 'V4') : armyAt(cast.meArmy || 'U4');
+    if (p) { open = false; sheet = null; map.flyTo(p[0], p[1], 30); }
+  });
+  $effect(() => { if (UNBUILT.has(sheet as Prop)) sheet = null; });
+  function guideNext() { if (gcard) markSeen(gcard.id); }
+  function guideShow() { sheet = null; open = true; }   // "Show me" on the replay card: opens the drawer, where the hourglass is
+
   function badge(p: Prop): number { return p === 'scroll' ? orders.length : p === 'pile' && mail ? unread.length : 0; }
 
   function persist(list: Order[]) {
@@ -164,6 +218,7 @@
       onAsk: (a) => (ask = a),
       onHint: showHint,
       onWrite: writeTo,
+      onSelect: (a) => (selCount = a.filter((n) => S?.state.discs.some((d: any) => d.name === n && d.owner === seat)).length),
     });
     if (new URLSearchParams(location.search).has('debug')) (window as any).__mv = map;   // test hook (?debug)
     if (zoomIn) map.overview();           // start on the whole world, not the default close-up, while tiles and state load
@@ -172,6 +227,7 @@
     await load();
     if (zoomIn) map.intro(3600, 26); else map.centreOnSeat(26);
     setTimeout(() => showTip('pick'), zoomIn ? 4000 : 800);
+    setTimeout(() => (guideReady = true), zoomIn ? 3800 : 400);
     timer = window.setInterval(() => (now = Date.now()), 15000);
     await pollNotices(); noteTimer = window.setInterval(pollNotices, 6000);
     document.addEventListener('visibilitychange', onVisible);
@@ -200,6 +256,7 @@
   }
   async function endTurn() {
     if (busy) return; busy = true; status = t.table.marching;
+    if (script) { sheet = null; open = false; }
     const from = S?.turn ?? 0;
     try {
       clearTimeout(saveT); await api.sendOrders(seat, token, orders, S?.turn);
@@ -223,6 +280,7 @@
 <div class="root">
   <canvas bind:this={canvas}></canvas>
 
+  {#if gcard && !ask}<Guide card={gcard} onnext={guideNext} onshow={guideShow} lowered={endBtn} />{/if}
   {#if tip && !sheet}
     <div class="tip" role="status"><span>{(t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
   {/if}
@@ -231,7 +289,7 @@
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
   {/if}
   {#if status && !busy}<div class="status">{status}</div>{/if}
-  {#if prof.endButton && !busy && !sheet && !ask}
+  {#if (script ? endBtn : prof.endButton && !sheet) && !busy && !ask}
     <button class="endbtn" onclick={endTurn} aria-label={t.table.closeTurn}>
       <svg viewBox="0 0 40 56" width="14" height="20" aria-hidden="true"><path class="g" d="M9 4c0 14 9 16 11 24-2 8-11 10-11 24M31 4c0 14-9 16-11 24 2 8 11 10 11 24M5 4h30M5 52h30" /><path class="s" d="M11 7c0 9 6 12 9 19 3-7 9-10 9-19z" /></svg>
       {t.table.closeTurn}
@@ -283,7 +341,7 @@
         <h2>{t.table.clockTitle}</h2>
         <div class="row"><span>{t.table.turn}</span><b>{S?.turn}</b></div>
         <div class="row"><span>{t.table.deadline}</span><b>{left || '—'}</b></div>
-        <button class="big" disabled={busy} onclick={endTurn}>{busy ? t.table.marching : t.table.closeTurn}</button>
+        {#if !script}<button class="big" disabled={busy} onclick={endTurn}>{busy ? t.table.marching : t.table.closeTurn}</button>{/if}
         <button class="again" disabled={busy || !marched} onclick={replay}>{marched ? t.table.replay : t.table.noReplay}</button>
         {#if prof.restart !== false}<button class="small" disabled={busy} onclick={restart}>{t.table.restart}</button>{/if}
       {/if}
@@ -302,7 +360,7 @@
     </button>
     <div class="shelf">
       {#each PROPS as p}
-        <button class="prop" class:on={sheet === p.id} disabled={UNBUILT.has(p.id)} onclick={() => pick(p.id)}>
+        <button class="prop" class:on={sheet === p.id} class:beckon={gcard?.beckon === p.id && sheet !== p.id} disabled={UNBUILT.has(p.id)} onclick={() => pick(p.id)}>
           <span class="pimg">
             <img src={`/img/props/${p.img}.png`} alt="" draggable="false" />
             {#if p.id === 'pile' && mail && unread.length}<img class="sealArms" src={sealArms(unread[unread.length - 1].from)} alt="" />{/if}
@@ -357,6 +415,8 @@
   .prop img { max-width: 100%; max-height: 54px; object-fit: contain; filter: drop-shadow(0 3px 3px #000a); transition: transform .15s; }
   .prop.on img, .prop:active img { transform: translateY(-5px) scale(1.06); }
   .prop:disabled { cursor: default; }
+  .prop.beckon img { animation: beckon 1.4s ease-in-out infinite; }   /* the guide points at this prop */
+  @keyframes beckon { 0%, 100% { transform: none; filter: drop-shadow(0 3px 3px #000a); } 50% { transform: translateY(-7px) scale(1.08); filter: drop-shadow(0 0 9px #f3d98a) drop-shadow(0 3px 3px #000a); } }
   .prop:disabled img { filter: grayscale(1) brightness(.8) drop-shadow(0 3px 3px #000a); opacity: .45; transform: none; }
   .prop:disabled .l { opacity: .45; }
   .prop .l { font: 600 13px var(--title); letter-spacing: .2px; margin-top: 4px; text-shadow: 0 1px 2px #000; white-space: nowrap; }

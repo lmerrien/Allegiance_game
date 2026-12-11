@@ -19,7 +19,7 @@
     const q = new URLSearchParams(location.search);
     // Lien de joueur d'une vraie partie (?seat=…&token=…): directement à la table.
     if (q.get('seat') && q.get('token')) {
-      const layout = (q.get('layout') as Layout | null) ?? currentLayout();
+      const layout = prof.layout ?? (q.get('layout') as Layout | null) ?? currentLayout();   // a profile may fix the layout (guided demo: phone)
       if (layout === 'phone') { phone = { seat: q.get('seat')!, token: q.get('token')!, intro: !!q.get('intro') }; return; }
       return toTable(location.search);
     }
@@ -27,7 +27,7 @@
     try { demo = (await api.demo.info()).demo; } catch { /* serveur injoignable: on montre quand même l'écran-titre */ demo = true; }
     if (!demo) return toTable(location.search);     // pas de démo: la table en spectateur
     if (!prof.splash) {                              // profile without a title screen: straight to the table
-      try { const s = await api.demo.start(); return enter(s.seat, s.token, currentLayout()); } catch { /* on montre l'écran-titre, qui dira l'erreur */ }
+      try { const s = await api.demo.start(); return enter(s.seat, s.token, prof.layout ?? currentLayout()); } catch { /* on montre l'écran-titre, qui dira l'erreur */ }
     }
     ready = true;
   });
