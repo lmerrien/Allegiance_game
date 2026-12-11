@@ -18,7 +18,7 @@ export interface Pledge { id: number; from: string; to: string; tid: string }
 export type Feature = 'banner' | 'claim' | 'build' | 'disband' | 'lower' | 'pledge' | 'letters';
 export type PropLook = 'on' | 'grey' | 'hidden';
 export interface Profile {
-  name: 'demo' | 'test' | 'game'; label: string | null; splash: 'demo' | 'test' | null; zoom: boolean; tips: boolean; restart: boolean; endButton?: boolean;
+  name: 'demo' | 'test' | 'game'; label: string | null; splash: 'demo' | 'test' | null; zoom: boolean; cinematic?: boolean; tips: boolean; restart: boolean; endButton?: boolean;
   script?: string | null; layout?: 'phone' | 'table' | null;   // a scripted demo (lib/scenario.js) and a layout the profile fixes
   features: Record<Feature, boolean>; props: Record<'book' | 'scroll' | 'pile' | 'clock' | 'chest', PropLook>;
 }
