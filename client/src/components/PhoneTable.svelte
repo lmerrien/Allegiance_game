@@ -137,7 +137,7 @@
   const moveOrders = $derived(orders.filter((o) => o.op === 'move'));
 
   // ---------- the guide of a scripted demo (lib/guide.ts; the story itself is played by the server, lib/scenario.js) ----------
-  const script = $derived(S?.state?.script as { name: string; run: string; phase: string; t: number; forced?: boolean; cast?: { me: string; foe: string; ally: string; meArmy?: string; foeArmy?: string } } | undefined);
+  const script = $derived(S?.state?.script as { name: string; run: string; phase: string; t: number; forced?: boolean; cast?: { me: string; foe: string; ally: string; meArmy?: string; foeArmy?: string; ally?: string } } | undefined);
   let guideReady = $state(false);                 // after the opening zoom
   let selCount = $state(0);
   let seenTick = $state(0);                       // bumps when an information card is closed
@@ -150,7 +150,7 @@
     return {
       phase: script.phase, t: script.t || 0, selected: selCount, armies: mine.length,
       // armies in the line: those with a march ordered this turn, and the one that already holds the first invader
-      lined: new Set([script.cast?.meArmy || 'U4', ...orders.filter((o) => o.op === 'move').map((o) => o.army)].filter((n) => mine.some((d: any) => d.name === n))).size,
+      lined: new Set([...(script.phase === 'muster' ? mine.filter((u: any) => S!.state.discs.some((f: any) => f.owner === script.cast?.foe && Math.hypot(u.x - f.x, u.y - f.y) < 35.5)).map((u: any) => u.name) : []), ...orders.filter((o) => o.op === 'move').map((o) => o.army)].filter((n) => mine.some((d: any) => d.name === n))).size,
       meMoved: orders.some((o) => o.op === 'move' && o.army === (script.cast?.meArmy || 'U4')),
       moves: new Set(orders.filter((o) => o.op === 'move' && mine.some((d: any) => d.name === o.army)).map((o) => o.army)).size,
       busy, seen, selectedOnce: seen('selected'),
@@ -173,8 +173,13 @@
     const id = gcard?.id, look = gcard?.look; if (!id || !look || id === looked || !map || !script) return;
     looked = id;
     const cast = script.cast || ({} as any), mine = (S?.state.discs || []).filter((a: any) => a.owner === seat && a.name !== (cast.meArmy || 'U4'));
+    if (look === 'ally') {                           // Sussex's castle, with the front in the corner of the view
+      const c = (S?.state.structures || []).find((b: any) => b.owner === cast.ally && (b.kind === 'castle' || b.kind === 'capital'));
+      if (c) { open = false; sheet = null; map.flyTo(c.x / 34, c.y / 34 - 2, 24); }
+      return;
+    }
     if (look === 'front') {                          // both lines of armies at once, kept below the card
-      const f = (S?.state.discs || []).filter((d: any) => d.owner === seat || d.owner === cast.foe);
+      const f = (S?.state.discs || []).filter((d: any) => d.owner === seat || d.owner === cast.foe || d.flag === seat);
       if (!f.length) return;
       const xs = f.map((d: any) => d.x / 34), ys = f.map((d: any) => d.y / 34);
       open = false; sheet = null; map.flyTo((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2 - 3, 28);
@@ -185,8 +190,21 @@
     if (p) { open = false; sheet = null; map.flyTo(p[0], p[1], 30); }
   });
   $effect(() => { if (UNBUILT.has(sheet as Prop)) sheet = null; });
+  // The letter the guide asks for is already written (kept as the draft for Sussex); the guest only presses Send.
+  $effect(() => {
+    if (gcard?.id !== 'ask' || !script?.cast?.ally || seen('drafted')) return;
+    try { localStorage.setItem(`allegiance.draft.${seat}.${script.cast.ally}.0`, JSON.stringify({ title: t.guide.letterTitle, text: t.guide.letterText })); } catch { /* storage unavailable */ }
+    markSeen('drafted');
+  });
   function guideNext() { if (gcard) markSeen(gcard.id); }
-  function guideShow() { sheet = null; open = true; }   // "Show me" on the replay card: opens the drawer, where the hourglass is
+  function guideShow(what: 'drawer' | 'free') {
+    if (what === 'drawer') { sheet = null; open = true; return; }
+    // "Show me" on the card that asks for more armies: the Wiltshire army that none of ours faces yet
+    const ds = S?.state.discs || [], cast = script?.cast, mine = ds.filter((d: any) => d.owner === seat);
+    const free = ds.filter((d: any) => d.owner === cast?.foe && !mine.some((u: any) => Math.hypot(u.x - d.x, u.y - d.y) < 35.5));
+    const f = free.find((d: any) => !orders.some((o) => o.op === 'move' && mine.some((u: any) => u.name === o.army && Math.hypot((o.x ?? 0) - d.x / 34, (o.y ?? 0) - d.y / 34) < 1.6))) || free[0];
+    if (f && map) { open = false; sheet = null; map.flyTo(f.x / 34, f.y / 34, 34); }
+  }
 
   function badge(p: Prop): number { return p === 'scroll' ? orders.length : p === 'pile' && mail ? unread.length : 0; }
 
@@ -280,7 +298,7 @@
 <div class="root">
   <canvas bind:this={canvas}></canvas>
 
-  {#if gcard && !ask}<Guide card={gcard} onnext={guideNext} onshow={guideShow} lowered={endBtn} />{/if}
+  {#if gcard && !ask && sheet !== 'pile'}<Guide card={gcard} onnext={guideNext} onshow={guideShow} lowered={endBtn} />{/if}
   {#if tip && !sheet}
     <div class="tip" role="status"><span>{(t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
   {/if}
@@ -289,7 +307,7 @@
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
   {/if}
   {#if status && !busy}<div class="status">{status}</div>{/if}
-  {#if (script ? endBtn : prof.endButton && !sheet) && !busy && !ask}
+  {#if (script ? endBtn && gcard?.id !== 'ask' : prof.endButton && !sheet) && !busy && !ask}
     <button class="endbtn" onclick={endTurn} aria-label={t.table.closeTurn}>
       <svg viewBox="0 0 40 56" width="14" height="20" aria-hidden="true"><path class="g" d="M9 4c0 14 9 16 11 24-2 8-11 10-11 24M31 4c0 14-9 16-11 24 2 8 11 10 11 24M5 4h30M5 52h30" /><path class="s" d="M11 7c0 9 6 12 9 19 3-7 9-10 9-19z" /></svg>
       {t.table.closeTurn}
@@ -313,7 +331,7 @@
       <TreasuryDoc {seat} {token} {orders} turn={S?.turn} onready={() => (chestReady = true)} />
     </Parchment>
   {:else if sheet === 'pile' && mail}
-    <LettersDoc {seat} {token} state={S?.state} {keys} {letters} bind:view={lv} onletters={(l) => (letters = l)} onpick={pickRecipient} onclose={() => (sheet = null)} />
+    <LettersDoc {seat} {token} state={S?.state} {keys} {letters} bind:view={lv} onletters={(l) => { letters = l; if (script) void load(false); }} onpick={pickRecipient} onclose={() => (sheet = null)} />
   {:else if sheet}
     <div class="sheet" role="dialog">
       <button class="x" aria-label={t.table.closeSheet} onclick={() => (sheet = null)}>×</button>

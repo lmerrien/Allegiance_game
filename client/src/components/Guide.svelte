@@ -5,7 +5,7 @@
   import type { GuideCard } from '../lib/guide';
   const t = T();
 
-  let { card, onnext, onshow, lowered = false }: { card: GuideCard; onnext: () => void; onshow: () => void; lowered?: boolean } = $props();   // lowered: the table's own Close-the-turn button sits at the top right, the guide steps below it
+  let { card, onnext, onshow, lowered = false }: { card: GuideCard; onnext: () => void; onshow: (what: 'drawer' | 'free') => void; lowered?: boolean } = $props();   // lowered: the table's own Close-the-turn button sits at the top right, the guide steps below it
 
   let folded = $state(false);
   let lastId = '';
@@ -28,7 +28,7 @@
     {/if}
     {#if card.next || card.show}
       <div class="acts">
-        {#if card.show}<button class="ink" onclick={onshow}>{t.guide.showMe}</button>{/if}
+        {#if card.show}<button class="ink" onclick={() => onshow(card.show!)}>{t.guide.showMe}</button>{/if}
         {#if card.next}<button class="wax" onclick={onnext}>{card.next}</button>{/if}
       </div>
     {/if}

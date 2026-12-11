@@ -3,16 +3,17 @@
 // (selection, orders given), so a reload lands on the right card. Text lives in i18n (t.guide).
 import { t as T } from './i18n';
 
-export type GuideId = 'select' | 'drag' | 'deselect' | 'threat' | 'block' | 'close' | 'replay' | 'muster' | 'closeLine' | 'again';
+export type GuideId = 'select' | 'drag' | 'deselect' | 'threat' | 'block' | 'close' | 'replay' | 'muster' | 'again' | 'closeLine'
+  | 'outnumbered' | 'ask' | 'answer' | 'help' | 'push' | 'pushClose' | 'won';
 export interface GuideCard {
   id: GuideId;
   title: string;
   lines: string[];
   progress?: [number, number];     // e.g. 2 of 4 armies in the line
   next?: string;                   // a button that closes this card (an information card)
-  show?: 'drawer';                 // a "Show me" button: opens the drawer
-  look?: 'south' | 'foe' | 'blocker' | 'front'; // where the camera goes when this card appears
-  beckon?: 'clock';                // the drawer prop to draw the eye to
+  show?: 'drawer' | 'free';        // a "Show me" button: opens the drawer, or goes to the Wiltshire army nobody faces yet
+  look?: 'south' | 'foe' | 'blocker' | 'front' | 'ally'; // where the camera goes when this card appears
+  beckon?: 'clock' | 'pile';       // the drawer prop to draw the eye to
   close?: boolean;                 // this card asks to close the turn (the table then draws its button, top right)
 }
 export interface GuideIn {
@@ -21,7 +22,7 @@ export interface GuideIn {
   selected: number;                // own armies selected now
   moves: number;                   // own armies with a march ordered this turn
   armies: number;                  // own armies
-  lined: number;                   // own armies in the line: ordered this turn, or already holding the first invader
+  lined: number;                   // own armies in the line (muster: ordered this turn, or already holding the first invader; push: ordered this turn)
   meMoved: boolean;                // the army that blocks the first invader has a march ordered
   busy: boolean;                   // the turn is being played
   seen: (id: string) => boolean;   // information cards already closed
@@ -40,12 +41,18 @@ export function guideCard(g: GuideIn): GuideCard | null {
       if (!g.seen('threat')) return c('threat', { next: t.next, look: 'foe' });
       if (!g.meMoved) return c('block', { look: 'blocker' });
       return c('close', { close: true });
-    case 'muster':                                                 // turn 2: all of Wiltshire marches, all of Essex bars the way
+    case 'muster':                                                 // all of Wiltshire marches, all of Essex bars the way
       if (!g.seen('replay')) return c('replay', { next: t.next, beckon: 'clock', show: 'drawer' });
-      if (g.t > 0) return c('again', { close: true });          // some of Wiltshire still advances
-      if (g.lined < g.armies) return c('muster', { look: 'front', progress: [g.lined, g.armies] });
-      return c('closeLine', { close: true });
-    default: return null;                                          // 'held' and after: the script stops here for now
+      if (g.lined >= g.armies) return c('closeLine', { close: true });
+      return g.t > 0 ? c('again', { show: 'free', look: 'front', progress: [g.lined, g.armies] }) : c('muster', { look: 'front', progress: [g.lined, g.armies] });
+    case 'held':                                                   // four against four: nobody pushes; Sussex is the way out
+      if (!g.seen('outnumbered')) return c('outnumbered', { next: t.next, look: 'front' });
+      return c('ask', { look: 'ally' });
+    case 'banner': return c('answer', { close: true, show: 'drawer', beckon: 'pile' });
+    case 'help': return c('help', { close: true, look: 'front' });
+    case 'push': return g.lined >= g.armies ? c('pushClose', { close: true }) : c('push', { look: 'front', progress: [g.lined, g.armies] });
+    case 'done': return g.seen('won') ? null : c('won', { next: t.closeCard, look: 'front' });
+    default: return null;
   }
 }
 
@@ -53,6 +60,5 @@ export function guideCard(g: GuideIn): GuideCard | null {
 export function guideLocks(g: GuideIn): { chips: { banner?: string; claim?: string }; props: 'all' | 'allButClock' | 'none' } {
   const t = T().guide;
   if (g.phase === 'march') return { chips: { banner: t.notYet, claim: t.notYet }, props: g.seen('practice') && g.seen('threat') && g.meMoved ? 'allButClock' : 'all' };
-  if (g.phase === 'muster') return { chips: { banner: t.notYet, claim: t.notYet }, props: 'none' };
-  return { chips: {}, props: 'none' };
+  return { chips: { banner: t.notYet, claim: t.notYet }, props: 'none' };
 }
