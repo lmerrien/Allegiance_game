@@ -9,7 +9,8 @@
   import { t as T } from '../lib/i18n';
   const t = T().letters;
 
-  export type LetterView = { mode: 'list' | 'thread' | 'write'; other: string };
+  // fromChip: the letter was started with the envelope chip on a castle, so sending it ends there and leaves the map.
+  export type LetterView = { mode: 'list' | 'thread' | 'write'; other: string; fromChip?: boolean };
   let { seat, token, state: game, keys, letters, view = $bindable(), onletters, onpick, onclose }:
     { seat: string; token: string; state: any; keys: string; letters: Letter[]; view: LetterView;
       onletters: (l: Letter[]) => void; onpick: () => void; onclose: () => void } = $props();
@@ -53,7 +54,7 @@
   let sending = $state(false), error = $state(''), sealed = $state<string | null>(null);
 
   async function send() {
-    const to = view.other, body = text.trim();
+    const to = view.other, body = text.trim(), fromChip = !!view.fromChip;
     if (!body || sending) return;
     sending = true; error = '';
     try {
@@ -61,7 +62,10 @@
       writeDraft(to, ''); text = ''; textFor = ''; navigator.vibrate?.(30);
       onletters(r.letters);
       sealed = to;                                                  // the letter is folded, sealed and leaves the table
-      setTimeout(() => { sealed = null; view = { mode: 'thread', other: to }; }, 1100);
+      setTimeout(() => {
+        sealed = null;
+        if (fromChip) { view = { mode: 'list', other: '' }; onclose(); } else view = { mode: 'thread', other: to };
+      }, 1100);
     } catch (e: any) { error = e instanceof NoAnswer ? T().table.noAnswer : t.failed + e.message; }
     finally { sending = false; }
   }

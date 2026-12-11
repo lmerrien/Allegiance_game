@@ -28,7 +28,7 @@
   let letters = $state<Letter[]>([]);
   let lv = $state<LetterView>({ mode: 'list', other: '' });
   const unread = $derived(letters.filter((l) => l.to === seat && !l.read));
-  function writeTo(realm: string) { lv = { mode: 'write', other: realm }; sheet = 'pile'; open = false; showHint(null); }
+  function writeTo(realm: string, fromChip: boolean) { lv = { mode: 'write', other: realm, fromChip }; sheet = 'pile'; open = false; showHint(null); }
   function pickRecipient() { sheet = null; open = false; lv = { mode: 'list', other: '' }; map?.pickRecipient(); }
   const sealArms = (k: string) => { const i = Math.max(0, keys.indexOf(k)); return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent((window as any).Pieces.armsSVG(i, hueDeg(i), 64)); };
   const zoomIn = intro && prof.zoom !== false;   // the test profile skips the opening zoom

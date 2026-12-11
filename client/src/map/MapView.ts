@@ -73,7 +73,7 @@ export interface MapOptions {
   onAsk?: (ask: Ask) => void;                       // an act awaits the written confirmation
   onTouchMap?: () => void;                          // premier geste sur la carte (pour ranger le tiroir)
   onHint?: (hint: 'pickLiege' | 'pickTitle' | 'startOwn' | 'pickRecipient' | null) => void;
-  onWrite?: (realm: string) => void;                // the envelope chip, or a castle picked for a new letter
+  onWrite?: (realm: string, fromChip: boolean) => void;   // the envelope chip, or a castle picked for a new letter
 }
 
 export class MapView {
@@ -695,7 +695,7 @@ export class MapView {
     if (bsel.owner !== me && !this.offering && !this.reading && !(this.sel.size && this.ringOpen) && can('letters')) {   // another player's castle: the envelope chip
       const side = bx + 46 > this.cw - CHIP_R - 4 ? -46 : 46, wx = bx + side, wy = by - 4, to = bsel.owner;   // beside the castle, under the title shields
       drawWriteChip(ctx, wx, wy);
-      this.hits.push({ x: wx, y: wy, r: CHIP_R + 7, act: () => { this.select(null); this.bsel = null; this.schedule(); this.opt.onWrite?.(to); } });
+      this.hits.push({ x: wx, y: wy, r: CHIP_R + 7, act: () => { this.select(null); this.bsel = null; this.schedule(); this.opt.onWrite?.(to, true); } });
     }
     if (!can('pledge')) { if (tids.length) this.drawTitles(tids, bx, above); return; }   // pledging closed in this profile: the titles, nothing to tap
     if (bsel.owner === me) {                            // my castle: the knight chip (an act), then, with several titles, which one
@@ -884,7 +884,7 @@ export class MapView {
     }
     if (this.addressing) {                           // looking for the recipient: a castle of another realm; anything else gives up
       const b = this.buildingAt(p); this.addressing = false; this.opt.onHint?.(null);
-      if (b && b.owner !== this.opt.seat) this.opt.onWrite?.(b.owner);
+      if (b && b.owner !== this.opt.seat) this.opt.onWrite?.(b.owner, false);
       return;
     }
     if (this.offering) {                             // looking for the liege: a castle of another realm; anything else gives up
