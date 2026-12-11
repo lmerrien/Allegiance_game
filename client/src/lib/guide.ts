@@ -4,7 +4,8 @@
 import { t as T } from './i18n';
 
 export type GuideId = 'select' | 'drag' | 'deselect' | 'threat' | 'block' | 'close' | 'replay' | 'muster' | 'again' | 'closeLine'
-  | 'outnumbered' | 'ask' | 'answer' | 'answerClose' | 'help' | 'push' | 'pushClose' | 'won';
+  | 'outnumbered' | 'ask' | 'answer' | 'answerClose' | 'help' | 'push' | 'pushClose' | 'retreat' | 'claim' | 'claimClose' | 'claiming'
+  | 'favour' | 'raise' | 'raiseClose' | 'won';
 export interface GuideCard {
   id: GuideId;
   title: string;
@@ -12,7 +13,7 @@ export interface GuideCard {
   progress?: [number, number];     // e.g. 2 of 4 armies in the line
   next?: string;                   // a button that closes this card (an information card)
   show?: 'drawer' | 'free';        // a "Show me" button: opens the drawer, or goes to the Wiltshire army nobody faces yet
-  look?: 'south' | 'foe' | 'blocker' | 'front' | 'ally'; // where the camera goes when this card appears
+  look?: 'south' | 'foe' | 'blocker' | 'front' | 'ally' | 'both'; // where the camera goes when this card appears
   beckon?: 'clock' | 'pile';       // the drawer prop to draw the eye to
   close?: boolean;                 // this card asks to close the turn (the table then draws its button, top right)
 }
@@ -25,6 +26,10 @@ export interface GuideIn {
   lined: number;                   // own armies in the line (muster: ordered this turn, or already holding the first invader; push: ordered this turn)
   meMoved: boolean;                // the army that blocks the first invader has a march ordered
   replied: boolean;                // the guest has opened Sussex's answer
+  replied2: boolean;               // ... and Sussex's second letter, asking for a favour
+  claimOrdered: boolean;           // a claim is in this turn's orders
+  claimStanding: boolean;          // a claim of ours is under way on the board
+  flagOrdered: boolean;            // a banner order is in this turn's orders
   busy: boolean;                   // the turn is being played
   seen: (id: string) => boolean;   // information cards already closed
   selectedOnce: boolean;           // the guest has selected an army at least once (the first card does not come back)
@@ -52,7 +57,15 @@ export function guideCard(g: GuideIn): GuideCard | null {
     case 'banner': return g.replied ? c('answerClose', { close: true }) : c('answer', { show: 'drawer', beckon: 'pile' });
     case 'help': return c('help', { close: true, look: 'front' });
     case 'push': return g.lined >= g.armies ? c('pushClose', { close: true }) : c('push', { look: 'front', progress: [g.lined, g.armies] });
-    case 'done': return g.seen('won') ? null : c('won', { next: t.closeCard, look: 'front' });
+    case 'retreat': return c('retreat', { close: true, look: 'front' });
+    case 'claim':
+      if (g.claimOrdered) return c('claimClose', { close: true });
+      if (g.claimStanding) return c('claiming', { close: true });
+      return c('claim', { look: 'front' });
+    case 'reciprocate':
+      if (!g.replied2) return c('favour', { show: 'drawer', beckon: 'pile' });
+      return g.flagOrdered ? c('raiseClose', { close: true }) : c('raise', { look: 'both' });
+    case 'done': return g.seen('won') ? null : c('won', { next: t.closeCard });
     default: return null;
   }
 }
@@ -61,5 +74,8 @@ export function guideCard(g: GuideIn): GuideCard | null {
 export function guideLocks(g: GuideIn): { chips: { banner?: string; claim?: string }; props: 'all' | 'allButClock' | 'none' } {
   const t = T().guide;
   if (g.phase === 'march') return { chips: { banner: t.notYet, claim: t.notYet }, props: g.seen('practice') && g.seen('threat') && g.meMoved ? 'allButClock' : 'all' };
-  return { chips: { banner: t.notYet, claim: t.notYet }, props: 'none' };
+  const chips: { banner?: string; claim?: string } = {};
+  if (g.phase !== 'reciprocate' && g.phase !== 'done') chips.banner = t.notYet;     // the banner is for the last step
+  if (g.phase !== 'claim') chips.claim = t.notYet;                                   // so is the claim
+  return { chips, props: 'none' };
 }

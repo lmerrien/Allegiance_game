@@ -144,6 +144,7 @@
   const seenKey = (id: string) => `allegiance.guide.${script?.run}.${id}`;
   const seen = (id: string) => { void seenTick; try { return !!localStorage.getItem(seenKey(id)); } catch { return false; } };
   const markSeen = (id: string) => { try { localStorage.setItem(seenKey(id), '1'); } catch { /* stockage indisponible */ } seenTick++; };
+  const allyLetters = $derived(letters.filter((l) => l.to === seat && l.from === script?.cast?.ally).sort((a, b) => a.id - b.id));
   const guideIn = $derived.by((): GuideIn | null => {
     if (!script || !S) return null;
     const mine = S.state.discs.filter((d: any) => d.owner === seat);
@@ -153,7 +154,9 @@
       lined: new Set([...(script.phase === 'muster' ? mine.filter((u: any) => S!.state.discs.some((f: any) => f.owner === script.cast?.foe && Math.hypot(u.x - f.x, u.y - f.y) < 35.5)).map((u: any) => u.name) : []), ...orders.filter((o) => o.op === 'move').map((o) => o.army)].filter((n) => mine.some((d: any) => d.name === n))).size,
       meMoved: orders.some((o) => o.op === 'move' && o.army === (script.cast?.meArmy || 'U4')),
       moves: new Set(orders.filter((o) => o.op === 'move' && mine.some((d: any) => d.name === o.army)).map((o) => o.army)).size,
-      replied: letters.some((l) => l.to === seat && l.from === script.cast?.ally && l.read), busy, seen, selectedOnce: seen('selected'),
+      replied: allyLetters[0]?.read === true, replied2: allyLetters[1]?.read === true,
+      claimOrdered: orders.some((o) => o.op === 'claim'), claimStanding: (S.state.claims || []).some((c: any) => mine.some((d: any) => d.id === c.armyId)),
+      flagOrdered: orders.some((o) => o.op === 'flag'), busy, seen, selectedOnce: seen('selected'),
     };
   });
   const gcard = $derived(guideIn && guideReady ? guideCard(guideIn) : null);
@@ -176,6 +179,11 @@
     if (look === 'ally') {                           // Sussex's castle, with the front in the corner of the view
       const c = (S?.state.structures || []).find((b: any) => b.owner === cast.ally && (b.kind === 'castle' || b.kind === 'capital'));
       if (c) { open = false; sheet = null; map.flyTo(c.x / 34, c.y / 34 - 2, 24); }
+      return;
+    }
+    if (look === 'both') {                           // the army that claimed and Sussex's castle, together, below the card
+      const c = (S?.state.structures || []).find((b: any) => b.owner === cast.ally && (b.kind === 'castle' || b.kind === 'capital')), u = (S?.state.discs || []).find((d: any) => d.name === (cast.meArmy || 'U4') && d.owner === seat);
+      if (c && u) { open = false; sheet = null; map.flyTo((c.x + u.x) / 68, (c.y + u.y) / 68 - 3.4, 22); }
       return;
     }
     if (look === 'front') {                          // both lines of armies at once, kept below the card
