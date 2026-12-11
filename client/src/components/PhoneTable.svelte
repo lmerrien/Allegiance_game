@@ -153,7 +153,7 @@
       lined: new Set([...(script.phase === 'muster' ? mine.filter((u: any) => S!.state.discs.some((f: any) => f.owner === script.cast?.foe && Math.hypot(u.x - f.x, u.y - f.y) < 35.5)).map((u: any) => u.name) : []), ...orders.filter((o) => o.op === 'move').map((o) => o.army)].filter((n) => mine.some((d: any) => d.name === n))).size,
       meMoved: orders.some((o) => o.op === 'move' && o.army === (script.cast?.meArmy || 'U4')),
       moves: new Set(orders.filter((o) => o.op === 'move' && mine.some((d: any) => d.name === o.army)).map((o) => o.army)).size,
-      busy, seen, selectedOnce: seen('selected'),
+      replied: letters.some((l) => l.to === seat && l.from === script.cast?.ally && l.read), busy, seen, selectedOnce: seen('selected'),
     };
   });
   const gcard = $derived(guideIn && guideReady ? guideCard(guideIn) : null);

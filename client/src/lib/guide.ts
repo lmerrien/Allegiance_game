@@ -4,7 +4,7 @@
 import { t as T } from './i18n';
 
 export type GuideId = 'select' | 'drag' | 'deselect' | 'threat' | 'block' | 'close' | 'replay' | 'muster' | 'again' | 'closeLine'
-  | 'outnumbered' | 'ask' | 'answer' | 'help' | 'push' | 'pushClose' | 'won';
+  | 'outnumbered' | 'ask' | 'answer' | 'answerClose' | 'help' | 'push' | 'pushClose' | 'won';
 export interface GuideCard {
   id: GuideId;
   title: string;
@@ -24,6 +24,7 @@ export interface GuideIn {
   armies: number;                  // own armies
   lined: number;                   // own armies in the line (muster: ordered this turn, or already holding the first invader; push: ordered this turn)
   meMoved: boolean;                // the army that blocks the first invader has a march ordered
+  replied: boolean;                // the guest has opened Sussex's answer
   busy: boolean;                   // the turn is being played
   seen: (id: string) => boolean;   // information cards already closed
   selectedOnce: boolean;           // the guest has selected an army at least once (the first card does not come back)
@@ -48,7 +49,7 @@ export function guideCard(g: GuideIn): GuideCard | null {
     case 'held':                                                   // four against four: nobody pushes; Sussex is the way out
       if (!g.seen('outnumbered')) return c('outnumbered', { next: t.next, look: 'front' });
       return c('ask', { look: 'ally' });
-    case 'banner': return c('answer', { close: true, show: 'drawer', beckon: 'pile' });
+    case 'banner': return g.replied ? c('answerClose', { close: true }) : c('answer', { show: 'drawer', beckon: 'pile' });
     case 'help': return c('help', { close: true, look: 'front' });
     case 'push': return g.lined >= g.armies ? c('pushClose', { close: true }) : c('push', { look: 'front', progress: [g.lined, g.armies] });
     case 'done': return g.seen('won') ? null : c('won', { next: t.closeCard, look: 'front' });
