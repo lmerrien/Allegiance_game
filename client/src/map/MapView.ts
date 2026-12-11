@@ -639,7 +639,6 @@ export class MapView {
     const x0 = Math.max(4, Math.min(this.cw - tot - 4, cx - tot / 2)), top = Math.max(54, y);
     tids.forEach((tid, k) => {
       const x = x0 + k * w + w / 2, t = T[tid], im = this.shield(t.holder);
-      if (act) { ctx.beginPath(); ctx.arc(x, top + 18, 24, 0, 6.3); ctx.fillStyle = 'rgba(244,234,208,.92)'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.stroke(); }
       if (im.complete && im.naturalWidth) ctx.drawImage(im, x - 15, top, 30, 35);
       ctx.save(); ctx.font = '11px "IM Fell English", serif'; ctx.textAlign = 'center';
       const [kind, ...rest] = String(t.name).split(' of '), lines = rest.length ? [kind + ' of', rest.join(' of ')] : [kind];
