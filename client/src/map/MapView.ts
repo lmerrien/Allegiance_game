@@ -679,6 +679,7 @@ export class MapView {
     for (const p of can('pledge') ? this.pledges : []) {     // pledging closed in this profile: no letters
       const t = T[p.tid], from = t && this.building(t.seat), to = this.capitalOf(p.to); if (!from || !to) continue;
       this.cord(from, to, '#F4EAD0', false);
+      if (p.from === me) continue;                      // my own pledge: the cord only; I withdraw it at my castle (barred knight), the envelope is for the liege
       const k = (stacked[to.id] = (stacked[to.id] || 0) + 1) - 1;
       const x = this.X(to.x / D) - Math.max(26, 0.9 * s) - k * 34, y = this.Y(to.y / D) - Math.max(20, 0.8 * s);
       drawLetter(ctx, x, y, this.reading?.id === p.id);
