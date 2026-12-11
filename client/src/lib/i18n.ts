@@ -129,6 +129,7 @@ export const en = {
     willReport: '{0} will report to your {1}. Provinces that come with it: {2}.',
     theyLeave: 'It leaves {0}, who keeps the levy.',
     askWithdraw: 'Withdraw your pledge of {0} to {1}?',
+    withdrawNow: 'It is withdrawn at once: {0} can no longer accept it. You may pledge it again later.',
     doPledge: 'Pledge', doAccept: 'Accept', doWithdraw: 'Withdraw', cancel: 'Cancel', notNow: 'Not now', keep: 'Keep it',
   },
   lower: {

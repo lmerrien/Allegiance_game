@@ -87,7 +87,7 @@
       ...(ask.leaves ? [fill(p.willLeave, rn(ask.leaves))] : []), ...(ask.ownLiege ? [fill(p.leavesOwn, domain(ask.ownLiege))] : [])] };
     if (ask.kind === 'accept') return { title: fill(p.askAccept, rn(ask.from)), yes: p.doAccept, no: p.notNow,
       lines: [fill(p.willReport, domain(ask.name), domain(ask.targetName), ask.provinces), ...(ask.leaves ? [fill(p.theyLeave, rn(ask.leaves))] : [])] };
-    return { title: fill(p.askWithdraw, domain(ask.name), rn(ask.to)), yes: p.doWithdraw, no: p.keep, lines: [] as string[] };
+    return { title: fill(p.askWithdraw, domain(ask.name), rn(ask.to)), yes: p.doWithdraw, no: p.keep, lines: [fill(p.withdrawNow, rn(ask.to))] };
   });
   function dropAsk() { ask = null; map?.clearPledge(); }
   function confirmAsk() {
@@ -95,15 +95,18 @@
     if (ask.kind === 'lower') { const a = ask; ask = null; map?.lower(a.names); return; }   // closes at once; the act is shown before the server answers
     void sendPledgeAct(ask);
   }
+  /** The card closes at once and the board shows the act straight away (chip, letter, cord); the server's answer then replaces
+   *  the pledge list. If the server refuses, the list goes back as it was and the reason is shown. */
   async function sendPledgeAct(a: Exclude<Ask, { kind: 'lower' }>) {
-    sending = true;
+    const before = pledges;
+    sending = true; navigator.vibrate?.(30); dropAsk(); status = '';
+    keepPledges(a.kind === 'pledge' ? [...before, { id: -1, from: seat, to: a.to, tid: a.title }] : before.filter((q) => q.id !== a.id));
     try {
       const r = await api.pledgeAct(seat, token, a.kind === 'pledge' ? { act: 'pledge', title: a.title, to: a.to }
         : a.kind === 'accept' ? { act: 'accept', id: a.id, target: a.target } : { act: 'withdraw', id: a.id });
-      navigator.vibrate?.(30); dropAsk(); status = '';
       keepPledges(r.pledges);
       if (a.kind === 'accept') await load(false);
-    } catch (e: any) { dropAsk(); status = e instanceof NoAnswer ? t.table.noAnswer : e.message; setTimeout(() => (status = ''), 5000); }
+    } catch (e: any) { keepPledges(before); status = e instanceof NoAnswer ? t.table.noAnswer : e.message; setTimeout(() => (status = ''), 5000); }
     finally { sending = false; }
   }
   // Acts done by the other party (e.g. a banner lowered) are polled every few seconds; a new one refreshes the board so the colour change shows.
@@ -114,7 +117,7 @@
     try {
       if (mail) api.letters(seat, token).then((m) => (letters = m.letters)).catch(() => { /* offline: next time */ });
       const [r, pl] = await Promise.all([api.notices(seat, token), api.pledges(seat, token)]);
-      keepPledges(pl.pledges);
+      if (!sending) keepPledges(pl.pledges);              // not while an act of mine is on its way (it would undo what the board shows)
       const fresh = r.notices.length !== notices.length;
       notices = r.notices;
       const newTurn = !!S && r.turn !== S.turn;

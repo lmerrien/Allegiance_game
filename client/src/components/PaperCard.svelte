@@ -17,13 +17,17 @@
   let sheet: HTMLDivElement;
   $effect(() => { sheet?.focus({ preventScroll: true }); });   // the sheet takes the focus (screen readers, Escape), no button is pre-selected
   function key(e: KeyboardEvent) { if (e.key === 'Escape') { e.preventDefault(); onno(); } }
+  // On a phone the tap that opened the card ends with a late "click" from the browser, which lands on whatever is now under the
+  // finger (often Cancel). So the card answers only a press that started on it; keyboard activation (detail 0) always counts.
+  let armed = false;
+  const real = (e: MouseEvent) => armed || e.detail === 0;
 </script>
 
 <svelte:window onkeydown={key} />
 
 <!-- tapping the dimmed map around the card is the same as Cancel -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="veil" onclick={(e) => { if (e.target === e.currentTarget) onno(); }}>
+<div class="veil" onpointerdown={() => (armed = true)} onclick={(e) => { if (e.target === e.currentTarget && real(e)) onno(); }}>
   <div class="card" bind:this={sheet} tabindex="-1" role="alertdialog" aria-modal="true" aria-labelledby="t{uid}" bind:clientWidth={w} bind:clientHeight={h}>
     {#if edge}
       <svg viewBox="0 0 {w} {h}" width={w} height={h} aria-hidden="true">
@@ -41,8 +45,8 @@
       {#each lines as l}<p>{l}</p>{/each}
       {#if children}{@render children()}{/if}
       <div class="choice">
-        <button class="no" onclick={onno}>{no}</button>
-        <button class="yes" onclick={onyes}>{yes}</button>
+        <button class="no" onclick={(e) => real(e) && onno()}>{no}</button>
+        <button class="yes" onclick={(e) => real(e) && onyes()}>{yes}</button>
       </div>
     </div>
   </div>
