@@ -89,6 +89,22 @@ export function drawLetter(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.restore();
 }
 
+/** Write to this player: a square chip (done at once) with one sealed letter, the same design as the stack in the drawer. */
+export function drawWriteChip(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  const r = CHIP_R - 1, rr = (c: CanvasRenderingContext2D) => { c.beginPath(); const f = (c as any).roundRect; if (f) f.call(c, -r, -r, 2 * r, 2 * r, 4); else c.rect(-r, -r, 2 * r, 2 * r); };
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.translate(2, 3); rr(ctx); ctx.fill(); ctx.restore();
+  rr(ctx); ctx.fillStyle = '#C9AE78'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();       // a darker ground, so the paper reads
+  ctx.fillStyle = 'rgba(20,12,4,.3)'; ctx.fillRect(-11, -7.5, 25, 18);                                          // the letter lies on the chip
+  ink(ctx, 1); ctx.fillStyle = '#F8EFD0'; ctx.beginPath(); ctx.rect(-12.5, -9, 25, 18); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#8A6A38'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-12.5, -9); ctx.lineTo(0, 1.5); ctx.lineTo(12.5, -9); ctx.moveTo(-12.5, 9); ctx.lineTo(-3.5, -1.5); ctx.moveTo(12.5, 9); ctx.lineTo(3.5, -1.5); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-5.5, 1); ctx.bezierCurveTo(-5, -3, -2, -4.5, 1, -4); ctx.bezierCurveTo(5, -5, 6.5, -1, 5.5, 1.5); ctx.bezierCurveTo(6.5, 5, 3, 6.5, 0, 6); ctx.bezierCurveTo(-4, 7, -6.5, 4, -5.5, 1); ctx.closePath();
+  ctx.fillStyle = '#A3322A'; ctx.fill(); ctx.strokeStyle = '#5E1410'; ctx.lineWidth = 0.9; ctx.stroke();      // wax
+  ctx.beginPath(); ctx.moveTo(-2.4, -1.6); ctx.lineTo(2.4, -1.6); ctx.lineTo(2.4, 1.2); ctx.quadraticCurveTo(2.4, 3.2, 0, 4.2); ctx.quadraticCurveTo(-2.4, 3.2, -2.4, 1.2); ctx.closePath();
+  ctx.fillStyle = '#C4554A'; ctx.fill(); ctx.lineWidth = 0.7; ctx.stroke();                                    // the shield pressed in it
+  ctx.restore();
+}
+
 /** The pledge act: a square chip (an act, done at once) with a black kneeling knight, sword planted before him (public/img/knight-pledge.png). */
 export function drawPledgeChip(ctx: CanvasRenderingContext2D, x: number, y: number, look: ChipLook) {
   const r = CHIP_R - 1, rr = (c: CanvasRenderingContext2D) => { c.beginPath(); const f = (c as any).roundRect; if (f) f.call(c, -r, -r, 2 * r, 2 * r, 4); else c.rect(-r, -r, 2 * r, 2 * r); };

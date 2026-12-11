@@ -37,6 +37,7 @@ Notes: la résolution (~20 s) tient dans les 300 s du plan Hobby (Fluid compute)
 | `GET /api/meta` | tour, échéance, résolution en cours |
 | `GET /api/state` | état public complet (phase 1: pas d'information cachée) |
 | `GET /api/orders?seat&token` / `POST /api/orders` | lire / remplacer les ordres du siège pour le tour courant |
+| `GET /api/letters?seat&token`, `POST /api/letters {to,text}`, `POST /api/letters/read {from}` | private letters between players (profile feature `letters`) |
 | `POST /api/admin/token {seat}` | nouveau jeton pour un siège (l'ancien cesse de marcher) |
 | `POST /api/admin/new`, `/api/admin/resolve` | création de partie, clôture du tour (en-tête `X-Admin-Key`) |
 

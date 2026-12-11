@@ -4,5 +4,5 @@ export const tipSeen = (seat: string, id: string): boolean => { try { return !!l
 export const tipMark = (seat: string, id: string) => { try { localStorage.setItem(P + seat + '.' + id, '1'); } catch { /* stockage indisponible */ } };
 /** Forget every tip and the banner history (in-game Restart of the demo). */
 export function resetTips() {
-  try { for (const k of Object.keys(localStorage)) if (k.startsWith(P) || k.startsWith('allegeance.banners.')) localStorage.removeItem(k); } catch { /* ignore */ }
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith(P) || k.startsWith('allegeance.banners.') || k.startsWith('allegiance.draft.')) localStorage.removeItem(k); } catch { /* ignore */ }
 }

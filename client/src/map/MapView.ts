@@ -17,7 +17,7 @@ import { layoutNames, drawNames, NAME_FONT, type Label } from './names';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail, Pledge } from '../lib/api';
 import { can } from '../lib/profile';
-import { drawLowerChip, drawPledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawLowerChip, drawPledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -72,7 +72,8 @@ export interface MapOptions {
   onTip?: (ev: 'select' | 'move' | 'banner' | 'stack') => void;   // moments where a one-time tip may show
   onAsk?: (ask: Ask) => void;                       // an act awaits the written confirmation
   onTouchMap?: () => void;                          // premier geste sur la carte (pour ranger le tiroir)
-  onHint?: (hint: 'pickLiege' | 'pickTitle' | 'startOwn' | null) => void;
+  onHint?: (hint: 'pickLiege' | 'pickTitle' | 'startOwn' | 'pickRecipient' | null) => void;
+  onWrite?: (realm: string) => void;                // the envelope chip, or a castle picked for a new letter
 }
 
 export class MapView {
@@ -125,6 +126,7 @@ export class MapView {
   // pledge: title of mine being offered; castle whose titles are shown; received pledge being read
   private pledges: Pledge[] = [];
   private offering: string | null = null;
+  private addressing = false;                        // a new letter: waiting for the recipient's castle
   private bsel: number | null = null;
   private choosing = false;                          // the knight chip was tapped on a castle with several titles: pick one
   private reading: Pledge | null = null;
@@ -586,9 +588,11 @@ export class MapView {
     hit = { shape: cellShape(cells, gw), n: ids.size }; this.lit.set(tid, hit); return hit;
   }
   private endPledge() {
-    if (this.offering || this.reading) this.opt.onHint?.(null);
-    this.offering = null; this.reading = null; this.bsel = null; this.choosing = false; this.schedule();
+    if (this.offering || this.reading || this.addressing) this.opt.onHint?.(null);
+    this.addressing = false; this.offering = null; this.reading = null; this.bsel = null; this.choosing = false; this.schedule();
   }
+  /** New letter from the drawer: the next tap on another player's castle names the recipient. */
+  pickRecipient() { this.endPledge(); this.select(null); this.addressing = true; this.opt.onHint?.('pickRecipient'); this.schedule(); }
   /** Drop whatever pledge gesture is under way (after the card is answered). */
   clearPledge() { this.endPledge(); }
 
@@ -688,6 +692,11 @@ export class MapView {
     if (!bsel) return;
     const bx = this.X(bsel.x / D), by = this.Y(bsel.y / D), tids = this.titlesSeatedAt(bsel.id);
     const above = by - Math.max(22, 0.9 * s) - (this.sel.size ? 128 : 80);       // clear of the order ring when the garrison is selected too
+    if (bsel.owner !== me && !this.offering && !this.reading && !(this.sel.size && this.ringOpen) && can('letters')) {   // another player's castle: the envelope chip
+      const side = bx + 46 > this.cw - CHIP_R - 4 ? -46 : 46, wx = bx + side, wy = by - 4, to = bsel.owner;   // beside the castle, under the title shields
+      drawWriteChip(ctx, wx, wy);
+      this.hits.push({ x: wx, y: wy, r: CHIP_R + 7, act: () => { this.select(null); this.bsel = null; this.schedule(); this.opt.onWrite?.(to); } });
+    }
     if (!can('pledge')) { if (tids.length) this.drawTitles(tids, bx, above); return; }   // pledging closed in this profile: the titles, nothing to tap
     if (bsel.owner === me) {                            // my castle: the knight chip (an act), then, with several titles, which one
       const R = 50, cxp = Math.min(this.cw - CHIP_R - 4, bx + R * Math.cos(-0.8)), cyp = Math.max(CHIP_R + 60, by + R * Math.sin(-0.8));
@@ -871,6 +880,11 @@ export class MapView {
     if (this.fan) {                                            // éventail ouvert: toucher une armée la choisit, ailleurs le referme
       const hit = this.fan.items.find((it) => Math.hypot(it.x - p.x, it.y - p.y) < 30);
       this.fan = null; if (hit) this.select([hit.name]); else this.schedule();
+      return;
+    }
+    if (this.addressing) {                           // looking for the recipient: a castle of another realm; anything else gives up
+      const b = this.buildingAt(p); this.addressing = false; this.opt.onHint?.(null);
+      if (b && b.owner !== this.opt.seat) this.opt.onWrite?.(b.owner);
       return;
     }
     if (this.offering) {                             // looking for the liege: a castle of another realm; anything else gives up

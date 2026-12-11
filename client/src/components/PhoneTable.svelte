@@ -5,12 +5,13 @@
   import Parchment from './Parchment.svelte';
   import TreasuryDoc from './TreasuryDoc.svelte';
   import PaperCard from './PaperCard.svelte';
-  import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge } from '../lib/api';
-  import { MapView, hue, type Ask } from '../map/MapView';
+  import LettersDoc, { type LetterView } from './LettersDoc.svelte';
+  import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter } from '../lib/api';
+  import { MapView, hue, hueDeg, type Ask } from '../map/MapView';
   import { t as T, domain } from '../lib/i18n';
   import { realmName, nameReportLine } from '../lib/names';
   import { tipSeen, tipMark, resetTips } from '../lib/tips';
-  import { profile } from '../lib/profile';
+  import { profile, can } from '../lib/profile';
   const t = T();
 
   let { seat, token, intro = false }: { seat: string; token: string; intro?: boolean } = $props();
@@ -20,8 +21,16 @@
   const prof = profile();
   const PROPS: { id: Prop; img: string; label: string }[] = (['book', 'scroll', 'pile', 'clock', 'chest'] as Prop[])
     .filter((id) => prof.props?.[id] !== 'hidden')
-    .map((id) => ({ id, img: id, label: t.table.props[id] }));
+    .map((id) => ({ id, img: id === 'pile' && can('letters') ? 'letters' : id, label: t.table.props[id] }));
   const UNBUILT = new Set<Prop>(PROPS.map((p) => p.id).filter((id) => prof.props?.[id] === 'grey'));
+  // Dispatches (profile feature `letters`): what is open in the sheet is kept when the sheet is lowered to look at the map.
+  const mail = can('letters') && !UNBUILT.has('pile');
+  let letters = $state<Letter[]>([]);
+  let lv = $state<LetterView>({ mode: 'list', other: '' });
+  const unread = $derived(letters.filter((l) => l.to === seat && !l.read));
+  function writeTo(realm: string) { lv = { mode: 'write', other: realm }; sheet = 'pile'; open = false; showHint(null); }
+  function pickRecipient() { sheet = null; open = false; lv = { mode: 'list', other: '' }; map?.pickRecipient(); }
+  const sealArms = (k: string) => { const i = Math.max(0, keys.indexOf(k)); return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent((window as any).Pieces.armsSVG(i, hueDeg(i), 64)); };
   const zoomIn = intro && prof.zoom !== false;   // the test profile skips the opening zoom
 
   let canvas: HTMLCanvasElement;
@@ -61,7 +70,7 @@
 
   // Acts (lowering a banner, pledging): a hint while a gesture is under way, then a written confirmation before anything is sent.
   let ask = $state<Ask | null>(null);
-  let hint = $state<'pickLiege' | 'pickTitle' | 'startOwn' | null>(null);
+  let hint = $state<'pickLiege' | 'pickTitle' | 'startOwn' | 'pickRecipient' | null>(null);
   let hintT = 0;
   function showHint(h: typeof hint) { clearTimeout(hintT); hint = h; if (h === 'startOwn') hintT = window.setTimeout(() => (hint = null), 4500); }
   let sending = $state(false);
@@ -103,6 +112,7 @@
   async function pollNotices() {
     if (polling) return; polling = true;
     try {
+      if (mail) api.letters(seat, token).then((m) => (letters = m.letters)).catch(() => { /* offline: next time */ });
       const [r, pl] = await Promise.all([api.notices(seat, token), api.pledges(seat, token)]);
       keepPledges(pl.pledges);
       const fresh = r.notices.length !== notices.length;
@@ -124,7 +134,7 @@
   });
   const moveOrders = $derived(orders.filter((o) => o.op === 'move'));
 
-  function badge(p: Prop): number { return p === 'scroll' ? orders.length : 0; }
+  function badge(p: Prop): number { return p === 'scroll' ? orders.length : p === 'pile' && mail ? unread.length : 0; }
 
   function persist(list: Order[]) {
     orders = list;
@@ -153,6 +163,7 @@
       onTouchMap: () => { if (open) open = false; sheet = null; },
       onAsk: (a) => (ask = a),
       onHint: showHint,
+      onWrite: writeTo,
     });
     if (new URLSearchParams(location.search).has('debug')) (window as any).__mv = map;   // test hook (?debug)
     if (zoomIn) map.overview();           // start on the whole world, not the default close-up, while tiles and state load
@@ -171,7 +182,10 @@
     document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('pageshow', onVisible);
   });
 
-  function pick(p: Prop) { sheet = sheet === p ? null : p; }
+  function pick(p: Prop) {
+    sheet = sheet === p ? null : p;
+    if (sheet === 'pile' && mail && lv.mode !== 'write') lv = { mode: 'list', other: '' };
+  }
 
   // Resolving takes about a minute. If the phone drops the request (the browser was sent to the background), the server goes on:
   // keep the lords marching and watch for the new turn instead of reporting a failure.
@@ -212,7 +226,7 @@
   {#if tip && !sheet}
     <div class="tip" role="status"><span>{(t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
   {/if}
-  {#if hint && !ask}<div class="hint" role="status">{t.pledge[hint]}</div>{/if}
+  {#if hint && !ask}<div class="hint" role="status">{hint === 'pickRecipient' ? t.letters.pickRecipient : t.pledge[hint]}</div>{/if}
   {#if card}
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
   {/if}
@@ -223,6 +237,8 @@
       colour="#8B5E34" closeLabel={t.table.closeSheet} onclose={() => (sheet = null)} ready={chestReady}>
       <TreasuryDoc {seat} {token} {orders} turn={S?.turn} onready={() => (chestReady = true)} />
     </Parchment>
+  {:else if sheet === 'pile' && mail}
+    <LettersDoc {seat} {token} state={S?.state} {keys} {letters} bind:view={lv} onletters={(l) => (letters = l)} onpick={pickRecipient} onclose={() => (sheet = null)} />
   {:else if sheet}
     <div class="sheet" role="dialog">
       <button class="x" aria-label={t.table.closeSheet} onclick={() => (sheet = null)}>×</button>
@@ -257,15 +273,23 @@
     </div>
   {/if}
 
+  {#if mail && !sheet && lv.mode === 'write' && !hint}
+    <button class="resume" onclick={() => (sheet = 'pile')}>{t.letters.resume.replace('{0}', rn(lv.other))}</button>
+  {/if}
+
   <div class="drawer" class:open>
     <button class="lip" aria-label={open ? t.table.closeDrawer : t.table.openDrawer} onclick={() => (open = !open)}>
       <span class="knob"></span>
       {#if !open && orders.length}<span class="cnt">{orders.length}</span>{/if}
+      {#if !open && mail && unread.length}<span class="cnt mailcnt">✉{unread.length}</span>{/if}
     </button>
     <div class="shelf">
       {#each PROPS as p}
         <button class="prop" class:on={sheet === p.id} disabled={UNBUILT.has(p.id)} onclick={() => pick(p.id)}>
-          <img src={`/img/props/${p.img}.png`} alt="" draggable="false" />
+          <span class="pimg">
+            <img src={`/img/props/${p.img}.png`} alt="" draggable="false" />
+            {#if p.id === 'pile' && mail && unread.length}<img class="sealArms" src={sealArms(unread[unread.length - 1].from)} alt="" />{/if}
+          </span>
           {#if badge(p.id) && !UNBUILT.has(p.id)}<span class="b">{badge(p.id)}</span>{/if}
           <span class="l">{p.id === 'clock' && left ? left : p.label}</span>
         </button>
@@ -291,6 +315,12 @@
   .cnt { position: absolute; right: -8px; top: -9px; min-width: 20px; height: 20px; border-radius: 10px; background: #8E1A0E; color: #fff; font: 700 12px sans-serif; display: grid; place-items: center; border: 1px solid #F4EAD0; }
   .shelf { display: flex; justify-content: space-around; align-items: flex-end; padding: 10px 6px 8px; height: 84px; box-sizing: content-box; }
   .prop { position: relative; background: none; border: 0; padding: 0; width: 19%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; color: #F4EAD0; }
+  .pimg { position: relative; display: block; line-height: 0; max-width: 100%; }
+  .prop .sealArms { position: absolute; left: 47.8%; top: 71%; width: 14%; height: auto; transform: translate(-50%, -50%); filter: none; }
+  .prop.on .sealArms { transform: translate(-50%, calc(-50% - 5px)); }
+  .mailcnt { right: auto; left: -14px; width: auto; padding: 0 5px; }
+  .resume { position: absolute; left: 50%; transform: translateX(-50%); top: calc(10px + env(safe-area-inset-top)); z-index: 5; padding: 8px 14px; white-space: nowrap;
+    font: 600 15px var(--title); color: #2E2112; background: url(/img/map-paper.jpg), #F4EAD0; border: 1.3px solid #4A3A24; border-radius: 5px 7px 4px 8px; box-shadow: 0 4px 10px #000a; }
   .prop img { max-width: 100%; max-height: 54px; object-fit: contain; filter: drop-shadow(0 3px 3px #000a); transition: transform .15s; }
   .prop.on img, .prop:active img { transform: translateY(-5px) scale(1.06); }
   .prop:disabled { cursor: default; }
