@@ -175,7 +175,7 @@ export const en = {
     favour: { title: 'Sussex writes again', lines: ['The land is yours. Another message from the lord of Sussex has arrived. Open Messages (the drawer) and read it.'] },
     raise: { title: 'Return the favour', lines: ['Sussex asks you to fly its banner on one of your armies, as it flew yours. Raise it on an army that stands on your own ground, such as the one that just claimed.', 'Select the army and tap the Banner chip. In the row that opens, tap the “+” and then Sussex’s castle on the map. Then close the turn.'] },
     raiseClose: { title: 'Banner ordered', lines: ['Sussex’s banner will be raised on your army. Close the turn.'] },
-    won: { title: 'Friends in need', lines: ['One of your armies now flies Sussex’s banner: Essex and Sussex stand together.', 'Allies fight under each other’s banners, push together and guard each other’s claims. That ends the guided part: the realm is yours.'] },
+    won: { title: 'Friends in need', lines: ['One of your armies now flies Sussex’s banner, and Sussex has taken Essex’s banner down from its armies: the favour is returned.', 'Allies lend each other banners for a campaign and lower them when it is done. That ends the guided part: the realm is yours.'] },
   },
   notice: {
     pledge: '{0} pledges its {1} to you. Tap the sealed letter at your castle.',
