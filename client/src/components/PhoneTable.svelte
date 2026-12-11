@@ -21,7 +21,7 @@
   const prof = profile();
   const PROPS: { id: Prop; img: string; label: string }[] = (['book', 'scroll', 'pile', 'clock', 'chest'] as Prop[])
     .filter((id) => prof.props?.[id] !== 'hidden')
-    .map((id) => ({ id, img: id === 'pile' && can('letters') ? 'letters' : id, label: t.table.props[id] }));
+    .map((id) => ({ id, img: id === 'pile' && can('letters') ? 'letters' : id, label: id === 'pile' && can('letters') ? t.letters.title : t.table.props[id] }));
   const UNBUILT = new Set<Prop>(PROPS.map((p) => p.id).filter((id) => prof.props?.[id] === 'grey'));
   // Dispatches (profile feature `letters`): what is open in the sheet is kept when the sheet is lowered to look at the map.
   const mail = can('letters') && !UNBUILT.has('pile');

@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Dispatches: the letters this player has sent and received, and the sheet he writes on. One sheet of the map's paper at the
+  // Messages: what this player has received and sent, in two separate lists, and the sheet he writes on. Each message has a title,
+  // like an email; there are no threads to manage: a reply is a new message titled "Re: …". One sheet of the map's paper at the
   // top of the screen (the keyboard takes the bottom), not modal: the map stays live underneath, and a touch on it only lowers
   // the sheet. What is being written is kept as a draft on this device.
   import { api, NoAnswer, type Letter } from '../lib/api';
@@ -10,7 +11,8 @@
   const t = T().letters;
 
   // fromChip: the letter was started with the envelope chip on a castle, so sending it ends there and leaves the map.
-  export type LetterView = { mode: 'list' | 'thread' | 'write'; other: string; fromChip?: boolean };
+  // id: the message being read. re: the message being answered (0 or absent: a new one). box: which list is shown.
+  export type LetterView = { mode: 'list' | 'read' | 'write'; other: string; box?: 'in' | 'out'; id?: number; re?: number; fromChip?: boolean };
   let { seat, token, state: game, keys, letters, view = $bindable(), onletters, onpick, onclose }:
     { seat: string; token: string; state: any; keys: string; letters: Letter[]; view: LetterView;
       onletters: (l: Letter[]) => void; onpick: () => void; onclose: () => void } = $props();
@@ -25,46 +27,60 @@
   const arms = (k: string) => { const i = Math.max(0, keys.indexOf(k)); return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent((window as any).Pieces.armsSVG(i, hueDeg(i), 64)); };
   const otherOf = (l: Letter) => (l.from === seat ? l.to : l.from);
 
-  const draftKey = (to: string) => `allegiance.draft.${seat}.${to}`;
-  const readDraft = (to: string) => { try { return localStorage.getItem(draftKey(to)) || ''; } catch { return ''; } };
-  function writeDraft(to: string, v: string) { try { v ? localStorage.setItem(draftKey(to), v) : localStorage.removeItem(draftKey(to)); } catch { /* storage unavailable */ } }
+  const heading = (l: Letter) => l.title || t.noTitle;
 
-  // One bundle per correspondent, the most recent first.
-  const bundles = $derived.by(() => {
-    const by = new Map<string, { other: string; last: Letter; unread: number }>();
-    for (const l of letters) {
-      const o = otherOf(l), b = by.get(o) || { other: o, last: l, unread: 0 };
-      b.last = l; if (l.to === seat && !l.read) b.unread++;
-      by.set(o, b);
-    }
-    return [...by.values()].sort((a, b) => b.last.id - a.last.id);
-  });
-  const thread = $derived(letters.filter((l) => otherOf(l) === view.other));
+  // A draft is kept for each recipient, and apart for each message being answered.
+  const draftKey = (v: LetterView) => `allegiance.draft.${seat}.${v.other}.${v.re || 0}`;
+  function readDraft(v: LetterView): { title: string; text: string } | null {
+    try { const d = JSON.parse(localStorage.getItem(draftKey(v)) || 'null'); return d && typeof d.text === 'string' ? d : null; } catch { return null; }
+  }
+  function writeDraft(v: LetterView, d: { title: string; text: string } | null) {
+    try { d ? localStorage.setItem(draftKey(v), JSON.stringify(d)) : localStorage.removeItem(draftKey(v)); } catch { /* storage unavailable */ }
+  }
 
-  // Opening a correspondent's letters breaks their seals.
+  const box = $derived(view.box || 'in');
+  const newest = $derived([...letters].sort((a, b) => b.id - a.id));
+  const received = $derived(newest.filter((l) => l.to === seat));
+  const sentOnes = $derived(newest.filter((l) => l.from === seat));
+  const unread = $derived(received.filter((l) => !l.read).length);
+  const shown = $derived(view.mode === 'read' ? letters.find((l) => l.id === view.id) : undefined);
+
+  // Opening a received message breaks its seal.
   $effect(() => {
-    const o = view.other;
-    if (view.mode !== 'thread' || !letters.some((l) => l.from === o && l.to === seat && !l.read)) return;
-    onletters(letters.map((l) => (l.from === o && l.to === seat ? { ...l, read: true } : l)));
-    api.readLetters(seat, token, o).catch(() => { /* the next poll shows them sealed again */ });
+    const l = shown;
+    if (!l || l.to !== seat || l.read) return;
+    onletters(letters.map((x) => (x.id === l.id ? { ...x, read: true } : x)));
+    api.readLetter(seat, token, l.id).catch(() => { /* the next poll shows it sealed again */ });
   });
 
-  let text = $state(''), textFor = '';
-  $effect(() => { if (view.mode === 'write' && textFor !== view.other) { textFor = view.other; text = readDraft(view.other); error = ''; } });
+  const open = (l: Letter) => (view = { mode: 'read', other: otherOf(l), id: l.id, box: l.from === seat ? 'out' : 'in' });
+  function reply(l: Letter) { view = { mode: 'write', other: l.from, re: l.id, box: 'in' }; }
+  const replyTitle = (id: number) => { const l = letters.find((x) => x.id === id); return l?.title ? (l.title.startsWith(t.re) ? l.title : t.re + l.title).slice(0, 80) : ''; };
+
+  let title = $state(''), text = $state(''), textFor = '';
+  $effect(() => {
+    if (view.mode !== 'write') { textFor = ''; return; }
+    if (textFor === draftKey(view)) return;
+    textFor = draftKey(view);
+    const d = readDraft(view);
+    title = d?.title ?? (view.re ? replyTitle(view.re) : ''); text = d?.text ?? ''; error = '';
+  });
+  const keep = () => writeDraft(view, title || text ? { title, text } : null);
   let sending = $state(false), error = $state(''), sealed = $state<string | null>(null);
 
   async function send() {
-    const to = view.other, body = text.trim(), fromChip = !!view.fromChip;
-    if (!body || sending) return;
+    const v = view, to = v.other, head = title.trim(), body = text.trim(), fromChip = !!v.fromChip;
+    if (!head || !body || sending) return;
     sending = true; error = '';
     try {
-      const r = await api.sendLetter(seat, token, to, body);
-      writeDraft(to, ''); text = ''; textFor = ''; navigator.vibrate?.(30);
+      const r = await api.sendLetter(seat, token, to, head, body);
+      writeDraft(v, null); title = ''; text = ''; textFor = ''; navigator.vibrate?.(30);
       onletters(r.letters);
       sealed = to;                                                  // the letter is folded, sealed and leaves the table
       setTimeout(() => {
         sealed = null;
-        if (fromChip) { view = { mode: 'list', other: '' }; onclose(); } else view = { mode: 'thread', other: to };
+        view = { mode: 'list', other: '', box: 'out' };
+        if (fromChip) onclose();
       }, 1100);
     } catch (e: any) { error = e instanceof NoAnswer ? T().table.noAnswer : t.failed + e.message; }
     finally { sending = false; }
@@ -72,8 +88,6 @@
 
   let w = $state(0), h = $state(0);
   const edge = $derived(w > 40 && h > 40 ? deckle(w - 8, h - 4, 23) : '');
-  let scroller = $state<HTMLDivElement>();
-  $effect(() => { thread.length; if (view.mode === 'thread' && scroller) scroller.scrollTop = scroller.scrollHeight; });
 </script>
 
 {#if sealed}
@@ -101,44 +115,47 @@
     {/if}
     <div class="body">
       <button class="x" aria-label={T().table.closeSheet} onclick={onclose}>×</button>
-      {#if view.mode === 'list'}
+      {#if view.mode === 'list' || (view.mode === 'read' && !shown)}
         <h3>{t.title}</h3>
+        <div class="tabs" role="tablist">
+          <button role="tab" aria-selected={box === 'in'} onclick={() => (view = { mode: 'list', other: '', box: 'in' })}>
+            {t.received}{#if unread}<span class="wax" aria-label={fill(t.unread, unread)}>{unread}</span>{/if}</button>
+          <button role="tab" aria-selected={box === 'out'} onclick={() => (view = { mode: 'list', other: '', box: 'out' })}>{t.sent}</button>
+        </div>
         <div class="scroll">
-          {#each bundles as b}
-            <button class="bundle" onclick={() => (view = { mode: 'thread', other: b.other })}>
-              <img src={arms(b.other)} alt="" />
-              <span class="who"><b>{styled(b.other)}</b><span class="peek">{b.last.from === seat ? '↳ ' : ''}{b.last.text}</span></span>
-              {#if b.unread}<span class="wax" aria-label={fill(t.unread, b.unread)}>{b.unread}</span>
-              {:else if readDraft(b.other)}<span class="draft">{t.draft}</span>{/if}
+          {#each box === 'in' ? received : sentOnes as l (l.id)}
+            <button class="row" class:sealed-row={box === 'in' && !l.read} onclick={() => open(l)}>
+              <img src={arms(otherOf(l))} alt="" />
+              <span class="who">
+                <span class="top"><span class="name">{fill(box === 'in' ? t.fromShort : t.toShort, rn(otherOf(l)))}</span><span class="when">{fill(t.turn, l.turn)}</span></span>
+                <span class="subject">{heading(l)}</span>
+              </span>
+              <span class="dot" aria-hidden="true"></span>
             </button>
           {:else}
-            <p class="none">{t.none}</p>
+            <p class="none">{box === 'in' ? t.noneIn : t.noneOut}</p>
           {/each}
         </div>
         <div class="choice"><button class="yes" onclick={onpick}>{t.fresh}</button></div>
-      {:else if view.mode === 'thread'}
-        <h3 class="withArms"><img src={arms(view.other)} alt="" />{styled(view.other)}</h3>
-        <div class="scroll" bind:this={scroller}>
-          {#each thread as l}
-            <article class:mine={l.from === seat}>
-              <header>{l.from === seat ? t.you : fill(t.they, rn(l.from))} · {fill(t.turn, l.turn)}</header>
-              <p>{l.text}</p>
-            </article>
-          {/each}
-        </div>
+      {:else if view.mode === 'read' && shown}
+        {@const mine = shown.from === seat}
+        <p class="kind">{mine ? t.sent : t.received} · {fill(t.turn, shown.turn)}</p>
+        <h3>{heading(shown)}</h3>
+        <p class="with"><img src={arms(view.other)} alt="" />{fill(mine ? t.to : t.from, styled(view.other))}</p>
+        <div class="scroll"><p class="message">{shown.text}</p></div>
         <div class="choice">
-          <button class="no" onclick={() => (view = { mode: 'list', other: '' })}>{t.back}</button>
-          <button class="yes" onclick={() => (view = { mode: 'write', other: view.other })}>{t.reply}</button>
+          <button class="no" onclick={() => (view = { mode: 'list', other: '', box: mine ? 'out' : 'in' })}>{t.back}</button>
+          {#if !mine}<button class="yes" onclick={() => reply(shown)}>{t.reply}</button>{/if}
         </div>
       {:else}
         <p class="head">{fill(t.from, styled(seat))}<br />{fill(t.to, styled(view.other))}</p>
-        <textarea rows="6" maxlength="2000" placeholder={t.placeholder} aria-label={fill(t.resume, rn(view.other))} bind:value={text}
-          oninput={() => writeDraft(view.other, text)} disabled={sending}></textarea>
+        <input type="text" maxlength="80" placeholder={t.subject} aria-label={t.subject} bind:value={title} oninput={keep} disabled={sending} />
+        <textarea rows="5" maxlength="2000" placeholder={t.placeholder} aria-label={fill(t.resume, rn(view.other))} bind:value={text} oninput={keep} disabled={sending}></textarea>
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         <div class="choice">
-          {#if thread.length}<button class="no" onclick={() => (view = { mode: 'thread', other: view.other })}>←</button>{/if}
+          {#if view.re}<button class="no" aria-label={t.back} onclick={() => (view = { mode: 'read', other: view.other, id: view.re, box: 'in' })}>←</button>{/if}
           <button class="no" onclick={onclose}>{t.map}</button>
-          <button class="yes" onclick={send} disabled={sending || !text.trim()}>{sending ? t.sending : t.send}</button>
+          <button class="yes" onclick={send} disabled={sending || !title.trim() || !text.trim()}>{sending ? t.sending : t.send}</button>
         </div>
       {/if}
     </div>
@@ -151,20 +168,28 @@
   .paper { position: absolute; left: 0; top: 0; pointer-events: none; }
   .body { position: relative; display: flex; flex-direction: column; max-height: calc(100dvh - 190px); padding: 18px 22px 20px; font: 16px/1.35 var(--text); }
   h3 { margin: 0 30px 8px 0; font: 600 21px var(--title); color: #4d0f07; }
-  .withArms { display: flex; align-items: center; gap: 8px; } .withArms img { width: 26px; height: 30px; }
   .x { position: absolute; right: 10px; top: 8px; background: none; border: 0; font-size: 26px; line-height: 1; color: #4d0f07; z-index: 1; }
   .scroll { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
-  .bundle { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 2px; background: none; border: 0; border-bottom: 1px solid #4A3A2455; text-align: left; font: inherit; color: inherit; }
-  .bundle img { width: 28px; height: 33px; flex: none; }
-  .who { display: flex; flex-direction: column; min-width: 0; flex: 1; } .who b { font: 600 16px var(--title); }
-  .peek { font-size: 14px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .wax { flex: none; min-width: 24px; height: 24px; border-radius: 13px 11px 12px 14px; background: #A3322A; border: 1px solid #5E1410; color: #F6ECCB; font: 700 12px sans-serif; display: grid; place-items: center; }
-  .draft { flex: none; font-style: italic; font-size: 13px; opacity: .7; }
-  .none { font-style: italic; margin: 6px 0 4px; }
-  article { margin: 0 0 12px; max-width: 90%; } article.mine { margin-left: auto; text-align: right; }
-  article header { font: 600 12px var(--title); letter-spacing: .3px; opacity: .65; }
-  article p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-  article.mine p { font-style: italic; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1.3px solid #4A3A24; flex: none; }
+  .tabs button { flex: 1; display: flex; justify-content: center; align-items: center; gap: 7px; min-height: 40px; font: 600 16px var(--title); color: #4A3A24; background: #4A3A2414; border: 1.3px solid #4A3A2466; border-bottom: 0; border-radius: 6px 7px 0 0; }
+  .tabs button[aria-selected='true'] { color: #F6ECCB; background: #4d2a12; border-color: #2E2112; }
+  .row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 2px; background: none; border: 0; border-bottom: 1px solid #4A3A2455; text-align: left; font: inherit; color: inherit; }
+  .row img { width: 26px; height: 31px; flex: none; }
+  .who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; opacity: .75; }
+  .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .when { flex: none; }
+  .subject { font: 16px/1.3 var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sealed-row .subject { font: 600 17px var(--title); color: #4d0f07; } .sealed-row .top { opacity: 1; }
+  .dot { flex: none; width: 12px; height: 12px; }
+  .sealed-row .dot { border-radius: 7px 5px 6px 8px; background: #A3322A; border: 1px solid #5E1410; }
+  .wax { min-width: 22px; height: 22px; border-radius: 12px 10px 11px 13px; background: #A3322A; border: 1px solid #5E1410; color: #F6ECCB; font: 700 12px sans-serif; display: grid; place-items: center; }
+  .none { font-style: italic; margin: 10px 0 4px; }
+  .kind { margin: 0 30px 2px 0; font: 600 13px var(--title); letter-spacing: .3px; opacity: .7; }
+  .with { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1.3px solid #4A3A24; font-size: 15px; }
+  .with img { width: 22px; height: 26px; }
+  .message { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  input { width: 100%; box-sizing: border-box; flex: none; padding: 6px 2px; border: 0; border-top: 1.3px solid #4A3A24; background: #F8EFD033; color: #2E2112; font: 600 17px var(--title); border-radius: 0; }
+  input:focus { outline: none; background: #F8EFD066; }
   .head { margin: 0 30px 8px 0; font: 600 16px var(--title); }
   textarea { width: 100%; box-sizing: border-box; resize: none; padding: 4px 2px; border: 0; border-top: 1.3px solid #4A3A24; border-bottom: 1.3px solid #4A3A24; background: #F8EFD033; color: #2E2112; font: 17px/1.4 var(--text); }
   textarea:focus { outline: none; background: #F8EFD066; }

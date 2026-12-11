@@ -12,7 +12,7 @@ export interface OrderState { on: boolean; ok: boolean; why: string | null }
 export interface Avail { banner: OrderState; claim: OrderState; build: OrderState; disband: OrderState; buildKinds?: string[]; moving: boolean; flag: string | null }
 export interface Notice { kind: 'lower' | 'pledge' | 'withdraw' | 'accept' | 'left'; turn: number; to: string; by: string; at: string; army?: string; banner?: string; owner?: string; title?: string }
 /** A private letter. `read` is only told to its recipient. */
-export interface Letter { id: number; from: string; to: string; text: string; turn: number; at: string; read?: boolean }
+export interface Letter { id: number; from: string; to: string; title?: string; text: string; turn: number; at: string; read?: boolean }
 export interface Pledge { id: number; from: string; to: string; tid: string }
 /** What this deployment shows and allows (server: lib/profiles.js). */
 export type Feature = 'banner' | 'claim' | 'build' | 'disband' | 'lower' | 'pledge' | 'letters';
@@ -74,8 +74,8 @@ export const api = {
   pledgeAct: (seat: string, token: string, data: { act: 'pledge'; title: string; to: string } | { act: 'withdraw'; id: number } | { act: 'accept'; id: number; target: string }) =>
     post<{ ok: boolean; pledges: Pledge[] }>('act', { seat, token, ...data }, false),
   letters: (seat: string, token: string) => call<{ letters: Letter[] }>('letters' + qs({ seat, token })),
-  sendLetter: (seat: string, token: string, to: string, text: string) => post<{ ok: boolean; letters: Letter[] }>('letters', { seat, token, to, text }, false),
-  readLetters: (seat: string, token: string, from: string) => post<{ ok: boolean }>('letters/read', { seat, token, from }, false),
+  sendLetter: (seat: string, token: string, to: string, title: string, text: string) => post<{ ok: boolean; letters: Letter[] }>('letters', { seat, token, to, title, text }, false),
+  readLetter: (seat: string, token: string, id: number) => post<{ ok: boolean }>('letters/read', { seat, token, id }, false),
   treasury: (seat: string, token: string, orders: Order[]) => post<Treasury>('treasury', { seat, token, orders }, true),   // read only
   notices: (seat: string, token: string) => call<{ turn: number; notices: Notice[] }>('notices' + qs({ seat, token })),
   demo: {
