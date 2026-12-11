@@ -33,6 +33,7 @@
   function writeTo(realm: string, fromChip: boolean) { lv = { mode: 'write', other: realm, fromChip }; sheet = 'pile'; open = false; showHint(null); }
   function pickRecipient() { sheet = null; open = false; lv = { mode: 'list', other: '' }; map?.pickRecipient(); }
   const sealArms = (k: string) => { const i = Math.max(0, keys.indexOf(k)); return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent((window as any).Pieces.armsSVG(i, hueDeg(i), 64)); };
+  let zooming = $state(intro && (prof.zoom !== false || !!hold));   // the opening zoom: the drawer, handle included, stays out of sight until it is over
   const zoomIn = intro && (prof.zoom !== false || !!hold);   // the test profile skips the opening zoom
 
   let canvas: HTMLCanvasElement;
@@ -254,8 +255,10 @@
     await load();
     onReady?.(map);                       // the cinematic takes its table picture from here
     if (hold) await hold;                 // ... and hands over when its last frame (the whole-map view) is on screen
+    if (zoomIn) open = false;             // the table appears with the drawer shut and out of sight: the map alone, then the zoom
     if (zoomIn) map.intro(3600, 26); else map.centreOnSeat(26);
     setTimeout(() => showTip('pick'), zoomIn ? 4000 : 800);
+    setTimeout(() => { zooming = false; open = false; }, zoomIn ? 3700 : 0);   // zoom over: the handle slides up, drawer closed
     setTimeout(() => (guideReady = true), zoomIn ? 3800 : 400);
     timer = window.setInterval(() => (now = Date.now()), 15000);
     await pollNotices(); noteTimer = window.setInterval(pollNotices, 6000);
@@ -381,7 +384,7 @@
     <button class="resume" onclick={() => (sheet = 'pile')}>{t.letters.resume.replace('{0}', rn(lv.other))}</button>
   {/if}
 
-  <div class="drawer" class:open>
+  <div class="drawer" class:open class:away={zooming}>
     <button class="lip" aria-label={open ? t.table.closeDrawer : t.table.openDrawer} onclick={() => (open = !open)}>
       <span class="knob"></span>
       {#if !open && orders.length}<span class="cnt">{orders.length}</span>{/if}
@@ -429,6 +432,7 @@
   .drawer { position: absolute; left: 0; right: 0; bottom: 0; transform: translateY(calc(100% - 0px)); transition: transform .35s cubic-bezier(.3,.8,.3,1);
     background: url(/img/wood.jpg) center/cover, #4A3220; border-top: 3px solid #1a0f06; box-shadow: 0 -6px 18px #000a; padding-bottom: env(safe-area-inset-bottom); }
   .drawer.open { transform: none; }
+  .drawer.away { transform: translateY(calc(100% + 40px)); }
   .lip { position: absolute; left: 50%; top: -24px; transform: translateX(-50%); width: 92px; height: 24px; border: 3px solid #1a0f06; border-bottom: 0; border-radius: 10px 10px 0 0;
     background: url(/img/wood.jpg) center/cover, #4A3220; padding: 0; cursor: pointer; }
   .knob { position: absolute; left: 50%; top: 5px; width: 46px; height: 9px; transform: translateX(-50%); border-radius: 5px; background: linear-gradient(#f3d98a, #9a7424 60%, #5e4012); box-shadow: 0 1px 2px #000a; }
