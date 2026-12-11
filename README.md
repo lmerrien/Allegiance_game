@@ -55,6 +55,12 @@ Ordres: `move{army,x,y}` (d), `claim{army,at?}` (forme proposée par le moteur; 
 - Table et accessoires (`public/table-props.js`): bois, feuille à bord frangé, 7 accessoires cliquables (rangée fixe).
 - Les tuiles sont servies en `immutable` (`server.js`, `vercel.json`).
 
+## Vitesse des tours (`lib/engine.js`)
+- **Tous les profils:** le moteur Sandbox 2 tourne dans un contexte `vm` où chaque accès à un nom global (`Math`, `JSON`, `Array`…) est très lent. Le texte du moteur est donc enveloppé dans une fonction qui reçoit ces noms en paramètres (variables locales). `LOCAL_GLOBALS=0` désactive cette enveloppe, pour comparer.
+- **Démo et test (`fastTurn: true`):** pas de peinture de la carte côté serveur, et les passes qui nettoient tout le terrain (`absorb`, `absorbSlivers`) sont sautées quand le terrain est tel que la dernière passe l'a laissé (empreinte stockée dans `state.fix`). Le mur du plateau est lu dans `data/wall.gz` (`node tools/bake_wall.js` après tout changement de la mer). `FAST_TURN=0` redonne le moteur complet.
+- Après avoir régénéré l'état de démo: `node tools/settle_demo_state.js` (règle le terrain et écrit l'empreinte; sans cela le premier tour est deux fois plus lent).
+- Résultat mesuré (démo, même machine): tour complet 21 s, tour rapide environ 0,5 s. États identiques au moteur complet tour par tour. Le jeu réel (profil `game`) n'a que l'enveloppe des noms globaux (environ 20 % plus rapide); le mode rapide n'y est pas activé tant qu'il n'est pas vérifié sur une longue partie avec beaucoup de revendications.
+
 ## Profils: démo et test (`lib/profiles.js`)
 Un même code, deux déploiements. La variable `PROFILE` choisit le profil:
 - `PROFILE=demo` (ou l'ancien `DEMO=1`): ce qu'on montre à un tiers. Écran-titre, zoom d'ouverture, partie `main`, départ `data/demo-state.json`.
