@@ -671,10 +671,7 @@ export class MapView {
     if (lit && T[lit]) this.paintShape(this.provincesOf(lit).shape, Math.max(0, this.keys.indexOf(T[lit].holder)), 0.38, 2.6, false);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const bsel = this.bsel != null ? this.building(this.bsel) : null;
-    if (bsel && !quiet) for (const tid of this.titlesSeatedAt(bsel.id)) {      // cords up to the liege and down to the vassals
-      const L = this.liegeOf(tid), lb = L && this.building(L.seat); if (lb && lb !== bsel) this.cord(bsel, lb, '#E8C25A', true);
-      for (const k in T) if (String(T[k].parent) === tid) { const vb = this.building(T[k].seat); if (vb && vb !== bsel) this.cord(vb, bsel, '#E8C25A', false); }
-    }
+    // (gold cords to the liege and vassals of a tapped castle removed 11 Dec: allegiance is not shown on the map yet)
     const stacked: Record<string, number> = {};
     for (const p of can('pledge') ? this.pledges : []) {     // pledging closed in this profile: no letters
       const t = T[p.tid], from = t && this.building(t.seat), to = this.capitalOf(p.to); if (!from || !to) continue;
