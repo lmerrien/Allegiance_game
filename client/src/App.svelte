@@ -28,7 +28,7 @@
   }
   const wantsCine = () => {
     const p = profile();
-    return !!p.cinematic && p.zoom !== false && new URLSearchParams(location.search).get('cine') !== '0'
+    return !!p.cinematic && new URLSearchParams(location.search).get('cine') !== '0'
       && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   };
 
