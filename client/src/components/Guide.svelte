@@ -5,7 +5,7 @@
   import type { GuideCard } from '../lib/guide';
   const t = T();
 
-  let { card, onnext, onshow, onclose }: { card: GuideCard; onnext: () => void; onshow: (who: 'foe' | 'ally' | 'drawer') => void; onclose: () => void } = $props();
+  let { card, onnext, onshow, lowered = false }: { card: GuideCard; onnext: () => void; onshow: (who: 'foe' | 'ally' | 'drawer') => void; lowered?: boolean } = $props();   // lowered: the table's own Close-the-turn button sits at the top right, the guide steps below it
 
   let folded = $state(false);
   let lastId = '';
@@ -13,11 +13,11 @@
 </script>
 
 {#if folded}
-  <button class="tab" aria-label={t.guide.open} onclick={() => (folded = false)}>
+  <button class="tab" class:low={lowered} aria-label={t.guide.open} onclick={() => (folded = false)}>
     <span class="cap">{t.guide.label[0]}</span>{t.guide.label.slice(1)}
   </button>
 {:else}
-  <section class="guide" aria-live="polite" aria-label={t.guide.label}>
+  <section class="guide" class:low={lowered} aria-live="polite" aria-label={t.guide.label}>
     <button class="fold" aria-label={t.guide.hide} onclick={() => (folded = true)}>–</button>
     <h3><span class="cap">{card.title[0]}</span>{card.title.slice(1)}</h3>
     {#each card.lines as l}<p>{l}</p>{/each}
@@ -27,11 +27,10 @@
       </div>
     {/if}
     {#if card.id === 'playing'}<div class="sand" aria-hidden="true"></div>{/if}
-    {#if card.next || card.show || card.close}
+    {#if card.next || card.show}
       <div class="acts">
         {#if card.show}<button class="ink" onclick={() => onshow(card.show!)}>{t.guide.showMe}</button>{/if}
         {#if card.next}<button class="wax" onclick={onnext}>{card.next}</button>{/if}
-        {#if card.close}<button class="wax" onclick={onclose}>{t.table.closeTurn}</button>{/if}
       </div>
     {/if}
   </section>
@@ -59,6 +58,7 @@
   .tab { position: absolute; right: 10px; top: calc(8px + env(safe-area-inset-top)); z-index: 6; padding: 6px 12px 7px; min-height: 40px;
     background: url(/img/parchment.jpg) center/cover, #F4EAD0; border: 1px solid #6B4A20; border-radius: 3px; box-shadow: 0 3px 9px #000a;
     font: 600 17px var(--title); color: #4d0f07; cursor: pointer; }
+  .guide.low, .tab.low { top: calc(68px + env(safe-area-inset-top)); }
   @keyframes lay { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
   @keyframes pour { to { width: 100%; } }
   @media (prefers-reduced-motion: reduce) { .guide { animation: none; } }

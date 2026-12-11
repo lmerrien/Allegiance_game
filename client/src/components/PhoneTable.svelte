@@ -147,6 +147,9 @@
   });
   const gcard = $derived(guideIn && guideReady ? guideCard(guideIn) : null);
   const glocks = $derived(guideIn ? guideLocks(guideIn) : null);
+  // The Close-the-turn button of a scripted demo: drawn at the top right from the first time the guide asks for it, and kept for the rest of the demo.
+  const endBtn = $derived(!!script && guideReady && (seen('closeShown') || !!gcard?.close));
+  $effect(() => { if (script && gcard?.close && !seen('closeShown')) markSeen('closeShown'); });
   const UNBUILT = $derived(new Set<Prop>([...GREY, ...PROPS.map((p) => p.id).filter((id) =>
     glocks?.props === 'all' || (glocks?.props === 'allButClock' && id !== 'clock'))]));
   $effect(() => { map?.setLocks(glocks?.chips ?? {}); });
@@ -260,7 +263,7 @@
 <div class="root">
   <canvas bind:this={canvas}></canvas>
 
-  {#if gcard && !ask}<Guide card={gcard} onnext={guideNext} onshow={guideShow} onclose={endTurn} />{/if}
+  {#if gcard && !ask}<Guide card={gcard} onnext={guideNext} onshow={guideShow} lowered={endBtn} />{/if}
   {#if tip && !sheet}
     <div class="tip" role="status"><span>{(t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
   {/if}
@@ -269,6 +272,12 @@
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
   {/if}
   {#if status && !busy}<div class="status">{status}</div>{/if}
+  {#if endBtn && !busy && !ask}
+    <button class="endbtn" onclick={endTurn} aria-label={t.table.closeTurn}>
+      <svg viewBox="0 0 40 56" width="14" height="20" aria-hidden="true"><path class="g" d="M9 4c0 14 9 16 11 24-2 8-11 10-11 24M31 4c0 14-9 16-11 24 2 8 11 10 11 24M5 4h30M5 52h30" /><path class="s" d="M11 7c0 9 6 12 9 19 3-7 9-10 9-19z" /></svg>
+      {t.table.closeTurn}
+    </button>
+  {/if}
   {#if busy}
     <!-- the turn is being played: a small hourglass that pours, then turns over -->
     <div class="wait" role="status" aria-label={t.table.marching}>
@@ -340,8 +349,12 @@
 <style>
   .root { position: fixed; inset: 0; overflow: hidden; background: #2A1C10; color: #2E2112; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .wait { position: absolute; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 6; width: 54px; height: 54px; border-radius: 50%;
+  .wait { position: absolute; right: 10px; top: calc(8px + env(safe-area-inset-top)); z-index: 6; width: 54px; height: 54px; border-radius: 50%;
     display: grid; place-items: center; background: #F4EAD0ee; border: 1px solid #6B4A2088; box-shadow: 0 3px 10px #0006; }
+  .endbtn { position: absolute; right: 10px; top: calc(10px + env(safe-area-inset-top)); z-index: 6; min-height: 44px; padding: 8px 16px; display: flex; align-items: center; gap: 8px;
+    color: #F6ECCB; background: #8E1A0E; border: 1.3px solid #4d0f07; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; box-shadow: 0 2px 0 #4d0f07, 0 4px 10px #0007; font: 600 16px var(--title); cursor: pointer; }
+  .endbtn .g { fill: none; stroke: #F6ECCB; stroke-width: 3.2; stroke-linecap: round; }
+  .endbtn .s { fill: #E3B960; }
   .hg { animation: turnover 4s ease-in-out infinite; transform-origin: 50% 50%; }
   .hg .glass { fill: none; stroke: #4d0f07; stroke-width: 2; stroke-linecap: round; }
   .hg .frame { fill: none; stroke: #4d0f07; stroke-width: 3.4; stroke-linecap: round; }
