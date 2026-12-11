@@ -18,7 +18,7 @@ export interface Pledge { id: number; from: string; to: string; tid: string }
 export type Feature = 'banner' | 'claim' | 'build' | 'disband' | 'lower' | 'pledge' | 'letters';
 export type PropLook = 'on' | 'grey' | 'hidden';
 export interface Profile {
-  name: 'demo' | 'test' | 'game'; label: string | null; splash: 'demo' | 'test' | null; zoom: boolean; tips: boolean; restart: boolean;
+  name: 'demo' | 'test' | 'game'; label: string | null; splash: 'demo' | 'test' | null; zoom: boolean; tips: boolean; restart: boolean; endButton?: boolean;
   features: Record<Feature, boolean>; props: Record<'book' | 'scroll' | 'pile' | 'clock' | 'chest', PropLook>;
 }
 export interface GameState { turn: number; deadline: string | null; report: string[] | null; state: any }

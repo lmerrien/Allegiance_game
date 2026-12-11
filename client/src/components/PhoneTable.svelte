@@ -231,6 +231,23 @@
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
   {/if}
   {#if status && !busy}<div class="status">{status}</div>{/if}
+  {#if prof.endButton && !busy && !sheet && !ask}
+    <button class="endbtn" onclick={endTurn} aria-label={t.table.closeTurn}>
+      <svg viewBox="0 0 40 56" width="14" height="20" aria-hidden="true"><path class="g" d="M9 4c0 14 9 16 11 24-2 8-11 10-11 24M31 4c0 14-9 16-11 24 2 8 11 10 11 24M5 4h30M5 52h30" /><path class="s" d="M11 7c0 9 6 12 9 19 3-7 9-10 9-19z" /></svg>
+      {t.table.closeTurn}
+    </button>
+  {/if}
+  {#if busy}
+    <!-- the turn is being played: a small hourglass that pours, then turns over (top right, where the Close the turn button was) -->
+    <div class="wait" role="status" aria-label={t.table.marching}>
+      <svg viewBox="0 0 40 56" width="30" height="42" class="hg" aria-hidden="true">
+        <g class="sandtop"><path d="M11 7c0 9 6 12 9 19 3-7 9-10 9-19z" /></g>
+        <g class="sandbot"><path d="M11 49c0-9 6-12 9-19 3 7 9 10 9 19z" /></g>
+        <path class="glass" d="M9 4c0 14 9 16 11 24-2 8-11 10-11 24M31 4c0 14-9 16-11 24 2 8 11 10 11 24" />
+        <path class="frame" d="M5 4h30M5 52h30" />
+      </svg>
+    </div>
+  {/if}
 
   {#if sheet === 'chest'}
     <Parchment initial={t.treasury.title[0]} title={t.treasury.title.slice(1)} subtitle={t.treasury.subtitle}
@@ -301,6 +318,22 @@
 <style>
   .root { position: fixed; inset: 0; overflow: hidden; background: #2A1C10; color: #2E2112; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .wait { position: absolute; right: 10px; top: calc(8px + env(safe-area-inset-top)); z-index: 6; width: 54px; height: 54px; border-radius: 50%;
+    display: grid; place-items: center; background: #F4EAD0ee; border: 1px solid #6B4A2088; box-shadow: 0 3px 10px #0006; }
+  .endbtn { position: absolute; right: 10px; top: calc(10px + env(safe-area-inset-top)); z-index: 6; min-height: 44px; padding: 8px 16px; display: flex; align-items: center; gap: 8px;
+    color: #F6ECCB; background: #8E1A0E; border: 1.3px solid #4d0f07; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; box-shadow: 0 2px 0 #4d0f07, 0 4px 10px #0007; font: 600 16px var(--title); cursor: pointer; }
+  .endbtn .g { fill: none; stroke: #F6ECCB; stroke-width: 3.2; stroke-linecap: round; }
+  .endbtn .s { fill: #E3B960; }
+  .hg { animation: turnover 4s ease-in-out infinite; transform-origin: 50% 50%; }
+  .hg .glass { fill: none; stroke: #4d0f07; stroke-width: 2; stroke-linecap: round; }
+  .hg .frame { fill: none; stroke: #4d0f07; stroke-width: 3.4; stroke-linecap: round; }
+  .hg .sandtop path, .hg .sandbot path { fill: #B8862B; }
+  .hg .sandtop { transform-box: fill-box; transform-origin: 50% 100%; animation: pourTop 4s linear infinite; }
+  .hg .sandbot { transform-box: fill-box; transform-origin: 50% 100%; animation: pourBot 4s linear infinite; }
+  @keyframes pourTop { 0% { transform: scaleY(1); } 80%, 100% { transform: scaleY(0.03); } }
+  @keyframes pourBot { 0% { transform: scaleY(0.03); } 80%, 100% { transform: scaleY(1); } }
+  @keyframes turnover { 0%, 82% { transform: rotate(0); } 100% { transform: rotate(180deg); } }
+  @media (prefers-reduced-motion: reduce) { .hg, .hg .sandtop, .hg .sandbot { animation-duration: 12s; } }
   .status { position: absolute; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); background: #4d0f07ee; color: #F4EAD0; padding: 6px 12px; border-radius: 3px; font-size: 14px; }
 
   .tip { position: absolute; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #F4EAD0f5; color: #4A1B0C; border: 1px solid #993C1D; border-radius: 3px; padding: 8px 8px 8px 12px; font: 16px var(--text); box-shadow: 0 3px 10px #000a; z-index: 5; }

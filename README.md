@@ -72,6 +72,8 @@ Chaque profil dit quelles puces et quels actes sont ouverts (`features`: banner,
 
 Vercel: *Production* → `PROFILE=demo`; *Preview* → `PROFILE=test` (tous les aperçus jouent alors la partie de test, plus celle de la démo). Une branche `test` donne une adresse fixe d'aperçu.
 
+- **Bouton « Close the turn » en haut à droite** (profil `endButton`, activé dans `test`): dessiné sur la table, remplacé par un petit sablier qui verse puis se retourne pendant que le tour se joue. Le sablier s'affiche dans tous les profils; le bouton du tiroir/sablier reste partout.
+
 ## Mode démo (présentation à un tiers)
 Variables: `DEMO=1` (+ `DEMO_SEAT=U`, siège jouable: royaume côtier entouré de voisins). Pas de connexion: l'écran-titre (lettrine enluminée) appelle `POST /api/demo/start`, qui charge `data/demo-state.json` (partie au tour 12, 52 royaumes, terres étendues jusqu’à remplir l’aire de jeu, terres libres au-delà) si aucune partie n'existe, puis remet un jeton au siège de la démo. Un zoom d'ouverture mène du monde entier au château du joueur.
 - Bouton **Clore le tour** (coin haut-droit): envoie les ordres de déplacement du joueur, `POST /api/demo/resolve` donne un pas aléatoire (≤ 2,5 d) à ~75 % des armées des 51 autres royaumes, résout (~35–40 s) et anime les déplacements. Revendications et constructions sont masquées.
