@@ -1,7 +1,7 @@
 // Accès au serveur: une fonction par route de l'API (lib/router.js). Aucune logique de jeu ici.
 
 export interface Meta { game: string; exists: boolean; turn?: number; deadline?: string | null; resolving?: boolean; realms?: string }
-export interface DemoInfo { demo: boolean; seat: string | null; seats?: { seat: string; index: number; name?: string }[] }
+export interface DemoInfo { demo: boolean; seat: string | null; turn?: number; script?: string | null; seats?: { seat: string; index: number; name?: string; title?: string | null }[] }
 export interface Seat { seat: string; token: string; turn?: number }
 /** Un ordre tel que le serveur le range (lib/router.js): op = 'move' | 'claim' | … */
 export interface Order { op: string; army?: string; building?: unknown; x?: number; y?: number; r?: number; kind?: string; color?: unknown; on?: unknown; at?: [number, number] }
@@ -19,6 +19,7 @@ export type Feature = 'banner' | 'claim' | 'build' | 'disband' | 'lower' | 'pled
 export type PropLook = 'on' | 'grey' | 'hidden';
 export interface Profile {
   name: 'demo' | 'test' | 'game'; label: string | null; splash: 'demo' | 'test' | null; zoom: boolean; cinematic?: boolean; tips: boolean; restart: boolean; endButton?: boolean;
+  script?: string | null; layout?: 'phone' | 'table' | null;   // a scripted demo (lib/scenario.js) and a layout the profile fixes
   features: Record<Feature, boolean>; props: Record<'book' | 'scroll' | 'pile' | 'clock' | 'chest', PropLook>;
 }
 export interface GameState { turn: number; deadline: string | null; report: string[] | null; state: any }

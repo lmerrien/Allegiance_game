@@ -34,8 +34,12 @@
   const minH = $derived(Math.min(520, H - 24));
   const edge = $derived(deckle(panelW, panelH || minH));
 
-  let seats = $state<{ seat: string; index: number }[]>([]);
-  onMount(async () => { try { seats = (await api.demo.info()).seats ?? []; } catch { /* un seul siège par défaut */ } });
+  let seats = $state<{ seat: string; index: number; name?: string; title?: string | null }[]>([]);
+  let turn = $state<number | null>(null);
+  onMount(async () => { try { const i = await api.demo.info(); seats = i.seats ?? []; turn = i.turn ?? null; } catch { /* un seul siège par défaut */ } });
+  // One seat with a title (the guided demo): the guest is welcomed by that title, under its arms.
+  const host = $derived(seats.length === 1 && seats[0].title ? seats[0] : null);
+  const fixedLayout = profile().layout;           // the profile may fix the layout (the guided demo lives in the phone table)
 
   function pick(v: Layout) { layout = v; saveLayout(v); }
 
@@ -45,7 +49,7 @@
     try {
       const s = await api.demo.start(seat);
       leaving = true;
-      setTimeout(() => onEnter(s.seat, s.token, layout), 650);
+      setTimeout(() => onEnter(s.seat, s.token, (fixedLayout as Layout | null) ?? layout), 650);
     } catch (e: any) {
       error = t.splash.demoDown + (e?.message || e);
       busy = false;
@@ -80,7 +84,14 @@
           <path d="M210 1l7 6-7 6-7-6z" fill="#b8321f" stroke="#7a5a1e" />
           <circle cx="185" cy="7" r="2.6" fill="#b88a2a" /><circle cx="235" cy="7" r="2.6" fill="#b88a2a" />
         </svg>
-        {#if seats.length > 1}
+        {#if host}
+          <div class="welcome">
+            <span class="arms">{@html (window as any).Pieces.armsSVG(host.index, (host.index * 137.508) % 360, 74)}</span>
+            <p class="hail">{t.splash.welcome.replace('{0}', host.title!)}</p>
+            {#if turn}<p class="when">{t.splash.turnIs.replace('{0}', String(turn))}</p>{/if}
+          </div>
+          <button class="enter" onclick={() => enter(host.seat)} disabled={busy}>{busy ? '…' : t.splash.takeSeat}</button>
+        {:else if seats.length > 1}
           <p class="choose">{t.splash.choose}</p>
           <div class="seats">
             {#each seats as s (s.seat)}
@@ -94,13 +105,13 @@
           <button class="enter" onclick={() => enter()} disabled={busy}>{busy ? '…' : t.splash.enter}</button>
         {/if}
         {#if error}<p class="err" role="alert">{error}</p>{/if}
-        <p class="foot">{test ? t.splash.testFoot : t.splash.foot}</p>
-        <p class="switch">
+        <p class="foot">{test ? t.splash.testFoot : host ? t.splash.guidedFoot : t.splash.foot}</p>
+        {#if !fixedLayout}<p class="switch">
           {t.splash.layout}
           <button class:on={layout === 'table'} aria-pressed={layout === 'table'} onclick={() => pick('table')}>{t.splash.table}</button>
           ·
           <button class:on={layout === 'phone'} aria-pressed={layout === 'phone'} onclick={() => pick('phone')}>{t.splash.phone}</button>
-        </p>
+        </p>{/if}
       </div>
     </div>
   </div>
@@ -147,6 +158,10 @@
   .enter:hover { transform: translateY(-2px); }
   .enter:active { transform: translateY(3px); box-shadow: 0 2px 0 #4d0f07, 0 4px 8px rgba(0, 0, 0, 0.5); }
   .enter[disabled] { opacity: 0.6; cursor: wait; }
+  .welcome { display: flex; flex-direction: column; align-items: center; margin: -6px 0 16px; }
+  .arms { display: inline-flex; line-height: 0; filter: drop-shadow(0 2px 2px rgba(0,0,0,.45)); }
+  .hail { font: 600 clamp(22px, 3.2vw, 30px) var(--title); color: #4d0f07; margin: 10px 0 2px; letter-spacing: .5px; }
+  .when { font: italic 400 clamp(16px, 2vw, 19px) var(--text); color: #5a4220; margin: 2px 0 0; }
   .choose { font: italic 400 clamp(16px, 2vw, 20px) var(--text); color: #5a4220; margin: 0 0 10px; }
   .seats { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
   .seat { display: inline-flex; align-items: center; gap: 10px; padding: 14px 26px; }
@@ -164,6 +179,7 @@
   @media (max-height: 480px) {
     .sub { margin: 2px 0; font-size: 16px; }
     .rule { margin: 4px auto 10px; }
+    .welcome { margin: -8px 0 8px; } .arms :global(svg) { width: 48px; height: 55px; } .hail { margin-top: 4px; }
     .enter { padding: 10px 30px; min-height: 44px; }
     .foot { margin-top: 6px; }
     .switch { margin-top: 0; }
