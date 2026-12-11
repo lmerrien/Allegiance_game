@@ -75,7 +75,7 @@ export function guideLocks(g: GuideIn): { chips: { banner?: string; claim?: stri
   const t = T().guide;
   if (g.phase === 'march') return { chips: { banner: t.notYet, claim: t.notYet }, props: g.seen('practice') && g.seen('threat') && g.meMoved ? 'allButClock' : 'all' };
   const chips: { banner?: string; claim?: string } = {};
-  if (g.phase !== 'reciprocate' && g.phase !== 'done') chips.banner = t.notYet;     // the banner is for the last step
+  if (g.phase !== 'reciprocate' || !g.replied2) chips.banner = t.notYet;           // the banner is for the last step, once Sussex's second letter is read
   if (g.phase !== 'claim') chips.claim = t.notYet;                                   // so is the claim
   return { chips, props: 'none' };
 }

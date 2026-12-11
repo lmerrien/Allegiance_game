@@ -160,7 +160,8 @@
     };
   });
   const gcard = $derived(guideIn && guideReady ? guideCard(guideIn) : null);
-  const glocks = $derived(guideIn ? guideLocks(guideIn) : null);
+  const NOT_YET = { banner: t.guide.notYet, claim: t.guide.notYet };
+  const glocks = $derived(guideIn ? guideLocks(guideIn) : script ? { chips: NOT_YET, props: 'all' as const } : null);   // before the guide is ready, everything is held back
   // The Close-the-turn button of a scripted demo: drawn at the top right from the first time the guide asks for it, and kept for the rest of the demo.
   const endBtn = $derived(!!script && guideReady && (seen('closeShown') || !!gcard?.close));
   $effect(() => { if (script && gcard?.close && !seen('closeShown')) markSeen('closeShown'); });
