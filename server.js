@@ -6,7 +6,7 @@ const PORT = +process.env.PORT || 8080;
 // Fichiers servis: dist/ (client Svelte construit par « npm run build », qui contient aussi public/), sinon public/ seul.
 const DIST = path.join(__dirname, 'dist'), PUB = fs.existsSync(path.join(DIST, 'index.html')) ? DIST : path.join(__dirname, 'public');
 const HOME = fs.existsSync(path.join(PUB, 'index.html')) ? 'index.html' : 'table.html';
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 
 function readBody(req, max = 200e3) { return new Promise((res, rej) => { let b = '', n = 0; req.on('data', c => { n += c.length; if (n > max) { rej(new Error('trop gros')); req.destroy(); } else b += c; }); req.on('end', () => { try { res(b ? JSON.parse(b) : {}); } catch (e) { rej(new Error('JSON invalide')); } }); }); }
 function send(req, res, code, obj, type = 'application/json') {
@@ -25,6 +25,13 @@ http.createServer(async (req, res) => {
       return r ? send(req, res, r.code, r.body) : send(req, res, 404, { error: 'introuvable' });
     }
     const f = path.normalize(path.join(PUB, p === '/' ? HOME : p)); if (!f.startsWith(PUB)) return send(req, res, 403, 'no', 'text/plain');
+    if (path.extname(f) === '.mp4' && fs.existsSync(f)) {   // byte ranges: iOS Safari asks for the video in pieces
+      const st = fs.statSync(f), m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+      const a = m && m[1] !== '' ? +m[1] : 0, z = m && m[2] !== '' ? Math.min(+m[2], st.size - 1) : st.size - 1;
+      const h = { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=3600' };
+      if (m) { res.writeHead(206, { ...h, 'Content-Range': `bytes ${a}-${z}/${st.size}`, 'Content-Length': z - a + 1 }); return fs.createReadStream(f, { start: a, end: z }).pipe(res); }
+      res.writeHead(200, { ...h, 'Content-Length': st.size }); return fs.createReadStream(f).pipe(res);
+    }
     if (fs.existsSync(f) && fs.statSync(f).isFile()) return send(req, res, 200, fs.readFileSync(f), MIME[path.extname(f)] || 'application/octet-stream');
     send(req, res, 404, { error: 'introuvable' });
   } catch (e) { console.error(e); send(req, res, 500, { error: String(e.message || e) }); }
