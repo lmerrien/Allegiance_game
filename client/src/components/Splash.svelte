@@ -10,9 +10,10 @@
   const t = T();
   import { currentLayout, saveLayout, type Layout } from '../lib/device';
   import { profile } from '../lib/profile';
+  import { savedFree, saveFree, savedTurn, type FreeGame } from '../lib/free';
   const test = profile().splash === 'test';
 
-  let { onEnter }: { onEnter: (seat: string, token: string, layout: Layout) => void } = $props();
+  let { onEnter }: { onEnter: (seat: string, token: string, layout: Layout, g?: string, resume?: boolean) => void } = $props();
 
   let W = $state(1024), H = $state(768);
   let natW = $state(0), natH = $state(0);        // taille naturelle du titre (avant mise à l'échelle)
@@ -39,6 +40,27 @@
   onMount(async () => { try { const i = await api.demo.info(); seats = i.seats ?? []; turn = i.turn ?? null; } catch { /* un seul siège par défaut */ } });
   // One seat with a title (the guided demo): the guest is welcomed by that title, under its arms.
   const host = $derived(seats.length === 1 && seats[0].title ? seats[0] : null);
+  // Free play: a private game against the computer. The device remembers it; its address also does.
+  const freePlay = !!profile().freePlay;
+  let mine = $state<FreeGame | null>(null);
+  let mineTurn = $state<number | null>(null);
+  let sure = $state(false);                        // "start a new one" asks twice
+  onMount(async () => { const s = freePlay ? savedFree() : null; if (s) { mineTurn = await savedTurn(s); if (mineTurn) mine = s; } });
+  function resumeFree() {
+    if (busy || !mine) return;
+    busy = true; leaving = true;
+    const s = mine; setTimeout(() => onEnter(s.seat, s.token, 'phone', s.g, true), 650);
+  }
+  async function newFree() {
+    if (busy) return;
+    if (mine && !sure) { sure = true; return; }
+    busy = true; error = '';
+    try {
+      const s = await api.free.create(); saveFree(s);
+      leaving = true;
+      setTimeout(() => onEnter(s.seat, s.token, 'phone', s.g), 650);
+    } catch (e: any) { error = t.splash.demoDown + (e?.message || e); busy = false; }
+  }
   const fixedLayout = profile().layout;           // the profile may fix the layout (the guided demo lives in the phone table)
 
   function pick(v: Layout) { layout = v; saveLayout(v); }
@@ -106,6 +128,17 @@
         {/if}
         {#if error}<p class="err" role="alert">{error}</p>{/if}
         <p class="foot">{test ? t.splash.testFoot : host ? t.splash.guidedFoot : t.splash.foot}</p>
+        {#if freePlay}
+          <div class="free">
+            {#if mine}
+              <button class="own" onclick={resumeFree} disabled={busy}>{t.splash.freeResume.replace('{0}', String(mineTurn))}</button>
+              <button class="again" onclick={newFree} disabled={busy}>{sure ? t.splash.freeSure : t.splash.freeAgain}</button>
+            {:else}
+              <button class="own" onclick={newFree} disabled={busy}>{t.splash.freeNew}</button>
+              <p class="foot">{t.splash.freeFoot}</p>
+            {/if}
+          </div>
+        {/if}
         {#if !fixedLayout}<p class="switch">
           {t.splash.layout}
           <button class:on={layout === 'table'} aria-pressed={layout === 'table'} onclick={() => pick('table')}>{t.splash.table}</button>
@@ -167,6 +200,14 @@
   .seat { display: inline-flex; align-items: center; gap: 10px; padding: 14px 26px; }
   .sw { display: inline-flex; line-height: 0; flex: none; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
   .foot { font: italic 14px var(--text); color: #7a6338; margin: 16px 0 0; }
+  .free { display: flex; flex-direction: column; align-items: center; margin-top: 14px; }
+  .free .foot { margin-top: 6px; }
+  .own {
+    font: 600 clamp(15px, 1.9vw, 18px) var(--title); color: #4d0f07; background: rgba(246, 232, 194, 0.55); cursor: pointer;
+    border: 2px solid #8d2315; border-radius: 6px; padding: 10px 22px; min-height: 46px; touch-action: manipulation;
+  }
+  .own[disabled] { opacity: 0.6; cursor: wait; }
+  .again { font: italic 14px var(--text); color: #7a6338; background: none; border: 0; min-height: 40px; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
   .err { font: italic 15px var(--text); color: #8a2a1a; margin: 12px 0 0; }
   .switch { font: italic 14px var(--text); color: #7a6338; margin: 6px 0 0; }
   .switch button {
@@ -184,5 +225,7 @@
     .foot { margin-top: 6px; }
     .switch { margin-top: 0; }
     .switch button { padding: 6px 4px; min-height: 36px; }
+    .free { flex-direction: row; gap: 12px; margin-top: 8px; } .free .foot { display: none; }
+    .own { min-height: 38px; padding: 6px 16px; }
   }
 </style>

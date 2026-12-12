@@ -74,6 +74,12 @@ Vercel: *Production* → `PROFILE=demo`; *Preview* → `PROFILE=test` (tous les 
 
 - **Bouton « Close the turn » en haut à droite** (profil `endButton`, activé dans `test`): dessiné sur la table, remplacé par un petit sablier qui verse puis se retourne pendant que le tour se joue. Le sablier s'affiche dans tous les profils; le bouton du tiroir/sablier reste partout.
 
+## Free play (profile `freePlay`: demo and test)
+A second button on the title screen, *Play at your own pace*: each visitor gets a private game (`free-<random>`, its own rows in `games`/`seats`/`orders`), starts from the demo's position as seat U, and closes turns when he likes. No guide, no messages; the computer players are in `lib/bots.js`.
+- The page address holds the game (`?g=…&seat=U&token=…`): a bookmark brings the player back on any device. The device also remembers its last game, and the title screen offers to continue it.
+- Server: `POST /api/free/new`; every other route takes `?g=` and then works on that game only (`lib/router.js`).
+- Private games are never deleted (about 0.3 MB each in Supabase).
+
 ## Mode démo (présentation à un tiers)
 Variables: `DEMO=1` (+ `DEMO_SEAT=U`, siège jouable: royaume côtier entouré de voisins). Pas de connexion: l'écran-titre (lettrine enluminée) appelle `POST /api/demo/start`, qui charge `data/demo-state.json` (partie au tour 12, 52 royaumes, terres étendues jusqu’à remplir l’aire de jeu, terres libres au-delà) si aucune partie n'existe, puis remet un jeton au siège de la démo. Un zoom d'ouverture mène du monde entier au château du joueur.
 - Bouton **Clore le tour** (coin haut-droit): envoie les ordres de déplacement du joueur, `POST /api/demo/resolve` donne un pas aléatoire (≤ 2,5 d) à ~75 % des armées des 51 autres royaumes, résout (~35–40 s) et anime les déplacements. Revendications et constructions sont masquées.

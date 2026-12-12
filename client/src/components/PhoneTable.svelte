@@ -8,12 +8,13 @@
   import Guide from './Guide.svelte';
   import { guideCard, guideLocks, type GuideIn } from '../lib/guide';
   import LettersDoc, { type LetterView } from './LettersDoc.svelte';
-  import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter } from '../lib/api';
+  import { api, game, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter } from '../lib/api';
   import { MapView, hue, hueDeg, type Ask } from '../map/MapView';
   import { t as T, domain } from '../lib/i18n';
   import { realmName, nameReportLine } from '../lib/names';
   import { tipSeen, tipMark, resetTips } from '../lib/tips';
   import { profile, can } from '../lib/profile';
+  import { saveFree } from '../lib/free';
   const t = T();
 
   let { seat, token, intro = false, hold = null, onReady }: { seat: string; token: string; intro?: boolean; hold?: Promise<void> | null; onReady?: (map: MapView) => void } = $props();   // hold: the opening cinematic; the zoom to the castle waits for it
@@ -298,9 +299,17 @@
     }
     catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : e.message; } finally { busy = false; }
   }
+  // A private game may hold several days of play: starting it over asks first.
+  const own = game();
+  let askRestart = $state(false);
   async function restart() {
-    if (busy) return; busy = true;
-    try { resetTips(); const s = await api.demo.reset(seat); location.replace('/?' + new URLSearchParams({ seat: s.seat, token: s.token, layout: 'phone', intro: '1' })); }
+    if (busy) return; if (own && !askRestart) { askRestart = true; sheet = null; return; }
+    askRestart = false; busy = true;
+    try {
+      resetTips(); const s = await api.demo.reset(seat, token);
+      if (own) saveFree({ g: own, seat: s.seat, token: s.token });
+      location.replace('/?' + new URLSearchParams({ ...(own ? { g: own } : {}), seat: s.seat, token: s.token, layout: 'phone', intro: '1' }));
+    }
     catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : e.message; busy = false; }
   }
   // Replay of the last turn's march (hourglass sheet): close the sheet and drawer so the map is clear, then let the armies slide again.
@@ -319,6 +328,9 @@
   {#if hint && !ask}<div class="hint" role="status">{hint === 'pickRecipient' ? t.letters.pickRecipient : t.pledge[hint]}</div>{/if}
   {#if card}
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
+  {/if}
+  {#if askRestart}
+    <PaperCard title={t.table.restartAsk} lines={[t.table.restartLine]} yes={t.table.restartYes} no={t.table.restartNo} onyes={restart} onno={() => (askRestart = false)} />
   {/if}
   {#if status && !busy}<div class="status">{status}</div>{/if}
   {#if (script ? endBtn && gcard?.id !== 'ask' : prof.endButton && !sheet) && !busy && !ask}
@@ -375,7 +387,7 @@
         <div class="row"><span>{t.table.deadline}</span><b>{left || '—'}</b></div>
         {#if !script}<button class="big" disabled={busy} onclick={endTurn}>{busy ? t.table.marching : t.table.closeTurn}</button>{/if}
         <button class="again" disabled={busy || !marched} onclick={replay}>{marched ? t.table.replay : t.table.noReplay}</button>
-        {#if prof.restart !== false}<button class="small" disabled={busy} onclick={restart}>{t.table.restart}</button>{/if}
+        {#if prof.restart !== false}<button class="small" disabled={busy} onclick={restart}>{own ? t.table.restartFree : t.table.restart}</button>{/if}
       {/if}
     </div>
   {/if}

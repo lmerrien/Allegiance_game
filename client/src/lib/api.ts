@@ -19,6 +19,7 @@ export type Feature = 'banner' | 'claim' | 'build' | 'disband' | 'lower' | 'pled
 export type PropLook = 'on' | 'grey' | 'hidden';
 export interface Profile {
   name: 'demo' | 'test' | 'game'; label: string | null; splash: 'demo' | 'test' | null; zoom: boolean; cinematic?: boolean; tips: boolean; restart: boolean; endButton?: boolean;
+  freePlay?: boolean;                                          // the title screen also offers a private game against the computer
   script?: string | null; layout?: 'phone' | 'table' | null;   // a scripted demo (lib/scenario.js) and a layout the profile fixes
   features: Record<Feature, boolean>; props: Record<'book' | 'scroll' | 'pile' | 'clock' | 'chest', PropLook>;
 }
@@ -39,10 +40,15 @@ export class ApiError extends Error {
 /** Network failure (no answer at all): the browser's own message is "Load failed" / "Failed to fetch"; we say it plainly. */
 export class NoAnswer extends Error { constructor() { super('no answer'); } }
 
+// A private free-play game is named in the page address (?g=free-…): every request then carries it (server: lib/router.js).
+let gameId = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('g');
+export const game = () => gameId;
+export const setGame = (g: string | null) => { gameId = g; };
+
 async function call<T>(path: string, init?: RequestInit, retry = !init?.method): Promise<T> {   // lectures: une reprise; écritures: seulement si demandé
   let res: Response;
   try {
-    res = await fetch('/api/' + path, {
+    res = await fetch('/api/' + path + (gameId ? (path.includes('?') ? '&' : '?') + 'g=' + gameId : ''), {
       cache: 'no-store',
       ...init,
       headers: init?.body ? { 'Content-Type': 'application/json', ...(init.headers || {}) } : init?.headers,
@@ -79,10 +85,11 @@ export const api = {
   readLetter: (seat: string, token: string, id: number) => post<{ ok: boolean }>('letters/read', { seat, token, id }, false),
   treasury: (seat: string, token: string, orders: Order[]) => post<Treasury>('treasury', { seat, token, orders }, true),   // read only
   notices: (seat: string, token: string) => call<{ turn: number; notices: Notice[] }>('notices' + qs({ seat, token })),
+  free: { create: () => post<Seat & { g: string }>('free/new') },
   demo: {
     info: () => call<DemoInfo>('demo'),
     start: (seat?: string) => post<Seat>('demo/start', { seat }),
-    reset: (seat?: string) => post<Seat>('demo/reset', { seat }),
+    reset: (seat?: string, token?: string) => post<Seat>('demo/reset', { seat, token }),
     resolve: (token: string) => post<any>('demo/resolve', { token }, false),
   },
 };

@@ -7,7 +7,7 @@
   import PhoneTable from './components/PhoneTable.svelte';
   import IntroVideo from './components/IntroVideo.svelte';
   import type { MapView } from './map/MapView';
-  import { api } from './lib/api';
+  import { api, setGame } from './lib/api';
   import { currentLayout, type Layout } from './lib/device';
   import { loadProfile, profile } from './lib/profile';
 
@@ -52,10 +52,12 @@
     ready = true;
   });
 
-  function enter(seat: string, token: string, layout: Layout) {
+  // g: a private free-play game. Its profile differs (no guide, a Close the turn button), and its address brings the player back to it.
+  async function enter(seat: string, token: string, layout: Layout, g?: string, resume = false) {
+    if (g) { setGame(g); await loadProfile(); layout = 'phone'; }
     if (layout === 'phone') {                         // la table du téléphone vit dans cette page; l'adresse permet de recharger
-      history.replaceState(null, '', '?' + new URLSearchParams({ seat, token, layout }).toString());
-      if (wantsCine()) startCine();
+      history.replaceState(null, '', '?' + new URLSearchParams({ ...(g ? { g } : {}), seat, token, layout }).toString());
+      if (!resume && wantsCine()) startCine();
       ready = false; phone = { seat, token, intro: true }; return;
     }
     toTable('?' + new URLSearchParams({ seat, token, intro: '1', layout }).toString());
