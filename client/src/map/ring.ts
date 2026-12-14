@@ -116,6 +116,13 @@ export function drawPledgeChip(ctx: CanvasRenderingContext2D, x: number, y: numb
   kneelingKnight(ctx);
   ctx.restore();
 }
+/** A pledge under way: the same square knight chip, struck through in red (as the Lower chip is). Tapping it withdraws the pledge, after the written card. */
+export function drawUnpledgeChip(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  drawPledgeChip(ctx, x, y, 'ok');
+  ctx.save(); ctx.translate(x, y);
+  ctx.strokeStyle = '#B8321F'; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-10, 10); ctx.lineTo(10, -10); ctx.stroke();   // struck through
+  ctx.restore();
+}
 const knightImg = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: '/img/knight-pledge.png' }) : null;
 /** Called once the knight image has loaded, so the map can redraw. */
 export function onKnightLoad(fn: () => void) { if (knightImg) knightImg.addEventListener('load', fn); }
