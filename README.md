@@ -75,10 +75,14 @@ Vercel: *Production* → `PROFILE=demo`; *Preview* → `PROFILE=test` (tous les 
 - **Bouton « Close the turn » en haut à droite** (profil `endButton`, activé dans `test`): dessiné sur la table, remplacé par un petit sablier qui verse puis se retourne pendant que le tour se joue. Le sablier s'affiche dans tous les profils; le bouton du tiroir/sablier reste partout.
 
 ## Free play (profile `freePlay`: demo and test)
-A second button on the title screen, *Play at your own pace*: each visitor gets a private game (`free-<random>`, its own rows in `games`/`seats`/`orders`), starts from the demo's position as seat U, and closes turns when he likes. No guide, no messages; the computer players are in `lib/bots.js`.
+A second button on the title screen, *Play at your own pace*: each visitor gets a private game (`free-<random>`, its own rows in `games`/`seats`/`orders`), starts from the demo's position as seat U, and closes turns when he likes. No guide; the computer players are in `lib/bots.js`.
 - The page address holds the game (`?g=…&seat=U&token=…`): a bookmark brings the player back on any device. The device also remembers its last game, and the title screen offers to continue it.
 - Server: `POST /api/free/new`; every other route takes `?g=` and then works on that game only (`lib/router.js`).
 - Private games are never deleted (about 0.3 MB each in Supabase).
+- **Sussex played by a model** (`lib/ai.js`), only when `ANTHROPIC_API_KEY` is set: messages are on, Sussex opens with a letter, answers the player's (`POST /api/ai/answer`) and, when a turn closes, chooses whom to march on or keep peace with; `lib/bots.js` moves its armies. No other realm answers letters. Without the key, or if a call fails, Sussex plays like the others.
+  - `ANTHROPIC_API_KEY`: from the Claude Console (billed per use, separate from a claude.ai plan). Set a spend limit there.
+  - `AI_MODEL` (default `claude-haiku-5-5`), `AI_DAILY_CALLS` (default 1000, all games together), `AI_API_URL` (tests).
+  - At most 5 answers per turn and per game, plus one call when the turn closes.
 
 ## Mode démo (présentation à un tiers)
 Variables: `DEMO=1` (+ `DEMO_SEAT=U`, siège jouable: royaume côtier entouré de voisins). Pas de connexion: l'écran-titre (lettrine enluminée) appelle `POST /api/demo/start`, qui charge `data/demo-state.json` (partie au tour 12, 52 royaumes, terres étendues jusqu’à remplir l’aire de jeu, terres libres au-delà) si aucune partie n'existe, puis remet un jeton au siège de la démo. Un zoom d'ouverture mène du monde entier au château du joueur.

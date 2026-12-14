@@ -86,6 +86,7 @@ export const api = {
   treasury: (seat: string, token: string, orders: Order[]) => post<Treasury>('treasury', { seat, token, orders }, true),   // read only
   notices: (seat: string, token: string) => call<{ turn: number; notices: Notice[] }>('notices' + qs({ seat, token })),
   free: { create: () => post<Seat & { g: string }>('free/new') },
+  answerLetter: (seat: string, token: string) => post<{ answered: boolean }>('ai/answer', { seat, token }, false),   // free play: the model playing Sussex replies
   demo: {
     info: () => call<DemoInfo>('demo'),
     start: (seat?: string) => post<Seat>('demo/start', { seat }),

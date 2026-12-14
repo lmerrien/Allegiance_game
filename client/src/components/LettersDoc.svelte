@@ -3,7 +3,7 @@
   // like an email; there are no threads to manage: a reply is a new message titled "Re: …". One sheet of the map's paper at the
   // top of the screen (the keyboard takes the bottom), not modal: the map stays live underneath, and a touch on it only lowers
   // the sheet. What is being written is kept as a draft on this device.
-  import { api, NoAnswer, type Letter } from '../lib/api';
+  import { api, game as freeGame, NoAnswer, type Letter } from '../lib/api';
   import { realmName } from '../lib/names';
   import { deckle } from '../lib/deckle';
   import { hueDeg } from '../map/MapView';
@@ -76,6 +76,8 @@
       const r = await api.sendLetter(seat, token, to, head, body);
       writeDraft(v, null); title = ''; text = ''; textFor = ''; navigator.vibrate?.(30);
       onletters(r.letters);
+      // A private game: the computer lord who answers does so now; the reply shows as soon as it is written (else at the next poll).
+      if (freeGame()) api.answerLetter(seat, token).then(async (a) => { if (a.answered) onletters((await api.letters(seat, token)).letters); }).catch(() => { /* answered when the turn closes */ });
       sealed = to;                                                  // the letter is folded, sealed and leaves the table
       setTimeout(() => {
         sealed = null;
