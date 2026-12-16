@@ -105,6 +105,22 @@ export function drawWriteChip(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.restore();
 }
 
+/** The offer chip: a square chip with a tilted rolled paper and a red wax seal (an act, opens the sheet that writes an offer). */
+export function drawOfferChip(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  const r = CHIP_R - 1, rr = (c: CanvasRenderingContext2D) => { c.beginPath(); const f = (c as any).roundRect; if (f) f.call(c, -r, -r, 2 * r, 2 * r, 4); else c.rect(-r, -r, 2 * r, 2 * r); };
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.translate(2, 3); rr(ctx); ctx.fill(); ctx.restore();
+  rr(ctx); ctx.fillStyle = '#C9AE78'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
+  ctx.rotate(-0.5);                                                                                          // the roll lies tilted
+  ink(ctx, 1);
+  ctx.fillStyle = '#F8EFD0'; ctx.beginPath(); ctx.rect(-12, -5.5, 24, 11); ctx.fill(); ctx.stroke();           // the paper
+  for (const sx of [-12, 12]) { ctx.fillStyle = '#E4D2A0'; ctx.beginPath(); ctx.ellipse(sx, 0, 2.6, 5.5, 0, 0, 6.3); ctx.fill(); ctx.stroke(); }   // the rolled ends
+  ctx.beginPath(); ctx.moveTo(-5, -5.5); ctx.lineTo(-5, 5.5); ctx.moveTo(5, -5.5); ctx.lineTo(5, 5.5); ctx.strokeStyle = '#8A6A38'; ctx.lineWidth = 0.9; ctx.stroke();   // the tie
+  ctx.beginPath(); ctx.arc(0, 0.5, 4.6, 0, 6.3); ctx.fillStyle = '#A3322A'; ctx.fill(); ctx.strokeStyle = '#5E1410'; ctx.lineWidth = 0.9; ctx.stroke();   // wax
+  ctx.beginPath(); ctx.arc(0, 0.5, 2, 0, 6.3); ctx.fillStyle = '#C4554A'; ctx.fill(); ctx.lineWidth = 0.6; ctx.stroke();
+  ctx.restore();
+}
+
 /** The pledge act: a square chip (an act, done at once) with a black kneeling knight, sword planted before him (public/img/knight-pledge.png). */
 export function drawPledgeChip(ctx: CanvasRenderingContext2D, x: number, y: number, look: ChipLook) {
   const r = CHIP_R - 1, rr = (c: CanvasRenderingContext2D) => { c.beginPath(); const f = (c as any).roundRect; if (f) f.call(c, -r, -r, 2 * r, 2 * r, 4); else c.rect(-r, -r, 2 * r, 2 * r); };

@@ -1,0 +1,157 @@
+<script lang="ts">
+  // The letter that carries an offer: opened from the scroll chip on another player's castle. One sheet of the map's paper, like
+  // Messages: two columns ("You give" / "You ask") with every pact unticked, how long the agreement lasts, how long the offer stays open,
+  // and a note written from the choices that the player may rewrite. Sending it sends an ordinary letter that carries the terms:
+  // nothing binds until the other player accepts it as it stands (lib/agreements.js). Money is not offered yet (profile `agreementMoney`).
+  import { api, NoAnswer, type Letter, type Offer, type Pact } from '../lib/api';
+  import { realmName } from '../lib/names';
+  import { deckle } from '../lib/deckle';
+  import { PAPER } from '../lib/paper';
+  import { hueDeg } from '../map/MapView';
+  import { PACTS, MIRRORED, WITH_THIRD, offerNote, offerTitle } from '../lib/offer';
+  import { t as T } from '../lib/i18n';
+  const t = T().offer;
+
+  let { seat, token, state: game, keys, to, turn, onletters, onclose }:
+    { seat: string; token: string; state: any; keys: string; to: string; turn: number; onletters: (l: Letter[]) => void; onclose: () => void } = $props();
+
+  const fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((a, x, i) => a.replaceAll(`{${i}}`, String(x)), s);
+  const rn = (k: string) => realmName(game, k);
+  const arms = (k: string) => { const i = Math.max(0, keys.indexOf(k)); return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent((window as any).Pieces.armsSVG(i, hueDeg(i), 64)); };
+  /** "Baron of Essex": the highest title of a realm, else its name. */
+  function styled(k: string): string {
+    const all = Object.values<any>(game?.led?.titles || {}).filter((x) => x.holder === k).sort((a, b) => b.rank - a.rank);
+    return all[0]?.name || rn(k);
+  }
+
+  let give = $state<Record<string, boolean>>({}), ask = $state<Record<string, boolean>>({});
+  let turns = $state(10), noEnd = $state(false), valid = $state(1), third = $state(''), custom = $state<string | null>(null);
+  let sending = $state(false), error = $state(''), sent = $state(false);
+
+  const chosen = (m: Record<string, boolean>) => PACTS.filter((p) => m[p]) as Pact[];
+  const any = $derived(chosen(give).length + chosen(ask).length > 0);
+  const needThird = $derived([...chosen(give), ...chosen(ask)].some((p) => WITH_THIRD.includes(p)));
+  const others = $derived(keys.split('').filter((k) => k !== seat && k !== to));
+  const ready = $derived(any && (!needThird || !!third));
+
+  function tick(side: 'give' | 'ask', p: Pact) {
+    const on = side === 'give' ? !give[p] : !ask[p];
+    if (MIRRORED.includes(p)) { give[p] = on; ask[p] = on; }          // a pact binds both sides
+    else if (side === 'give') give[p] = on; else ask[p] = on;
+  }
+  const offer = $derived<Offer>({ give: { pacts: chosen(give) }, ask: { pacts: chosen(ask) }, third: needThird ? third || null : null, turns: noEnd ? null : turns, valid });
+  const written = $derived(any ? offerNote(offer, rn(to), third ? rn(third) : '…', turn) : '');
+  const note = $derived(custom ?? written);
+  const validLabel = $derived(valid === 0 ? t.thisTurn : valid === 1 ? t.turnsOne : fill(t.turns, valid));
+
+  async function send() {
+    if (!ready || sending || !note.trim()) return;
+    sending = true; error = '';
+    try {
+      const r = await api.sendLetter(seat, token, to, offerTitle(offer), note.trim(), offer);
+      navigator.vibrate?.(30); onletters(r.letters); sent = true;
+      setTimeout(onclose, 900);
+    } catch (e: any) { error = e instanceof NoAnswer ? T().table.noAnswer : t.failed + e.message; }
+    finally { sending = false; }
+  }
+
+  let w = $state(0), h = $state(0);
+  const edge = $derived(w > 40 && h > 40 ? deckle(w - 8, h - 4, 31) : '');
+</script>
+
+<div class="doc" role="dialog" aria-label={fill(t.title, rn(to))} bind:clientWidth={w} bind:clientHeight={h}>
+  {#if edge}
+    <svg class="paper" viewBox="0 0 {w} {h}" width={w} height={h} aria-hidden="true">
+      <defs><clipPath id="offer-edge"><path d={edge} transform="translate(4 2)" /></clipPath></defs>
+      <g clip-path="url(#offer-edge)">
+        <image href={PAPER} width={Math.max(w, 800)} height={Math.max(h, 800)} preserveAspectRatio="xMinYMin slice" />
+        <path d={edge} transform="translate(4 2)" fill="none" stroke="#8A6A34" stroke-width="18" opacity=".24" style="filter: blur(3px)" />
+      </g>
+      <path d={edge} transform="translate(4 2)" fill="none" stroke="#4A3A24" stroke-width="1.3" stroke-linejoin="round" opacity=".85" />
+    </svg>
+  {/if}
+  <div class="body">
+    <button class="x" aria-label={T().table.closeSheet} onclick={onclose}>×</button>
+    <p class="kind">{fill(t.notSent, turn)}</p>
+    <h3>{fill(t.title, rn(to))}</h3>
+    <p class="with"><img src={arms(to)} alt="" />{fill(t.to, styled(to))}</p>
+    <div class="scroll">
+      <div class="cols"><h4>{t.give}</h4><h4>{t.ask}</h4></div>
+      <div class="rows">
+        {#each PACTS as p}
+          <div class="pair">
+            {#each ['give', 'ask'] as const as side}
+              {@const on = side === 'give' ? !!give[p] : !!ask[p]}
+              <button class="cell" class:on aria-pressed={on} onclick={() => tick(side, p)}>
+                <span class="box" aria-hidden="true">{on ? '✓' : ''}</span><span>{t.pacts[p]}</span>
+              </button>
+            {/each}
+            {#if MIRRORED.includes(p) && give[p]}<span class="link" aria-hidden="true"></span>{/if}
+          </div>
+        {/each}
+      </div>
+      {#if needThird}
+        <label class="third"><span>{chosen(give).includes('off') || chosen(ask).includes('off') ? t.against : t.toward}</span>
+          <select bind:value={third}><option value="">{t.pickThird}</option>{#each others as k}<option value={k}>{rn(k)}</option>{/each}</select></label>
+      {/if}
+      <p class="note">{fill(t.bothSides, rn(to))}</p>
+      <div class="step"><span>{t.lasts}</span>
+        <button aria-label={t.fewer} disabled={noEnd} onclick={() => (turns = Math.max(1, turns - 1))}>−</button><b>{noEnd ? '—' : fill(t.turns, turns)}</b>
+        <button aria-label={t.more} disabled={noEnd} onclick={() => (turns = Math.min(99, turns + 1))}>+</button>
+        <button class="chk" class:on={noEnd} aria-pressed={noEnd} onclick={() => (noEnd = !noEnd)}>{t.noEnd}</button></div>
+      <div class="step"><span>{t.openFor}<small>{fill(t.openUntil, turn + valid)}</small></span>
+        <button aria-label={t.shorter} onclick={() => (valid = Math.max(0, valid - 1))}>−</button><b class="wide">{validLabel}</b>
+        <button aria-label={t.longer} onclick={() => (valid = Math.min(9, valid + 1))}>+</button></div>
+      <div class="words"><label for="offer-note">{t.words}</label>{#if custom !== null}<button class="again" onclick={() => (custom = null)}>{t.rewrite}</button>{/if}</div>
+      <textarea id="offer-note" rows="4" maxlength="2000" placeholder={t.placeholder} value={note} oninput={(e) => (custom = e.currentTarget.value)} disabled={sending}></textarea>
+    </div>
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    <div class="choice">
+      <button class="no" onclick={onclose}>{t.cancel}</button>
+      <button class="yes" onclick={send} disabled={sending || sent || !ready || !note.trim()}>{sent ? '✓' : sending ? t.sending : any && needThird && !third ? t.needThird : t.send}</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .doc { position: absolute; left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); max-width: 460px; margin: 0 auto; z-index: 6; color: #2E2112;
+    filter: drop-shadow(0 10px 9px rgba(0,0,0,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.35)); animation: lay .2s cubic-bezier(.3,.7,.3,1) both; }
+  .paper { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .body { position: relative; display: flex; flex-direction: column; max-height: calc(100dvh - 24px - env(safe-area-inset-top)); padding: 16px 20px 18px; font: 16px/1.3 var(--text); }
+  h3 { margin: 0 30px 4px 0; font: 600 25px/1.05 var(--title); color: #2E2112; }
+  h4 { margin: 0; font: 600 19px var(--title); text-align: center; }
+  .x { position: absolute; right: 8px; top: 6px; width: 44px; height: 44px; background: none; border: 0; font-size: 26px; line-height: 1; color: #4d0f07; z-index: 1; }
+  .kind { margin: 0 40px 0 0; font-style: italic; font-size: 15px; color: #8E2A1C; }
+  .with { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 16px; }
+  .with img { width: 22px; height: 26px; }
+  .scroll { overflow-y: auto; min-height: 0; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1.3px solid #4A3A24; scrollbar-width: none; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
+  .rows { display: flex; flex-direction: column; gap: 5px; }
+  .pair { position: relative; display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
+  .cell { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 8px; text-align: left; font: 15px/1.15 var(--text); color: #5a4730; background: none;
+    border: 1.4px solid #8a7650; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; }
+  .cell.on { color: #2E2112; background: rgba(255,250,232,.5); border-color: #2E2112; }
+  .box { flex: none; width: 18px; height: 18px; border: 1.5px solid #4A3A24; border-radius: 4px; color: #F6ECCB; font: 14px/16px sans-serif; text-align: center; }
+  .cell.on .box { background: #8E2A1C; border-color: #8E2A1C; }
+  .link { position: absolute; left: calc(50% - 8px); top: 19px; width: 16px; height: 6px; background: #8E2A1C; }
+  .third { display: flex; align-items: center; gap: 10px; font-size: 16px; } .third select { flex: 1; min-height: 40px; font: 16px var(--text); color: #2E2112; background: rgba(255,250,232,.6); border: 1.4px solid #4A3A24; border-radius: 5px; padding: 0 6px; }
+  .note { margin: 0; font-style: italic; font-size: 14px; text-align: center; }
+  .step { display: flex; align-items: center; gap: 6px; } .step > span { flex: 1; line-height: 1.1; } .step small { display: block; font-style: italic; font-size: 13px; }
+  .step b { min-width: 72px; text-align: center; font: 600 18px var(--title); } .step b.wide { min-width: 108px; }
+  .step button { width: 44px; height: 44px; font: 20px var(--text); color: #2E2112; background: rgba(255,250,232,.5); border: 1.4px solid #4A3A24; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; }
+  .step button:disabled { opacity: .4; }
+  .step .chk { width: auto; padding: 0 10px; font: 14px var(--text); } .step .chk.on { color: #F6ECCB; background: #2E2112; }
+  .words { display: flex; align-items: center; min-height: 28px; } .words label { flex: 1; font: 600 18px var(--title); }
+  .again { background: none; border: 0; font: 14px var(--text); text-decoration: underline; color: #8E2A1C; }
+  textarea { width: 100%; box-sizing: border-box; resize: none; padding: 8px 10px; border: 1.4px solid #4A3A24; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; background: rgba(255,250,232,.38); color: #2E2112; font: 16px/1.35 var(--text); }
+  textarea:focus { outline: none; background: rgba(255,250,232,.6); }
+  .error { margin: 6px 0 0; color: #8E1A0E; font-size: 14px; }
+  .choice { display: flex; gap: 10px; margin-top: 10px; flex: none; }
+  .choice button { flex: 1; min-height: 46px; padding: 8px 10px; font: 600 17px var(--title); cursor: pointer; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; }
+  .choice .yes { flex: 2; color: #F6ECCB; background: radial-gradient(circle at 30% 25%, #b83c2b, #8E2A1C 70%); border: 1.4px solid #4A3A24; box-shadow: 0 2px 3px rgba(0,0,0,.3); }
+  .yes:disabled { opacity: .5; }
+  .no { color: #2E2112; background: transparent; border: 1.4px solid #4A3A24; }
+  button:focus-visible, select:focus-visible { outline: 2px solid #8E2A1C; outline-offset: 2px; }
+  @keyframes lay { from { opacity: 0; transform: translateY(-6px) scale(1.015); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .doc { animation: none; } }
+</style>

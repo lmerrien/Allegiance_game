@@ -8,14 +8,15 @@
   import { deckle } from '../lib/deckle';
   import { hueDeg } from '../map/MapView';
   import { t as T } from '../lib/i18n';
-  const t = T().letters;
+  import { sideLines } from '../lib/offer';
+  const t = T().letters, to_ = T().offer;
 
   // fromChip: the letter was started with the envelope chip on a castle, so sending it ends there and leaves the map.
   // id: the message being read. re: the message being answered (0 or absent: a new one). box: which list is shown.
   export type LetterView = { mode: 'list' | 'read' | 'write'; other: string; box?: 'in' | 'out'; id?: number; re?: number; fromChip?: boolean };
-  let { seat, token, state: game, keys, letters, view = $bindable(), onletters, onpick, onclose }:
-    { seat: string; token: string; state: any; keys: string; letters: Letter[]; view: LetterView;
-      onletters: (l: Letter[]) => void; onpick: () => void; onclose: () => void } = $props();
+  let { seat, token, state: game, keys, letters, turn = 1, view = $bindable(), onletters, onpick, onclose, onaccept }:
+    { seat: string; token: string; state: any; keys: string; letters: Letter[]; turn?: number; view: LetterView;
+      onletters: (l: Letter[]) => void; onpick: () => void; onclose: () => void; onaccept?: (l: Letter) => void } = $props();
 
   const fill = (s: string, v: string | number) => s.replace('{0}', String(v));
   const rn = (k: string) => realmName(game, k);
@@ -128,7 +129,7 @@
               <img src={arms(otherOf(l))} alt="" />
               <span class="who">
                 <span class="top"><span class="name">{fill(box === 'in' ? t.fromShort : t.toShort, rn(otherOf(l)))}</span><span class="when">{fill(t.turn, l.turn)}</span></span>
-                <span class="subject">{heading(l)}</span>
+                <span class="subject">{#if l.offer}<span class="tag">{to_.mark}</span> {/if}{heading(l)}</span>
               </span>
               <span class="dot" aria-hidden="true"></span>
             </button>
@@ -142,10 +143,29 @@
         <p class="kind">{mine ? t.sent : t.received} · {fill(t.turn, shown.turn)}</p>
         <h3>{heading(shown)}</h3>
         <p class="with"><img src={arms(view.other)} alt="" />{fill(mine ? t.to : t.from, styled(view.other))}</p>
-        <div class="scroll"><p class="message">{shown.text}</p></div>
+        <div class="scroll"><p class="message">{shown.text}</p>
+          {#if shown.offer}
+            {@const o = shown.offer}
+            {@const third = o.third ? rn(o.third) : ''}
+            {@const giver = rn(shown.from)}
+            <div class="terms">
+              <h4>{to_.terms}</h4>
+              <div class="cols2">
+                <div><b>{mine ? to_.youGive : fill(to_.theyGive, giver)}</b>{#each sideLines(o.give, third) as x}<div>{x}</div>{:else}<div class="dash">—</div>{/each}</div>
+                <div><b>{mine ? fill(to_.theyAsk, rn(shown.to)) : to_.youAsk}</b>{#each sideLines(o.ask, third) as x}<div>{x}</div>{:else}<div class="dash">—</div>{/each}</div>
+              </div>
+              <i>{o.turns == null ? to_.noEndText : fill(to_.lastsFor, o.turns)}</i>
+            </div>
+            {#if o.signed}<p class="state">{fill(to_.signed, o.signed.turn)}</p>
+            {:else if turn > (o.till ?? 0)}<p class="state lapsed">{fill(to_.lapsed, o.till ?? 0)}</p>
+            {:else}<p class="state"><span class="open" aria-hidden="true"></span>{fill(to_.openTill, o.till ?? 0)}</p>{/if}
+          {/if}
+        </div>
         <div class="choice">
           <button class="no" onclick={() => (view = { mode: 'list', other: '', box: mine ? 'out' : 'in' })}>{t.back}</button>
-          {#if !mine}<button class="yes" onclick={() => reply(shown)}>{t.reply}</button>{/if}
+          {#if !mine}<button class={shown.offer ? 'no' : 'yes'} onclick={() => reply(shown)}>{t.reply}</button>{/if}
+          {#if !mine && shown.offer && !shown.offer.signed && turn <= (shown.offer.till ?? 0) && onaccept}<button class="yes" onclick={() => onaccept(shown)}>{to_.accept}</button>
+          {/if}
         </div>
       {:else}
         <p class="head">{fill(t.from, styled(seat))}<br />{fill(t.to, styled(view.other))}</p>
@@ -180,6 +200,12 @@
   .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .when { flex: none; }
   .subject { font: 16px/1.3 var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sealed-row .subject { font: 600 17px var(--title); color: #4d0f07; } .sealed-row .top { opacity: 1; }
+  .tag { font: 600 12px var(--title); color: #F6ECCB; background: #4d2a12; border-radius: 3px; padding: 1px 5px; vertical-align: 2px; }
+  .terms { margin-top: 10px; padding: 8px 10px 10px; border: 1.3px solid #4A3A24; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; background: rgba(255,250,232,.38); display: flex; flex-direction: column; gap: 6px; }
+  .terms h4 { margin: 0; font: 600 18px var(--title); } .terms i { font-size: 14px; }
+  .cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 15px; line-height: 1.3; } .cols2 b { display: block; font: 600 16px var(--title); margin-bottom: 2px; } .dash { opacity: .5; }
+  .state { margin: 8px 0 0; font-size: 15px; display: flex; align-items: center; gap: 8px; font-style: italic; } .state.lapsed { color: #8E2A1C; }
+  .open { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #4a7a3a; }
   .dot { flex: none; width: 12px; height: 12px; }
   .sealed-row .dot { border-radius: 7px 5px 6px 8px; background: #A3322A; border: 1px solid #5E1410; }
   .wax { min-width: 22px; height: 22px; border-radius: 12px 10px 11px 13px; background: #A3322A; border: 1px solid #5E1410; color: #F6ECCB; font: 700 12px sans-serif; display: grid; place-items: center; }

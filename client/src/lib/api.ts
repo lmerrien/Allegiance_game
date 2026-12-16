@@ -12,10 +12,16 @@ export interface OrderState { on: boolean; ok: boolean; why: string | null }
 export interface Avail { banner: OrderState; claim: OrderState; build: OrderState; disband: OrderState; buildKinds?: string[]; moving: boolean; flag: string | null }
 export interface Notice { kind: 'lower' | 'pledge' | 'withdraw' | 'accept' | 'left'; turn: number; to: string; by: string; at: string; army?: string; banner?: string; owner?: string; title?: string }
 /** A private letter. `read` is only told to its recipient. */
-export interface Letter { id: number; from: string; to: string; title?: string; text: string; turn: number; at: string; read?: boolean }
+export interface Letter { id: number; from: string; to: string; title?: string; text: string; turn: number; at: string; read?: boolean; offer?: Offer }
+export type Pact = 'nap' | 'def' | 'off' | 'pass' | 'neu';
+/** One side of an offer: the pacts it grants and, when money is open in the profile, écus once (ecu) or every turn (ept). */
+export interface Side { pacts: Pact[]; ecu?: number; ept?: number }
+/** The terms an offer letter carries. till = the last turn it can be accepted in; signed = set once accepted (the one event the game tracks). */
+export interface Offer { give: Side; ask: Side; third: string | null; turns: number | null; valid: number; till?: number; signed?: { turn: number; agreement: number } | null }
+export interface Agreement { id: number; letter: number; a: string; b: string; give: Side; ask: Side; third: string | null; start: number; end: number | null; broken: number | null }
 export interface Pledge { id: number; from: string; to: string; tid: string }
 /** What this deployment shows and allows (server: lib/profiles.js). */
-export type Feature = 'banner' | 'claim' | 'build' | 'disband' | 'lower' | 'pledge' | 'letters';
+export type Feature = 'banner' | 'claim' | 'build' | 'disband' | 'lower' | 'pledge' | 'letters' | 'agreements' | 'agreementMoney';
 export type PropLook = 'on' | 'grey' | 'hidden';
 export interface Profile {
   name: 'demo' | 'test' | 'game'; label: string | null; splash: 'demo' | 'test' | null; zoom: boolean; cinematic?: boolean; tips: boolean; restart: boolean; endButton?: boolean;
@@ -75,7 +81,9 @@ export const api = {
   pledgeAct: (seat: string, token: string, data: { act: 'pledge'; title: string; to: string } | { act: 'withdraw'; id: number } | { act: 'accept'; id: number; target: string }) =>
     post<{ ok: boolean; pledges: Pledge[] }>('act', { seat, token, ...data }, false),
   letters: (seat: string, token: string) => call<{ letters: Letter[] }>('letters' + qs({ seat, token })),
-  sendLetter: (seat: string, token: string, to: string, title: string, text: string) => post<{ ok: boolean; letters: Letter[] }>('letters', { seat, token, to, title, text }, false),
+  sendLetter: (seat: string, token: string, to: string, title: string, text: string, offer?: Offer) => post<{ ok: boolean; letters: Letter[] }>('letters', { seat, token, to, title, text, offer }, false),
+  acceptOffer: (seat: string, token: string, id: number) => post<{ ok: boolean; agreement: Agreement; letters: Letter[]; agreements: Agreement[] }>('offers/accept', { seat, token, id }, false),
+  agreements: (seat: string, token: string) => call<{ agreements: Agreement[] }>('agreements' + qs({ seat, token })),
   readLetter: (seat: string, token: string, id: number) => post<{ ok: boolean }>('letters/read', { seat, token, id }, false),
   treasury: (seat: string, token: string, orders: Order[]) => post<Treasury>('treasury', { seat, token, orders }, true),   // read only
   notices: (seat: string, token: string) => call<{ turn: number; notices: Notice[] }>('notices' + qs({ seat, token })),

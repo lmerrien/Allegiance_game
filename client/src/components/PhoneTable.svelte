@@ -8,6 +8,8 @@
   import Guide from './Guide.svelte';
   import { guideCard, guideLocks, type GuideIn } from '../lib/guide';
   import LettersDoc, { type LetterView } from './LettersDoc.svelte';
+  import OfferDoc from './OfferDoc.svelte';
+  import { acceptLines } from '../lib/offer';
   import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter } from '../lib/api';
   import { MapView, hue, hueDeg, type Ask } from '../map/MapView';
   import { t as T, domain } from '../lib/i18n';
@@ -31,6 +33,22 @@
   let lv = $state<LetterView>({ mode: 'list', other: '' });
   const unread = $derived(letters.filter((l) => l.to === seat && !l.read));
   function writeTo(realm: string, fromChip: boolean) { lv = { mode: 'write', other: realm, fromChip }; sheet = 'pile'; open = false; showHint(null); }
+  // Offers (profile feature `agreements`): the scroll chip on a castle opens the sheet that writes one; an offer letter is accepted from Messages.
+  let offerTo = $state<string | null>(null);
+  function offerTo_(realm: string) { offerTo = realm; sheet = null; open = false; showHint(null); }
+  let accepting = $state<Letter | null>(null), acceptBusy = $state(false);
+  const acceptCard = $derived.by(() => {
+    const l = accepting, o = l?.offer; if (!l || !o) return null;
+    const x = t.offer;
+    return { title: x.askTitle, yes: x.doAccept, no: x.notNow, lines: acceptLines(o, rn(l.from), o.third ? rn(o.third) : '') };
+  });
+  async function confirmAccept() {
+    const l = accepting; if (!l || acceptBusy) return;
+    acceptBusy = true; navigator.vibrate?.(30); accepting = null;
+    try { const r = await api.acceptOffer(seat, token, l.id); letters = r.letters; }
+    catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : t.offer.acceptFailed + e.message; setTimeout(() => (status = ''), 5000); }
+    finally { acceptBusy = false; }
+  }
   function pickRecipient() { sheet = null; open = false; lv = { mode: 'list', other: '' }; map?.pickRecipient(); }
   const sealArms = (k: string) => { const i = Math.max(0, keys.indexOf(k)); return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent((window as any).Pieces.armsSVG(i, hueDeg(i), 64)); };
   let zooming = $state(intro && (prof.zoom !== false || !!hold));   // the opening zoom: the drawer, handle included, stays out of sight until it is over
@@ -249,6 +267,7 @@
       onAsk: (a) => (ask = a),
       onHint: showHint,
       onWrite: writeTo,
+      onOffer: offerTo_,
       onSelect: (a) => (selCount = a.filter((n) => S?.state.discs.some((d: any) => d.name === n && d.owner === seat)).length),
     });
     if (new URLSearchParams(location.search).has('debug')) (window as any).__mv = map;   // test hook (?debug)
@@ -320,6 +339,12 @@
     <div class="tip" role="status"><span>{(t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
   {/if}
   {#if hint && !ask}<div class="hint" role="status">{hint === 'pickRecipient' ? t.letters.pickRecipient : t.pledge[hint]}</div>{/if}
+  {#if acceptCard}
+    <PaperCard title={acceptCard.title} lines={acceptCard.lines} yes={acceptCard.yes} no={acceptCard.no} onyes={confirmAccept} onno={() => (accepting = null)} />
+  {/if}
+  {#if offerTo && !sheet}
+    <OfferDoc {seat} {token} state={S?.state} {keys} to={offerTo} turn={S?.turn ?? 1} onletters={(l) => (letters = l)} onclose={() => (offerTo = null)} />
+  {/if}
   {#if card}
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
   {/if}
@@ -348,7 +373,7 @@
       <TreasuryDoc {seat} {token} {orders} turn={S?.turn} onready={() => (chestReady = true)} />
     </Parchment>
   {:else if sheet === 'pile' && mail}
-    <LettersDoc {seat} {token} state={S?.state} {keys} {letters} bind:view={lv} onletters={(l) => { letters = l; if (script) void load(false); }} onpick={pickRecipient} onclose={() => (sheet = null)} />
+    <LettersDoc {seat} {token} state={S?.state} {keys} {letters} turn={S?.turn ?? 1} onaccept={(l) => (accepting = l)} bind:view={lv} onletters={(l) => { letters = l; if (script) void load(false); }} onpick={pickRecipient} onclose={() => (sheet = null)} />
   {:else if sheet}
     <div class="sheet" role="dialog">
       <button class="x" aria-label={t.table.closeSheet} onclick={() => (sheet = null)}>×</button>

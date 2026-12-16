@@ -17,7 +17,7 @@ import { layoutNames, drawNames, NAME_FONT, type Label } from './names';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail, Pledge } from '../lib/api';
 import { can } from '../lib/profile';
-import { drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, drawOfferChip, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -74,6 +74,7 @@ export interface MapOptions {
   onTouchMap?: () => void;                          // premier geste sur la carte (pour ranger le tiroir)
   onHint?: (hint: 'pickLiege' | 'pickTitle' | 'startOwn' | 'pickRecipient' | null) => void;
   onWrite?: (realm: string, fromChip: boolean) => void;   // the envelope chip, or a castle picked for a new letter
+  onOffer?: (realm: string) => void;                       // the scroll chip: write an offer (a letter that carries terms) to this realm
 }
 
 export class MapView {
@@ -713,6 +714,11 @@ export class MapView {
       const side = bx + 46 > this.cw - CHIP_R - 4 ? -46 : 46, wx = bx + side, wy = by - 4, to = bsel.owner;   // beside the castle, under the title shields
       drawWriteChip(ctx, wx, wy);
       this.hits.push({ x: wx, y: wy, r: CHIP_R + 7, act: () => { this.select(null); this.bsel = null; this.schedule(); this.opt.onWrite?.(to, true); } });
+      if (can('agreements')) {                         // the scroll chip, just below the envelope: an offer to sign
+        const oy = wy + 2 * CHIP_R + 8 > this.ch - 70 ? wy - 2 * CHIP_R - 8 : wy + 2 * CHIP_R + 8;   // above it when the drawer's handle would hide it
+        drawOfferChip(ctx, wx, oy);
+        this.hits.push({ x: wx, y: oy, r: CHIP_R + 7, act: () => { this.select(null); this.bsel = null; this.schedule(); this.opt.onOffer?.(to); } });
+      }
     }
     if (!can('pledge')) { if (tids.length) this.drawTitles(tids, bx, above); return; }   // pledging closed in this profile: the titles, nothing to tap
     if (bsel.owner === me) {                            // my castle: the knight chip (an act); once a title here is pledged, the barred knight withdraws it
