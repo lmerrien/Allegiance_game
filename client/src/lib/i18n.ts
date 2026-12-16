@@ -94,6 +94,13 @@ export const en = {
     youGiveLine: 'You grant {0}: {1}.', youGetLine: '{0} grants you: {1}.', bound: 'You and {0} will be bound by {1} from this turn.',
     mark: 'Offer', offerOf: 'Offer: {0}',
   },
+  agree: {
+    title: 'Agreements', roll: 'Roll of Pacts', rollSub: 'Who stands with you', rollNone: 'No one stands with you yet.',
+    both: 'Both sides', youGive: 'You give', youGet: 'You get', against: 'against {0}', toward: 'toward {0}',
+    span: 'Turn {0} to turn {1}', spanOpen: 'Turn {0}, no end', signed: 'Signed turn {0}', last: 'Last turn: {0}', noEnd: 'No end date',
+    statusLive: 'In force', statusSoon: 'Ends in {0} turn(s)', statusPast: 'Ran its term', statusBroken: 'Broken',
+    clauses: 'Clauses', with: 'Agreement with {0}, {1}', closeHint: 'Tap the table to put the scrolls away',
+  },
   treasury: {
     title: 'Treasury',
     subtitle: 'Your war chest',

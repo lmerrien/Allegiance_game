@@ -9,8 +9,9 @@
   import { guideCard, guideLocks, type GuideIn } from '../lib/guide';
   import LettersDoc, { type LetterView } from './LettersDoc.svelte';
   import OfferDoc from './OfferDoc.svelte';
+  import AgreementsDoc from './AgreementsDoc.svelte';
   import { acceptLines } from '../lib/offer';
-  import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter } from '../lib/api';
+  import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter, type Agreement } from '../lib/api';
   import { MapView, hue, hueDeg, type Ask } from '../map/MapView';
   import { t as T, domain } from '../lib/i18n';
   import { realmName, nameReportLine } from '../lib/names';
@@ -25,7 +26,7 @@
   const prof = profile();
   const PROPS: { id: Prop; img: string; label: string }[] = (['book', 'scroll', 'pile', 'clock', 'chest'] as Prop[])
     .filter((id) => prof.props?.[id] !== 'hidden')
-    .map((id) => ({ id, img: id === 'pile' && can('letters') ? 'letters' : id, label: id === 'pile' && can('letters') ? t.letters.title : t.table.props[id] }));
+    .map((id) => ({ id, img: id === 'pile' && can('letters') ? 'letters' : id, label: id === 'pile' && can('letters') ? t.letters.title : id === 'scroll' && can('agreements') ? t.agree.title : t.table.props[id] }));
   const GREY = PROPS.map((p) => p.id).filter((id) => prof.props?.[id] === 'grey');
   // Dispatches (profile feature `letters`): what is open in the sheet is kept when the sheet is lowered to look at the map.
   const mail = can('letters') && !GREY.includes('pile');
@@ -34,6 +35,9 @@
   const unread = $derived(letters.filter((l) => l.to === seat && !l.read));
   function writeTo(realm: string, fromChip: boolean) { lv = { mode: 'write', other: realm, fromChip }; sheet = 'pile'; open = false; showHint(null); }
   // Offers (profile feature `agreements`): the scroll chip on a castle opens the sheet that writes one; an offer letter is accepted from Messages.
+  let agreements = $state<Agreement[]>([]);                                   // the agreements this player is a party to (the scrolls)
+  const loadAgreements = () => { if (can('agreements')) api.agreements(seat, token).then((r) => (agreements = r.agreements)).catch(() => { /* offline: next time */ }); };
+  onMount(loadAgreements);
   let offerTo = $state<string | null>(null);
   function offerTo_(realm: string) { offerTo = realm; sheet = null; open = false; showHint(null); }
   let accepting = $state<Letter | null>(null), acceptBusy = $state(false);
@@ -45,7 +49,7 @@
   async function confirmAccept() {
     const l = accepting; if (!l || acceptBusy) return;
     acceptBusy = true; navigator.vibrate?.(30); accepting = null;
-    try { const r = await api.acceptOffer(seat, token, l.id); letters = r.letters; }
+    try { const r = await api.acceptOffer(seat, token, l.id); letters = r.letters; agreements = r.agreements; }
     catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : t.offer.acceptFailed + e.message; setTimeout(() => (status = ''), 5000); }
     finally { acceptBusy = false; }
   }
@@ -137,6 +141,7 @@
     if (polling) return; polling = true;
     try {
       if (mail) api.letters(seat, token).then((m) => (letters = m.letters)).catch(() => { /* offline: next time */ });
+      loadAgreements();
       const [r, pl] = await Promise.all([api.notices(seat, token), api.pledges(seat, token)]);
       if (!sending) keepPledges(pl.pledges);              // not while an act of mine is on its way (it would undo what the board shows)
       const fresh = r.notices.length !== notices.length;
@@ -374,6 +379,8 @@
     </Parchment>
   {:else if sheet === 'pile' && mail}
     <LettersDoc {seat} {token} state={S?.state} {keys} {letters} turn={S?.turn ?? 1} onaccept={(l) => (accepting = l)} bind:view={lv} onletters={(l) => { letters = l; if (script) void load(false); }} onpick={pickRecipient} onclose={() => (sheet = null)} />
+  {:else if sheet === 'scroll' && can('agreements')}
+    <AgreementsDoc {seat} state={S?.state} {keys} {agreements} turn={S?.turn ?? 1} onclose={() => (sheet = null)} />
   {:else if sheet}
     <div class="sheet" role="dialog">
       <button class="x" aria-label={t.table.closeSheet} onclick={() => (sheet = null)}>×</button>

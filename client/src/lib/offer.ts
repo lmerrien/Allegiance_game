@@ -1,6 +1,6 @@
 // Offers: the words of an offer letter, shared by the sheet that writes one (OfferDoc) and the one that reads one (LettersDoc).
 // The server keeps only the terms (lib/agreements.js); the title and the note are written here, and the player may rewrite the note.
-import type { Offer, Pact, Side } from './api';
+import type { Agreement, Offer, Pact, Side } from './api';
 import { t as T } from './i18n';
 
 export const PACTS: Pact[] = ['nap', 'def', 'off', 'pass', 'neu'];
@@ -62,4 +62,28 @@ export function acceptLines(offer: Offer, who: string, third: string): string[] 
   if (own(offer.ask).length) out.push(fill(o.youGiveLine, who, join(own(offer.ask))));
   if (own(offer.give).length) out.push(fill(o.youGetLine, who, join(own(offer.give))));
   return out;
+}
+
+export interface Clause { what: string; who: string; diplomatic: boolean }
+/** An agreement seen from `me`: who the other party is, its clauses, and where it stands on `turn`. */
+export function viewAgreement(a: Agreement, me: string, turn: number, third: (k: string) => string) {
+  const g = T().agree, o = T().offer, mine = a.a === me;
+  const gives = mine ? a.give : a.ask, gets = mine ? a.ask : a.give;
+  const name = (p: Pact) => o.pacts[p] + (p === 'off' && a.third ? ' ' + fill(g.against, third(a.third)) : p === 'neu' && a.third ? ' ' + fill(g.toward, third(a.third)) : '');
+  const clauses: Clause[] = [];
+  for (const p of MIRRORED) if (gives.pacts.includes(p)) clauses.push({ what: name(p), who: g.both, diplomatic: true });
+  for (const p of PACTS) if (!MIRRORED.includes(p)) {
+    if (gives.pacts.includes(p)) clauses.push({ what: name(p), who: g.youGive, diplomatic: true });
+    if (gets.pacts.includes(p)) clauses.push({ what: name(p), who: g.youGet, diplomatic: true });
+  }
+  for (const [side, who] of [[gives, g.youGive], [gets, g.youGet]] as [Side, string][]) {
+    if (side.ecu) clauses.push({ what: `${side.ecu} écus`, who, diplomatic: false });
+    if (side.ept) clauses.push({ what: `${side.ept} écus each turn`, who, diplomatic: false });
+  }
+  const past = a.end != null && turn > a.end, left = a.end == null ? null : a.end - turn + 1;
+  const soon = !past && left != null && left <= 2;
+  return { id: a.id, other: mine ? a.b : a.a, clauses, past, soon, broken: a.broken != null,
+    span: a.end == null ? fill(g.spanOpen, a.start) : fill(g.span, a.start, a.end),
+    until: a.end == null ? g.noEnd : fill(g.last, a.end),
+    status: a.broken != null ? g.statusBroken : past ? g.statusPast : soon ? fill(g.statusSoon, left!) : g.statusLive };
 }
