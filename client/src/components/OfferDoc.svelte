@@ -187,6 +187,7 @@
   .with { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 16px; }
   .with img { width: 22px; height: 26px; }
   .scroll { overflow-y: auto; min-height: 0; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1.3px solid #4A3A24; scrollbar-width: none; }
+  .scroll > * { flex: none; }                                   /* in a scrolling column nothing may shrink: the words box was squeezed to a sliver */
   .cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
   .rows { display: flex; flex-direction: column; gap: 5px; }
   .pair { position: relative; display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
@@ -214,7 +215,7 @@
   .step .chk { width: auto; padding: 0 10px; font: 14px var(--text); } .step .chk.on { color: #F6ECCB; background: #2E2112; }
   .words { display: flex; align-items: center; min-height: 28px; } .words label { flex: 1; font: 600 18px var(--title); }
   .again { margin-left: 10px; min-height: 36px; background: none; border: 0; font: 14px var(--text); text-decoration: underline; color: #8E2A1C; }
-  textarea { width: 100%; box-sizing: border-box; resize: none; padding: 8px 10px; border: 1.4px solid #4A3A24; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; background: rgba(255,250,232,.38); color: #2E2112; font: 16px/1.35 var(--text); }
+  textarea { min-height: 104px; width: 100%; box-sizing: border-box; resize: none; padding: 8px 10px; border: 1.4px solid #4A3A24; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; background: rgba(255,250,232,.38); color: #2E2112; font: 16px/1.35 var(--text); }
   textarea:focus { outline: none; background: rgba(255,250,232,.6); }
   .error { margin: 6px 0 0; color: #8E1A0E; font-size: 14px; }
   .choice { display: flex; gap: 10px; margin-top: 10px; flex: none; }
