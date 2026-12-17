@@ -52,6 +52,7 @@
   function offerTo_(realm: string, base?: Offer, re = 0) { offerTo = realm; offerBase = base; offerRe = re; sheet = null; open = false; showHint(null); }
   // Answering an offer with terms of one's own: the sheet starts from the terms received, mirrored, and sends a new offer.
   function counter(l: Letter) { if (l.offer) { lv = { mode: 'list', other: '' }; offerTo_(l.from, l.offer, l.id); } }
+  function pickThird(exclude: string[], done: (realm: string | null) => void) { map?.pickRealm(exclude, done); }
   function offerClosed() { offerTo = null; offerBase = undefined; offerRe = 0; }
   let accepting = $state<Letter | null>(null), acceptBusy = $state(false);
   const acceptCard = $derived.by(() => {
@@ -108,7 +109,7 @@
 
   // Acts (lowering a banner, pledging): a hint while a gesture is under way, then a written confirmation before anything is sent.
   let ask = $state<Ask | null>(null);
-  let hint = $state<'pickLiege' | 'pickTitle' | 'startOwn' | 'pickRecipient' | null>(null);
+  let hint = $state<'pickLiege' | 'pickTitle' | 'startOwn' | 'pickRecipient' | 'pickThird' | null>(null);
   let hintT = 0;
   function showHint(h: typeof hint) { clearTimeout(hintT); hint = h; if (h === 'startOwn') hintT = window.setTimeout(() => (hint = null), 4500); }
   let sending = $state(false);
@@ -362,12 +363,12 @@
   {#if tip && !sheet}
     <div class="tip" role="status"><span>{(t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
   {/if}
-  {#if hint && !ask}<div class="hint" role="status">{hint === 'pickRecipient' ? t.letters.pickRecipient : t.pledge[hint]}</div>{/if}
+  {#if hint && !ask}<div class="hint" role="status">{hint === 'pickRecipient' ? t.letters.pickRecipient : hint === 'pickThird' ? t.offer.pickThirdHint : t.pledge[hint]}</div>{/if}
   {#if acceptCard}
     <PaperCard title={acceptCard.title} lines={acceptCard.lines} yes={acceptCard.yes} no={acceptCard.no} onyes={confirmAccept} onno={() => (accepting = null)} />
   {/if}
   {#if offerTo && !sheet}
-    <OfferDoc {seat} {token} state={S?.state} {keys} to={offerTo} turn={S?.turn ?? 1} base={offerBase} re={offerRe} onletters={(l) => (letters = l)} onclose={offerClosed} />
+    <OfferDoc {seat} {token} state={S?.state} {keys} to={offerTo} turn={S?.turn ?? 1} base={offerBase} re={offerRe} onletters={(l) => (letters = l)} onpickthird={pickThird} onclose={offerClosed} />
   {/if}
   {#if card}
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />

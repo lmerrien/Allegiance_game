@@ -78,7 +78,7 @@ export const en = {
     give: 'You give', ask: 'You ask', ecus: 'Écus', noWords: 'A proposal for your consideration.', cashGive: 'Écus you give', cashAsk: 'Écus you ask', amount: 'Amount', once: 'Once', perTurn: 'Each turn', noMoney: 'No money',
     pacts: { nap: 'Non-aggression', def: 'Defensive alliance', off: 'Offensive alliance', pass: 'Right of passage', neu: 'Neutrality' } as Record<string, string>,
     short: { nap: 'non-aggression', def: 'defensive alliance', off: 'offensive alliance', pass: 'passage', neu: 'neutrality' } as Record<string, string>,
-    against: 'against', toward: 'toward', pickThird: 'Choose a realm',
+    against: 'against', toward: 'toward', pickThird: 'Choose a realm', pickOnMap: 'Choose on the map', pickThirdHint: 'Tap the castle of the realm you mean.',
     lasts: 'Lasts', turns: '{0} turns', turnsOne: '1 turn', noEnd: 'No end date',
     openFor: 'Offer open for', thisTurn: 'this turn only', openUntil: 'Until the end of turn {0}', fewer: 'Fewer', more: 'More', shorter: 'Shorter', longer: 'Longer',
     words: 'Your words', rewrite: 'Write it again', placeholder: 'A few words of your own, if you wish (optional).',

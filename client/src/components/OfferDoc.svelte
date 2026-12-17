@@ -18,8 +18,8 @@
 
   // base: the offer being answered, as its sender wrote it (re: that letter). The terms start as the mirror of it: what he gave, I ask; what he asked, I give.
   // They can be changed freely: what is sent is a new offer of one's own.
-  let { seat, token, state: game, keys, to, turn, base, re = 0, onletters, onclose }:
-    { seat: string; token: string; state: any; keys: string; to: string; turn: number; base?: Offer; re?: number; onletters: (l: Letter[]) => void; onclose: () => void } = $props();
+  let { seat, token, state: game, keys, to, turn, base, re = 0, onletters, onpickthird, onclose }:
+    { seat: string; token: string; state: any; keys: string; to: string; turn: number; base?: Offer; re?: number; onletters: (l: Letter[]) => void; onpickthird?: (exclude: string[], done: (realm: string | null) => void) => void; onclose: () => void } = $props();
 
   const fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((a, x, i) => a.replaceAll(`{${i}}`, String(x)), s);
   const rn = (k: string) => realmName(game, k);
@@ -82,6 +82,12 @@
   });
   function leave() { if (dirty && !sent) leaving = true; else onclose(); }
   function drop() { removeDraft(dkey); onclose(); }
+  // The third realm is chosen by tapping its castle: the sheet steps aside while the map waits for the tap, then comes back.
+  let away = $state(false);
+  function pickThird() {
+    if (!onpickthird) return; away = true;
+    onpickthird([seat, to], (k) => { away = false; if (k) third = k; });
+  }
   let scribing = $state(false);
   async function polish() {
     if (scribing) return; const was = note; scribing = true;
@@ -108,7 +114,7 @@
   const edge = $derived(w > 40 && h > 40 ? deckle(w - 8, h - 4, 31) : '');
 </script>
 
-<div class="doc" role="dialog" aria-label={fill(counter ? t.counterTitle : t.title, rn(to))} bind:clientWidth={w} bind:clientHeight={h}>
+<div class="doc" class:away role="dialog" aria-label={fill(counter ? t.counterTitle : t.title, rn(to))} bind:clientWidth={w} bind:clientHeight={h}>
   {#if edge}
     <svg class="paper" viewBox="0 0 {w} {h}" width={w} height={h} aria-hidden="true">
       <defs><clipPath id="offer-edge"><path d={edge} transform="translate(4 2)" /></clipPath></defs>
@@ -149,8 +155,8 @@
         {/each}
       {/if}
       {#if needThird}
-        <label class="third"><span>{chosen(give).includes('off') || chosen(ask).includes('off') ? t.against : t.toward}</span>
-          <select bind:value={third}><option value="">{t.pickThird}</option>{#each others as k}<option value={k}>{rn(k)}</option>{/each}</select></label>
+        <div class="third"><span>{chosen(give).includes('off') || chosen(ask).includes('off') ? t.against : t.toward}</span>
+          <button class="pick" class:set={!!third} onclick={pickThird}>{#if third}<img src={arms(third)} alt="" />{rn(third)}{:else}{t.pickOnMap}{/if}</button></div>
       {/if}
       <div class="step"><span>{t.lasts}</span>
         <button aria-label={t.fewer} disabled={noEnd} onclick={() => (turns = Math.max(1, turns - 1))}>−</button><b>{noEnd ? '—' : fill(t.turns, turns)}</b>
@@ -177,6 +183,7 @@
 <style>
   .doc { position: absolute; left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); max-width: 460px; margin: 0 auto; z-index: 6; color: #2E2112;
     animation: lay .2s cubic-bezier(.3,.7,.3,1) both; }
+  .doc.away { display: none; }
   .paper { position: absolute; left: 0; top: 0; pointer-events: none; filter: drop-shadow(0 10px 9px rgba(0,0,0,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
   .body { position: relative; display: flex; flex-direction: column; max-height: calc(100dvh - 24px - env(safe-area-inset-top)); padding: 16px 20px 18px; font: 16px/1.3 var(--text); }
   h3 { margin: 0 30px 4px 0; font: 600 25px/1.05 var(--title); color: #2E2112; }
@@ -205,7 +212,9 @@
   .cashcell b { flex: 1; min-width: 0; text-align: center; font: 600 18px var(--title); } .cashcell:not(.on) b { font: 15px var(--text); opacity: .6; }
   .pm { flex: none; width: 36px; height: 36px; font: 20px var(--text); color: #2E2112; background: rgba(255,250,232,.5); border: 1.3px solid #4A3A24; border-radius: 5px; touch-action: manipulation; } .pm:disabled { opacity: .35; }
   .per { flex: 1 1 100%; min-height: 36px; padding: 0 8px; font: 13px var(--text); color: #2E2112; background: transparent; border: 1.2px solid #4A3A24; border-radius: 4px; } .per:disabled { opacity: .4; } .per[aria-pressed='true'] { color: #F6ECCB; background: #2E2112; }
-  .third { display: flex; align-items: center; gap: 10px; font-size: 16px; } .third select { flex: 1; min-height: 40px; font: 16px var(--text); color: #2E2112; background: rgba(255,250,232,.6); border: 1.4px solid #4A3A24; border-radius: 5px; padding: 0 6px; }
+  .third { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+  .pick { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; font: 600 17px var(--title); color: #2E2112; background: rgba(255,250,232,.5); border: 1.4px dashed #4A3A24; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; } .pick.set { border-style: solid; } .pick img { width: 22px; height: 26px; }
+  .third select { flex: 1; min-height: 40px; font: 16px var(--text); color: #2E2112; background: rgba(255,250,232,.6); border: 1.4px solid #4A3A24; border-radius: 5px; padding: 0 6px; }
   .note { margin: 0; font-style: italic; font-size: 14px; text-align: center; }
   .step { display: flex; align-items: center; gap: 6px; } .step > span { flex: 1; line-height: 1.1; } .step small { display: block; font-style: italic; font-size: 13px; }
   .step b { min-width: 72px; text-align: center; font: 600 18px var(--title); } .step b.wide { min-width: 108px; }

@@ -72,7 +72,7 @@ export interface MapOptions {
   onTip?: (ev: 'select' | 'move' | 'banner' | 'stack') => void;   // moments where a one-time tip may show
   onAsk?: (ask: Ask) => void;                       // an act awaits the written confirmation
   onTouchMap?: () => void;                          // premier geste sur la carte (pour ranger le tiroir)
-  onHint?: (hint: 'pickLiege' | 'pickTitle' | 'startOwn' | 'pickRecipient' | null) => void;
+  onHint?: (hint: 'pickLiege' | 'pickTitle' | 'startOwn' | 'pickRecipient' | 'pickThird' | null) => void;
   onWrite?: (realm: string, fromChip: boolean) => void;   // the envelope chip, or a castle picked for a new letter
   onOffer?: (realm: string) => void;                       // the scroll chip: write an offer (a letter that carries terms) to this realm
 }
@@ -127,6 +127,7 @@ export class MapView {
   // pledge: title of mine being offered; castle whose titles are shown; received pledge being read
   private pledges: Pledge[] = [];
   private offering: string | null = null;
+  private thirdPick: { exclude: string[]; done: (realm: string | null) => void } | null = null;   // an offer names a third realm: waiting for its castle
   private addressing = false;                        // a new letter: waiting for the recipient's castle
   private bsel: number | null = null;
   private choosing: 'pledge' | 'withdraw' | null = null;   // a knight chip was tapped on a castle with several titles: pick one
@@ -610,10 +611,13 @@ export class MapView {
   }
   private endPledge() {
     if (this.offering || this.reading || this.addressing) this.opt.onHint?.(null);
+    if (this.thirdPick) { this.thirdPick = null; this.opt.onHint?.(null); }
     this.addressing = false; this.offering = null; this.reading = null; this.bsel = null; this.choosing = null; this.schedule();
   }
   /** New letter from the drawer: the next tap on another player's castle names the recipient. */
   pickRecipient() { this.endPledge(); this.select(null); this.addressing = true; this.opt.onHint?.('pickRecipient'); this.schedule(); }
+  /** An offer needs a third realm: the next tap on the castle of any realm not in `exclude` names it; a tap anywhere else gives up (null). */
+  pickRealm(exclude: string[], done: (realm: string | null) => void) { this.endPledge(); this.select(null); this.thirdPick = { exclude, done }; this.opt.onHint?.('pickThird'); this.schedule(); }
   /** Drop whatever pledge gesture is under way (after the card is answered). */
   clearPledge() { this.endPledge(); }
 
@@ -918,6 +922,11 @@ export class MapView {
     if (this.fan) {                                            // éventail ouvert: toucher une armée la choisit, ailleurs le referme
       const hit = this.fan.items.find((it) => Math.hypot(it.x - p.x, it.y - p.y) < 30);
       this.fan = null; if (hit) this.select([hit.name]); else this.schedule();
+      return;
+    }
+    if (this.thirdPick) {                            // looking for the third realm of an offer
+      const t = this.thirdPick, b = this.buildingAt(p); this.thirdPick = null; this.opt.onHint?.(null); this.schedule();
+      t.done(b && !t.exclude.includes(b.owner) ? b.owner : null);
       return;
     }
     if (this.addressing) {                           // looking for the recipient: a castle of another realm; anything else gives up
