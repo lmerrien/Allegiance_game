@@ -174,8 +174,8 @@
 
 <style>
   .doc { position: absolute; left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); max-width: 460px; margin: 0 auto; z-index: 6; color: #2E2112;
-    filter: drop-shadow(0 10px 9px rgba(0,0,0,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.35)); animation: lay .2s cubic-bezier(.3,.7,.3,1) both; }
-  .paper { position: absolute; left: 0; top: 0; pointer-events: none; }
+    animation: lay .2s cubic-bezier(.3,.7,.3,1) both; }
+  .paper { position: absolute; left: 0; top: 0; pointer-events: none; filter: drop-shadow(0 10px 9px rgba(0,0,0,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
   .body { position: relative; display: flex; flex-direction: column; max-height: calc(100dvh - 24px - env(safe-area-inset-top)); padding: 16px 20px 18px; font: 16px/1.3 var(--text); }
   h3 { margin: 0 30px 4px 0; font: 600 25px/1.05 var(--title); color: #2E2112; }
   h4 { margin: 0; font: 600 19px var(--title); text-align: center; }

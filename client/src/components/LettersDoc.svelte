@@ -215,8 +215,8 @@
 
 <style>
   .doc { position: absolute; left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); max-width: 460px; margin: 0 auto; z-index: 6; color: #2E2112;
-    filter: drop-shadow(0 10px 9px rgba(0,0,0,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.35)); animation: lay .2s cubic-bezier(.3,.7,.3,1) both; }
-  .paper { position: absolute; left: 0; top: 0; pointer-events: none; }
+    animation: lay .2s cubic-bezier(.3,.7,.3,1) both; }
+  .paper { position: absolute; left: 0; top: 0; pointer-events: none; filter: drop-shadow(0 10px 9px rgba(0,0,0,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
   .body { position: relative; display: flex; flex-direction: column; max-height: calc(100dvh - 190px); padding: 18px 22px 20px; font: 16px/1.35 var(--text); }
   h3 { margin: 0 30px 8px 0; font: 600 21px var(--title); color: #4d0f07; }
   .x { position: absolute; right: 10px; top: 8px; background: none; border: 0; font-size: 26px; line-height: 1; color: #4d0f07; z-index: 1; }
