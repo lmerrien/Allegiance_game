@@ -83,7 +83,15 @@
   });
   function leave() { if (dirty && !sent) leaving = true; else onclose(); }
   function drop() { removeDraft(dkey); onclose(); }
-  function polish() { before = note; custom = formalize(note, { to: rn(to), from: styled(seat) }); }
+  let scribing = $state(false);
+  async function polish() {
+    if (scribing) return; const was = note; scribing = true;
+    let out: string;
+    try { out = (await api.improveLetter(seat, token, was, rn(to), styled(seat), re)).text; }
+    catch { out = formalize(was, { to: rn(to), from: styled(seat) }); }
+    scribing = false; if (note !== was) return;
+    before = was; custom = out;
+  }
   const validLabel = $derived(valid === 0 ? t.thisTurn : valid === 1 ? t.turnsOne : fill(t.turns, valid));
 
   async function send() {
@@ -154,7 +162,7 @@
         <button aria-label={t.longer} onclick={() => (valid = Math.min(9, valid + 1))}>+</button></div>
       <div class="words"><label for="offer-note">{t.words}</label>
         {#if before !== null}<button class="again" onclick={() => { custom = before; before = null; }}>{T().letters.formalized}</button>
-        {:else if any}<button class="again" title={T().letters.formalHint} onclick={polish}>{T().letters.formalize}</button>{/if}
+        {:else if any}<button class="again" title={T().letters.formalHint} disabled={scribing} onclick={polish}>{scribing ? T().letters.writing : T().letters.formalize}</button>{/if}
         {#if custom !== null && before === null}<button class="again" onclick={() => (custom = null)}>{t.rewrite}</button>{/if}</div>
       <textarea id="offer-note" rows={note.length > 220 ? 9 : 4} maxlength="2000" placeholder={t.placeholder} value={note} oninput={(e) => { custom = e.currentTarget.value; before = null; }} disabled={sending}></textarea>
     </div>

@@ -69,7 +69,7 @@ export const en = {
     failed: 'The message did not leave: ',
     unread: '{0} unread',
     drafts: 'Drafts', noneDraft: 'No unfinished message.', draftTo: 'To {0}', draftOffer: 'Offer to {0}', untitled: '(no title yet)', del: 'Delete', delAsk: 'Delete it?', delYes: 'Yes, delete', delNo: 'No',
-    formalize: 'Formalize', formalized: 'Undo the formal wording', formalHint: 'Puts your words in the respectful form of a lord’s letter.',
+    formalize: 'Help me write', formalized: 'Undo', writing: 'Writing…', formalHint: 'A scribe turns your few words into a courteous letter of a lord.',
     keepTitle: 'Keep this draft?', keepSub: 'You can finish it later from Messages, under Drafts.', keep: 'Keep as draft', drop: 'Delete it', keepWriting: 'Keep writing',
   },
   offer: {

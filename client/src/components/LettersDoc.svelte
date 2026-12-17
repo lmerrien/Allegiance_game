@@ -77,7 +77,15 @@
   function finish() { leaving = false; before = null; view = { mode: 'list', other: '', box: view.box === 'draft' ? 'draft' : 'out' }; onclose(); }
   function leave() { if (view.mode === 'write' && (title.trim() || text.trim()) && !sending) leaving = true; else if (view.mode === 'write') finish(); else onclose(); }
   function drop() { writeLast(view, null); title = ''; text = ''; textFor = ''; finish(); }
-  function polish() { before = text; text = formalize(text, { to: rn(view.other), from: styled(seat) }); keep(); }
+  let scribing = $state(false);
+  async function polish() {
+    if (scribing || !text.trim()) return; const was = text, tgt = view; scribing = true;
+    let out: string;
+    try { out = (await api.improveLetter(seat, token, was, rn(tgt.other), styled(seat), tgt.re)).text; }
+    catch { out = formalize(was, { to: rn(tgt.other), from: styled(seat) }); }          // the scribe is away: the plain rules of form
+    scribing = false; if (view !== tgt || text !== was) return;
+    before = was; text = out; keep();
+  }
   function unpolish() { if (before !== null) { text = before; before = null; keep(); } }
 
   async function send() {
@@ -201,7 +209,7 @@
         <p class="head">{fill(t.from, styled(seat))}<br />{fill(t.to, styled(view.other))}</p>
         <input type="text" maxlength="80" placeholder={t.subject} aria-label={t.subject} bind:value={title} oninput={keep} disabled={sending} />
         <textarea rows={text.length > 140 ? 9 : 5} maxlength="2000" placeholder={t.placeholder} aria-label={fill(t.resume, rn(view.other))} bind:value={text} oninput={() => { before = null; keep(); }} disabled={sending}></textarea>
-        <div class="polish">{#if before !== null}<button onclick={unpolish}>{t.formalized}</button>{:else}<button title={t.formalHint} disabled={!text.trim() || sending} onclick={polish}>{t.formalize}</button>{/if}</div>
+        <div class="polish">{#if before !== null}<button onclick={unpolish}>{t.formalized}</button>{:else}<button title={t.formalHint} disabled={!text.trim() || sending || scribing} onclick={polish}>{scribing ? t.writing : t.formalize}</button>{/if}</div>
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         <div class="choice">
           {#if view.re}<button class="no" aria-label={t.back} onclick={() => (view = { mode: 'read', other: view.other, id: view.re, box: 'in' })}>←</button>{/if}
