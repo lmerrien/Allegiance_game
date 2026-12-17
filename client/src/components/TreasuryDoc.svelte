@@ -2,9 +2,11 @@
   // The accounts written on the treasury parchment. All figures come from the server (engine); nothing is computed here but the final sum.
   import { api, type Order, type Treasury } from '../lib/api';
   import { t as T } from '../lib/i18n';
+  import { realmName } from '../lib/names';
   const t = T().treasury;
 
-  let { seat, token, orders, turn, onready }: { seat: string; token: string; orders: Order[]; turn?: number; onready?: () => void } = $props();
+  let { seat, token, orders, turn, game, onready }: { seat: string; token: string; orders: Order[]; turn?: number; game?: any; onready?: () => void } = $props();
+  const rn = (k: string) => realmName(game, k);                       // a realm by its name, never its letter
 
   let a = $state<Treasury | null>(null);
   let failed = $state(false);
@@ -47,7 +49,7 @@
     <h2>{t.lastTurn}</h2>
     <div class="line"><span>{t.lastIncome}</span><b class="plus">+{num(a.last.income)}</b></div>
     {#each a.last.paid as d}
-      <div class="line"><span>{d.out ? fill(t.paidTo, d.other) : fill(t.paidBy, d.other)}{#if d.paid < d.due} <small>{fill(t.unpaid, num(d.due))}</small>{/if}</span><b class={d.out ? 'minus' : 'plus'}>{d.out ? '−' : '+'}{num(d.paid)}</b></div>
+      <div class="line"><span>{d.out ? fill(t.paidTo, rn(d.other)) : fill(t.paidBy, rn(d.other))}{#if d.paid < d.due} <small>{fill(t.unpaid, num(d.due))}</small>{/if}</span><b class={d.out ? 'minus' : 'plus'}>{d.out ? '−' : '+'}{num(d.paid)}</b></div>
     {/each}
     <div class="line"><span>{t.lastUpkeep}</span><b class="minus">−{num(a.last.upkeep)}</b></div>
   {/if}
@@ -75,7 +77,7 @@
   {#if a.deals?.length}
     <h3>{t.agreed}</h3>
     {#each a.deals as d}
-      <div class="line"><span>{d.out ? fill(t.paidTo, d.other) : fill(t.paidBy, d.other)}</span><b class={d.out ? 'minus' : 'plus'}>{d.out ? '−' : '+'}{num(d.amount)}</b></div>
+      <div class="line"><span>{d.out ? fill(t.paidTo, rn(d.other)) : fill(t.paidBy, rn(d.other))}</span><b class={d.out ? 'minus' : 'plus'}>{d.out ? '−' : '+'}{num(d.amount)}</b></div>
     {/each}
   {/if}
 
