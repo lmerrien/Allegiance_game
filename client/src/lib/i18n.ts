@@ -75,13 +75,13 @@ export const en = {
   offer: {
     chip: 'Write an offer',
     title: 'Agreement proposal to {0}', counterTitle: 'Counter-proposal to {0}', counter: 'Change the terms', counterKind: 'Turn {0} · Not yet sent · answering {1}', counterOf: 'Counter-offer', notSent: 'Turn {0} · Not yet sent', to: 'To {0}',
-    give: 'You give', ask: 'You ask', ecus: 'Écus', cashGive: 'Écus you give', cashAsk: 'Écus you ask', amount: 'Amount', once: 'Once', perTurn: 'Each turn', noMoney: 'No money',
+    give: 'You give', ask: 'You ask', ecus: 'Écus', noWords: 'A proposal for your consideration.', cashGive: 'Écus you give', cashAsk: 'Écus you ask', amount: 'Amount', once: 'Once', perTurn: 'Each turn', noMoney: 'No money',
     pacts: { nap: 'Non-aggression', def: 'Defensive alliance', off: 'Offensive alliance', pass: 'Right of passage', neu: 'Neutrality' } as Record<string, string>,
     short: { nap: 'non-aggression', def: 'defensive alliance', off: 'offensive alliance', pass: 'passage', neu: 'neutrality' } as Record<string, string>,
     against: 'against', toward: 'toward', pickThird: 'Choose a realm',
     lasts: 'Lasts', turns: '{0} turns', turnsOne: '1 turn', noEnd: 'No end date',
     openFor: 'Offer open for', thisTurn: 'this turn only', openUntil: 'Until the end of turn {0}', fewer: 'Fewer', more: 'More', shorter: 'Shorter', longer: 'Longer',
-    words: 'Your words', rewrite: 'Write it again', placeholder: 'Choose terms and the letter is written for you.',
+    words: 'Your words', rewrite: 'Write it again', placeholder: 'A few words of your own, if you wish (optional).',
     send: 'Seal and send', sending: 'Sealing…', needThird: 'Choose the realm', cancel: 'Cancel', failed: 'The offer did not leave: ',
     // the letter written for the player
     prop: 'I propose', pactText: { nap: 'a non-aggression pact', def: 'a defensive alliance', off: 'an offensive alliance against {0}' } as Record<string, string>,

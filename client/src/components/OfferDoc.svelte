@@ -1,7 +1,7 @@
 <script lang="ts">
   // The letter that carries an offer: opened from the scroll chip on another player's castle. One sheet of the map's paper, like
   // Messages: two columns ("You give" / "You ask") with every pact unticked, how long the agreement lasts, how long the offer stays open,
-  // and a note written from the choices that the player may rewrite. Sending it sends an ordinary letter that carries the terms:
+  // and an optional note in the player's own words. Sending it sends an ordinary letter that carries the terms:
   // nothing binds until the other player accepts it as it stands (lib/agreements.js). Écus are offered when the profile has `agreementMoney` (recorded only: no payment is made yet).
   import { can } from '../lib/profile';
   import { api, NoAnswer, type Letter, type Offer, type Pact } from '../lib/api';
@@ -9,7 +9,7 @@
   import { deckle } from '../lib/deckle';
   import { PAPER } from '../lib/paper';
   import { hueDeg } from '../map/MapView';
-  import { PACTS, MIRRORED, WITH_THIRD, offerNote, offerTitle } from '../lib/offer';
+  import { PACTS, MIRRORED, WITH_THIRD, offerTitle } from '../lib/offer';
   import { offerKey, readDraft, writeDraft, removeDraft } from '../lib/drafts';
   import { formalize } from '../lib/formal';
   import DraftChoice from './DraftChoice.svelte';
@@ -69,13 +69,12 @@
     else if (side === 'give') give[p] = on; else ask[p] = on;
   }
   const offer = $derived<Offer>({ give: sideOf(chosen(give), money ? gCash : { n: null, each: false }), ask: sideOf(chosen(ask), money ? aCash : { n: null, each: false }), third: needThird ? third || null : null, turns: noEnd ? null : turns, valid });
-  const written = $derived(any ? offerNote(offer, rn(to), third ? rn(third) : '…', turn) : '');
-  const note = $derived(custom ?? written);
+  const note = $derived(custom ?? '');                           // the player's own words: the box starts empty, the terms speak for themselves
   const titleOf = () => (counter ? offerTitle(offer).replace(/^[^:]*/, t.counterOf) : offerTitle(offer));
   // What is written is kept as a draft as it goes; closing the sheet asks whether to keep it.
   const sig = () => JSON.stringify([chosen(give), chosen(ask), gCash.n, gCash.each, aCash.n, aCash.each, noEnd ? null : turns, valid, needThird ? third : '']);
   const sig0 = base ? JSON.stringify([PACTS.filter((p) => fromBase(base, 'give')[p]), PACTS.filter((p) => fromBase(base, 'ask')[p]), cashOf(base.ask).n, cashOf(base.ask).each, cashOf(base.give).n, cashOf(base.give).each, base.turns ?? null, 1, base.third ?? '']) : '';
-  const dirty = $derived(custom !== null || (base ? sig() !== sig0 : any));
+  const dirty = $derived(!!custom?.trim() || (base ? sig() !== sig0 : any));
   $effect(() => {
     if (sent) return;
     if (!dirty) { removeDraft(dkey); return; }
@@ -95,10 +94,10 @@
   const validLabel = $derived(valid === 0 ? t.thisTurn : valid === 1 ? t.turnsOne : fill(t.turns, valid));
 
   async function send() {
-    if (!ready || sending || !note.trim()) return;
+    if (!ready || sending) return;
     sending = true; error = '';
     try {
-      const r = await api.sendLetter(seat, token, to, titleOf(), note.trim(), offer);
+      const r = await api.sendLetter(seat, token, to, titleOf(), note.trim() || t.noWords, offer);
       removeDraft(dkey); navigator.vibrate?.(30); onletters(r.letters); sent = true;
       setTimeout(onclose, 900);
     } catch (e: any) { error = e instanceof NoAnswer ? T().table.noAnswer : t.failed + e.message; }
@@ -163,13 +162,13 @@
       <div class="words"><label for="offer-note">{t.words}</label>
         {#if before !== null}<button class="again" onclick={() => { custom = before; before = null; }}>{T().letters.formalized}</button>
         {:else if note.trim()}<button class="again" title={T().letters.formalHint} disabled={scribing} onclick={polish}>{scribing ? T().letters.writing : T().letters.formalize}</button>{/if}
-        {#if custom !== null && before === null}<button class="again" onclick={() => (custom = null)}>{t.rewrite}</button>{/if}</div>
+</div>
       <textarea id="offer-note" rows={note.length > 220 ? 9 : 4} maxlength="2000" placeholder={t.placeholder} value={note} oninput={(e) => { custom = e.currentTarget.value; before = null; }} disabled={sending}></textarea>
     </div>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="choice">
       <button class="no" onclick={leave}>{t.cancel}</button>
-      <button class="yes" onclick={send} disabled={sending || sent || !ready || !note.trim()}>{sent ? '✓' : sending ? t.sending : any && needThird && !third ? t.needThird : t.send}</button>
+      <button class="yes" onclick={send} disabled={sending || sent || !ready}>{sent ? '✓' : sending ? t.sending : any && needThird && !third ? t.needThird : t.send}</button>
     </div>
   </div>
   {#if leaving}<DraftChoice onkeep={onclose} ondrop={drop} onback={() => (leaving = false)} />{/if}
