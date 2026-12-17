@@ -44,7 +44,7 @@
   </div>
 
   {#if a.last}
-    <h3>{t.lastTurn} <small>{a.last.turn}</small></h3>
+    <h2>{t.lastTurn}</h2>
     <div class="line"><span>{t.lastIncome}</span><b class="plus">+{num(a.last.income)}</b></div>
     {#each a.last.paid as d}
       <div class="line"><span>{d.out ? fill(t.paidTo, d.other) : fill(t.paidBy, d.other)}{#if d.paid < d.due} <small>{fill(t.unpaid, num(d.due))}</small>{/if}</span><b class={d.out ? 'minus' : 'plus'}>{d.out ? '−' : '+'}{num(d.paid)}</b></div>
