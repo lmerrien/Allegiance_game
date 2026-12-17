@@ -46,6 +46,11 @@
   let gCash = $state<Cash>(saved?.gCash ?? cashOf(base?.ask)), aCash = $state<Cash>(saved?.aCash ?? cashOf(base?.give));   // mine to give = what he asked
   const clampN = (n: number | null) => (n ? Math.max(1, Math.min(9999, Math.floor(n))) : null);
   const sideOf = (pacts: Pact[], c: Cash) => ({ pacts, ...(c.n ? (c.each ? { ept: c.n } : { ecu: c.n }) : {}) });
+  // The box is the source of what is typed: the state only writes into it when it differs (the other side's amount was cleared, or a draft came back),
+  // never while the player types, so the keypad's digits cannot be overwritten.
+  function mirror(node: HTMLInputElement, get: () => number | null) {
+    $effect(() => { const n = get(), cur = node.value ? +node.value : null; if (cur !== n) node.value = n == null ? '' : String(n); });
+  }
   function setCash(side: 'give' | 'ask', n: number | null) {
     const c = side === 'give' ? gCash : aCash, other = side === 'give' ? aCash : gCash;
     c.n = clampN(n); if (c.n) other.n = null;                          // écus go one way only
@@ -132,7 +137,7 @@
           {#each [['give', gCash], ['ask', aCash]] as [side, c] (side)}
             <div class="cashcell" class:on={!!c.n}>
               <label>
-                <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4" placeholder={t.ecus} value={c.n ?? ''} aria-label={`${t.ecus}: ${side === 'give' ? t.give : t.ask}`}
+                <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4" placeholder={t.ecus} use:mirror={() => c.n} aria-label={`${t.ecus}: ${side === 'give' ? t.give : t.ask}`}
                   oninput={(e) => { const d = e.currentTarget.value.replace(/\D/g, '').slice(0, 4); if (d !== e.currentTarget.value) e.currentTarget.value = d; setCash(side as 'give' | 'ask', d ? +d : null); }} /></label>
               <button class="per" disabled={!c.n} aria-pressed={c.each} onclick={() => (c.each = !c.each)}>{c.each ? t.perTurn : t.once}</button>
             </div>
