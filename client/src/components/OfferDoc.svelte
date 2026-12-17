@@ -87,7 +87,7 @@
   async function polish() {
     if (scribing) return; const was = note; scribing = true;
     let out: string;
-    try { out = (await api.improveLetter(seat, token, was, rn(to), styled(seat), re)).text; }
+    try { out = (await api.improveLetter(seat, token, was, rn(to), styled(seat), re || undefined, true)).text; }
     catch { out = formalize(was, { to: rn(to), from: styled(seat) }); }
     scribing = false; if (note !== was) return;
     before = was; custom = out;
@@ -162,7 +162,7 @@
         <button aria-label={t.longer} onclick={() => (valid = Math.min(9, valid + 1))}>+</button></div>
       <div class="words"><label for="offer-note">{t.words}</label>
         {#if before !== null}<button class="again" onclick={() => { custom = before; before = null; }}>{T().letters.formalized}</button>
-        {:else if any}<button class="again" title={T().letters.formalHint} disabled={scribing} onclick={polish}>{scribing ? T().letters.writing : T().letters.formalize}</button>{/if}
+        {:else if note.trim()}<button class="again" title={T().letters.formalHint} disabled={scribing} onclick={polish}>{scribing ? T().letters.writing : T().letters.formalize}</button>{/if}
         {#if custom !== null && before === null}<button class="again" onclick={() => (custom = null)}>{t.rewrite}</button>{/if}</div>
       <textarea id="offer-note" rows={note.length > 220 ? 9 : 4} maxlength="2000" placeholder={t.placeholder} value={note} oninput={(e) => { custom = e.currentTarget.value; before = null; }} disabled={sending}></textarea>
     </div>
