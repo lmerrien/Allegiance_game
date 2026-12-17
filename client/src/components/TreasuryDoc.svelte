@@ -19,7 +19,7 @@
 
   const num = (v: number) => String(Math.round(v * 10) / 10);
   const fill = (s: string, v: string | number) => s.replace('{0}', String(v));
-  const due = $derived(a ? a.chest + a.income + a.joining.reduce((s, p) => s + p.income, 0) - a.upkeep : 0);   // all settled at the end of the turn
+  const due = $derived(a ? a.chest + a.income + a.joining.reduce((s, p) => s + p.income, 0) - a.upkeep + (a.deals ?? []).reduce((s, d) => s + (d.out ? -d.amount : d.amount), 0) : 0);   // all settled at the end of the turn
   const after = $derived(Math.max(0, due));
   const short = $derived(due < 0);
   const net = $derived(a ? after - a.held : 0);
@@ -62,6 +62,13 @@
   {#each a.joining as p}
     <div class="line"><span>{p.name} <small>+{Math.round(p.land)} d² {t.joining}</small></span><b class="plus">+{num(p.income)}</b></div>
   {/each}
+
+  {#if a.deals?.length}
+    <h3>{t.agreed}</h3>
+    {#each a.deals as d}
+      <div class="line"><span>{d.out ? fill(t.paidTo, d.other) : fill(t.paidBy, d.other)}</span><b class={d.out ? 'minus' : 'plus'}>{d.out ? '−' : '+'}{num(d.amount)}</b></div>
+    {/each}
+  {/if}
 
   <h3>{t.upkeep}</h3>
   <div class="line">

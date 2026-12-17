@@ -75,7 +75,7 @@ export const en = {
   offer: {
     chip: 'Write an offer',
     title: 'Agreement proposal to {0}', counterTitle: 'Counter-proposal to {0}', counter: 'Change the terms', counterKind: 'Turn {0} · Not yet sent · answering {1}', counterOf: 'Counter-offer', notSent: 'Turn {0} · Not yet sent', to: 'To {0}',
-    give: 'You give', ask: 'You ask', ecus: 'Écus', cashGive: 'Écus you give', cashAsk: 'Écus you ask', amount: 'Amount', once: 'Once', perTurn: 'Each turn', noMoney: 'No money', moneyNote: 'Écus go one way only. The agreement records them; the game does not move them yet.', bothSides: 'Pacts bind both sides. Nothing binds until {0} accepts.',
+    give: 'You give', ask: 'You ask', ecus: 'Écus', cashGive: 'Écus you give', cashAsk: 'Écus you ask', amount: 'Amount', once: 'Once', perTurn: 'Each turn', noMoney: 'No money',
     pacts: { nap: 'Non-aggression', def: 'Defensive alliance', off: 'Offensive alliance', pass: 'Right of passage', neu: 'Neutrality' } as Record<string, string>,
     short: { nap: 'non-aggression', def: 'defensive alliance', off: 'offensive alliance', pass: 'passage', neu: 'neutrality' } as Record<string, string>,
     against: 'against', toward: 'toward', pickThird: 'Choose a realm',
@@ -115,6 +115,7 @@ export const en = {
     noIncome: 'No province, no income.',
     joining: 'joins this turn',
     upkeep: 'Upkeep',
+    agreed: 'Agreed payments', paidTo: 'Paid to {0}', paidBy: 'From {0}',
     army: '1 army',
     armies: '{0} armies',
     leaving: '{0} disbanding, not counted', raising: '{0} being raised', beingBuilt: 'being built',

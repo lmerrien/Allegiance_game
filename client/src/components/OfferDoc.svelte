@@ -140,13 +140,11 @@
           </div>
           {#if c.n}<div class="step"><span></span><button class="chk" aria-pressed={c.each} onclick={() => (c.each = !c.each)}>{c.each ? t.perTurn : t.once}</button></div>{/if}
         {/each}
-        <p class="note">{t.moneyNote}</p>
       {/if}
       {#if needThird}
         <label class="third"><span>{chosen(give).includes('off') || chosen(ask).includes('off') ? t.against : t.toward}</span>
           <select bind:value={third}><option value="">{t.pickThird}</option>{#each others as k}<option value={k}>{rn(k)}</option>{/each}</select></label>
       {/if}
-      <p class="note">{fill(t.bothSides, rn(to))}</p>
       <div class="step"><span>{t.lasts}</span>
         <button aria-label={t.fewer} disabled={noEnd} onclick={() => (turns = Math.max(1, turns - 1))}>−</button><b>{noEnd ? '—' : fill(t.turns, turns)}</b>
         <button aria-label={t.more} disabled={noEnd} onclick={() => (turns = Math.min(99, turns + 1))}>+</button>
