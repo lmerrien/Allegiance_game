@@ -46,11 +46,20 @@
   let gCash = $state<Cash>(saved?.gCash ?? cashOf(base?.ask)), aCash = $state<Cash>(saved?.aCash ?? cashOf(base?.give));   // mine to give = what he asked
   const clampN = (n: number | null) => (n ? Math.max(1, Math.min(9999, Math.floor(n))) : null);
   const sideOf = (pacts: Pact[], c: Cash) => ({ pacts, ...(c.n ? (c.each ? { ept: c.n } : { ecu: c.n }) : {}) });
-  // The box is the source of what is typed: the state only writes into it when it differs (the other side's amount was cleared, or a draft came back),
-  // never while the player types, so the keypad's digits cannot be overwritten.
-  function mirror(node: HTMLInputElement, get: () => number | null) {
-    $effect(() => { const n = get(), cur = node.value ? +node.value : null; if (cur !== n) node.value = n == null ? '' : String(n); });
+  // Amounts are set with − and + (held, they repeat and speed up): a typed field would not show its digits on some phones while it had the keyboard.
+  const stepFor = (n: number) => (n < 100 ? 10 : n < 500 ? 25 : n < 2000 ? 100 : 250);
+  function bump(side: 'give' | 'ask', dir: 1 | -1) {
+    const n = (side === 'give' ? gCash : aCash).n || 0;
+    const next = dir > 0 ? n + stepFor(n) : n - stepFor(n - 1);
+    setCash(side, next <= 0 ? null : next);
   }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function press(side: 'give' | 'ask', dir: 1 | -1) {
+    release(); bump(side, dir); let wait = 300;
+    const loop = () => { bump(side, dir); wait = Math.max(60, wait * 0.75); timer = setTimeout(loop, wait); };
+    timer = setTimeout(loop, wait);
+  }
+  function release() { clearTimeout(timer); timer = undefined; }
   function setCash(side: 'give' | 'ask', n: number | null) {
     const c = side === 'give' ? gCash : aCash, other = side === 'give' ? aCash : gCash;
     c.n = clampN(n); if (c.n) other.n = null;                          // écus go one way only
@@ -136,9 +145,11 @@
         <div class="pair cash">
           {#each [['give', gCash], ['ask', aCash]] as [side, c] (side)}
             <div class="cashcell" class:on={!!c.n}>
-              <label>
-                <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4" placeholder={t.ecus} use:mirror={() => c.n} aria-label={`${t.ecus}: ${side === 'give' ? t.give : t.ask}`}
-                  oninput={(e) => { const d = e.currentTarget.value.replace(/\D/g, '').slice(0, 4); if (d !== e.currentTarget.value) e.currentTarget.value = d; setCash(side as 'give' | 'ask', d ? +d : null); }} /></label>
+              <button class="pm" aria-label={`${t.ecus} −`} disabled={!c.n} onpointerdown={() => press(side as 'give' | 'ask', -1)} onpointerup={release} onpointerleave={release} onpointercancel={release}
+                onclick={(e) => { if (e.detail === 0) bump(side as 'give' | 'ask', -1); }}>−</button>
+              <b aria-live="polite" aria-label={`${t.ecus}: ${side === 'give' ? t.give : t.ask}`}>{c.n ?? t.ecus}</b>
+              <button class="pm" aria-label={`${t.ecus} +`} onpointerdown={() => press(side as 'give' | 'ask', 1)} onpointerup={release} onpointerleave={release} onpointercancel={release}
+                onclick={(e) => { if (e.detail === 0) bump(side as 'give' | 'ask', 1); }}>+</button>
               <button class="per" disabled={!c.n} aria-pressed={c.each} onclick={() => (c.each = !c.each)}>{c.each ? t.perTurn : t.once}</button>
             </div>
           {/each}
@@ -194,11 +205,12 @@
   .cell.on .box { background: #8E2A1C; border-color: #8E2A1C; }
   .link { position: absolute; left: calc(50% - 8px); top: 19px; width: 16px; height: 6px; background: #8E2A1C; }
   .cash { margin-top: 2px; }
-  .cashcell { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; border: 1.4px solid #8a7650; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; color: #5a4730; }
+  .cashcell { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; padding-top: 4px; padding-bottom: 4px; padding: 0 6px; border: 1.4px solid #8a7650; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; color: #5a4730; }
   .cashcell.on { color: #2E2112; background: rgba(255,250,232,.5); border-color: #2E2112; }
   .cashcell label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font: 15px var(--text); }
-  .cashcell input { -webkit-user-select: text; user-select: text; -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; box-sizing: border-box; height: 36px; padding: 0 6px; font: 600 17px var(--title); color: #2E2112; background: rgba(255,250,232,.6); border: 1.2px solid #4A3A24; border-radius: 4px; }
-  .per { flex: none; min-height: 36px; padding: 0 8px; font: 13px var(--text); color: #2E2112; background: transparent; border: 1.2px solid #4A3A24; border-radius: 4px; } .per:disabled { opacity: .4; } .per[aria-pressed='true'] { color: #F6ECCB; background: #2E2112; }
+  .cashcell b { flex: 1; min-width: 0; text-align: center; font: 600 18px var(--title); } .cashcell:not(.on) b { font: 15px var(--text); opacity: .6; }
+  .pm { flex: none; width: 36px; height: 36px; font: 20px var(--text); color: #2E2112; background: rgba(255,250,232,.5); border: 1.3px solid #4A3A24; border-radius: 5px; touch-action: manipulation; } .pm:disabled { opacity: .35; }
+  .per { flex: 1 1 100%; min-height: 36px; padding: 0 8px; font: 13px var(--text); color: #2E2112; background: transparent; border: 1.2px solid #4A3A24; border-radius: 4px; } .per:disabled { opacity: .4; } .per[aria-pressed='true'] { color: #F6ECCB; background: #2E2112; }
   .third { display: flex; align-items: center; gap: 10px; font-size: 16px; } .third select { flex: 1; min-height: 40px; font: 16px var(--text); color: #2E2112; background: rgba(255,250,232,.6); border: 1.4px solid #4A3A24; border-radius: 5px; padding: 0 6px; }
   .note { margin: 0; font-style: italic; font-size: 14px; text-align: center; }
   .step { display: flex; align-items: center; gap: 6px; } .step > span { flex: 1; line-height: 1.1; } .step small { display: block; font-style: italic; font-size: 13px; }
