@@ -25,12 +25,14 @@ const offer = (extra) => Object.assign({ give: { pacts: ['nap'] }, ask: { pacts:
   assert(mine);
   assert.equal((await call('POST', '/api/offers/accept', Object.assign({ id: mine.id }, as(A)))).code, 409);
   assert.equal((await call('POST', '/api/offers/accept', Object.assign({ id: mine.id }, as(C)))).code, 409);
-  r = await call('POST', '/api/offers/accept', Object.assign({ id: mine.id }, as(B))); assert.equal(r.code, 200, JSON.stringify(r.body));
+  r = await call('POST', '/api/offers/accept', Object.assign({ id: mine.id, text: 'With pleasure.' }, as(B))); assert.equal(r.code, 200, JSON.stringify(r.body));
   assert.equal(r.body.agreement.start, 1); assert.equal(r.body.agreement.end, 11); assert.equal(r.body.agreements.length, 1);
   // a second tap finds the same agreement, and both sides see the signature
   r = await call('POST', '/api/offers/accept', Object.assign({ id: mine.id }, as(B))); assert.equal(r.code, 200); assert.equal(r.body.agreements.length, 1);
   const back = (await call('GET', '/api/letters', null, as(A))).body.letters.find((l) => l.id === mine.id); assert(back.offer.signed && back.offer.signed.turn === 1);
   assert.equal((await call('GET', '/api/agreements', null, as(A))).body.agreements.length, 1);
+  const thanks = (await call('GET', '/api/letters', null, as(A))).body.letters.filter((l) => l.from === B && l.to === A && l.title === 'Offer accepted');   // the answer reached the sender, once
+  assert.equal(thanks.length, 1); assert.equal(thanks[0].text, 'With pleasure.');
   assert.equal((await call('GET', '/api/agreements', null, as(C))).body.agreements.length, 0);
   console.log('agreements: all checks passed');
   process.exit(0);

@@ -11,6 +11,7 @@
   import OfferDoc from './OfferDoc.svelte';
   import AgreementsDoc from './AgreementsDoc.svelte';
   import { acceptLines } from '../lib/offer';
+  import { formalize } from '../lib/formal';
   import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter, type Agreement, type Offer } from '../lib/api';
   import { MapView, hue, hueDeg, type Ask } from '../map/MapView';
   import { t as T, domain } from '../lib/i18n';
@@ -60,10 +61,21 @@
     const x = t.offer;
     return { title: x.askTitle, yes: x.doAccept, no: x.notNow, lines: acceptLines(o, rn(l.from), o.third ? rn(o.third) : '') };
   });
+  // A few words may go with the acceptance (optional): they travel as a letter to the sender; "Help me write" embellishes them.
+  let replyText = $state(''), replyBefore = $state<string | null>(null), replyScribing = $state(false);
+  $effect(() => { if (!accepting) { replyText = ''; replyBefore = null; } });
+  async function polishReply() {
+    const l = accepting; if (!l || replyScribing || !replyText.trim()) return; const was = replyText; replyScribing = true;
+    let out: string;
+    try { out = (await api.improveLetter(seat, token, was, rn(l.from), rn(seat), l.id)).text; }
+    catch { out = formalize(was, { to: rn(l.from), from: rn(seat) }); }
+    replyScribing = false; if (accepting !== l || replyText !== was) return;
+    replyBefore = was; replyText = out;
+  }
   async function confirmAccept() {
-    const l = accepting; if (!l || acceptBusy) return;
+    const l = accepting; if (!l || acceptBusy) return; const words = replyText.trim();
     acceptBusy = true; navigator.vibrate?.(30); accepting = null;
-    try { const r = await api.acceptOffer(seat, token, l.id); letters = r.letters; agreements = r.agreements; markAgreementsSeen(); }
+    try { const r = await api.acceptOffer(seat, token, l.id, words); letters = r.letters; agreements = r.agreements; }
     catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : t.offer.acceptFailed + e.message; setTimeout(() => (status = ''), 5000); }
     finally { acceptBusy = false; }
   }
@@ -365,7 +377,14 @@
   {/if}
   {#if hint && !ask}<div class="hint" role="status">{hint === 'pickRecipient' ? t.letters.pickRecipient : hint === 'pickThird' ? t.offer.pickThirdHint : t.pledge[hint]}</div>{/if}
   {#if acceptCard}
-    <PaperCard title={acceptCard.title} lines={acceptCard.lines} yes={acceptCard.yes} no={acceptCard.no} onyes={confirmAccept} onno={() => (accepting = null)} />
+    <PaperCard title={acceptCard.title} lines={acceptCard.lines} yes={acceptCard.yes} no={acceptCard.no} onyes={confirmAccept} onno={() => (accepting = null)}>
+      <div class="reply">
+        <div class="replyhead"><label for="reply-words">{t.offer.replyWords}</label>
+          {#if replyBefore !== null}<button onclick={() => { replyText = replyBefore ?? ''; replyBefore = null; }}>{t.letters.formalized}</button>
+          {:else if replyText.trim()}<button disabled={replyScribing} onclick={polishReply}>{replyScribing ? t.letters.writing : t.letters.formalize}</button>{/if}</div>
+        <textarea id="reply-words" rows="3" maxlength="600" placeholder={t.offer.replyPlaceholder} bind:value={replyText} oninput={() => (replyBefore = null)}></textarea>
+      </div>
+    </PaperCard>
   {/if}
   {#if offerTo && !sheet}
     <OfferDoc {seat} {token} state={S?.state} {keys} to={offerTo} turn={S?.turn ?? 1} base={offerBase} re={offerRe} onletters={(l) => (letters = l)} onpickthird={pickThird} onclose={offerClosed} />
@@ -522,4 +541,9 @@
   .big[disabled] { opacity: .7; } .small { margin-top: 12px; }
   .again { width: 100%; margin-top: 10px; padding: 11px; font: 600 17px var(--title); color: #4d0f07; background: #F4EAD0aa; border: 1.5px solid #8E1A0E; border-radius: 4px; }
   .again[disabled] { opacity: .55; border-color: #6B4A20; }
+  .reply { margin-top: 10px; }
+  .replyhead { display: flex; align-items: center; gap: 8px; } .replyhead label { flex: 1; font: italic 15px var(--text); color: #6A5532; }
+  .replyhead button { min-height: 36px; background: none; border: 0; font: 14px var(--text); text-decoration: underline; color: #8E2A1C; }
+  .reply textarea { width: 100%; box-sizing: border-box; resize: none; padding: 8px 10px; border: 1.4px solid #4A3A24; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; background: rgba(255,250,232,.45); color: #2E2112; font: 16px/1.35 var(--text); }
+  .reply textarea:focus { outline: none; background: rgba(255,250,232,.7); }
 </style>
