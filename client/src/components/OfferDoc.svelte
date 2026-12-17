@@ -2,7 +2,8 @@
   // The letter that carries an offer: opened from the scroll chip on another player's castle. One sheet of the map's paper, like
   // Messages: two columns ("You give" / "You ask") with every pact unticked, how long the agreement lasts, how long the offer stays open,
   // and a note written from the choices that the player may rewrite. Sending it sends an ordinary letter that carries the terms:
-  // nothing binds until the other player accepts it as it stands (lib/agreements.js). Money is not offered yet (profile `agreementMoney`).
+  // nothing binds until the other player accepts it as it stands (lib/agreements.js). Écus are offered when the profile has `agreementMoney` (recorded only: no payment is made yet).
+  import { can } from '../lib/profile';
   import { api, NoAnswer, type Letter, type Offer, type Pact } from '../lib/api';
   import { realmName } from '../lib/names';
   import { deckle } from '../lib/deckle';
@@ -38,10 +39,21 @@
   let turns = $state<number>(saved?.turns ?? base?.turns ?? 10), noEnd = $state<boolean>(saved ? !!saved.noEnd : base ? base.turns == null : false);
   let valid = $state<number>(saved?.valid ?? 1), third = $state<string>(saved?.third ?? base?.third ?? ''), custom = $state<string | null>(saved?.custom ?? null);
   let before = $state<string | null>(null), leaving = $state(false);
+  // Écus (profile feature `agreementMoney`): at most one side pays, once or each turn.
+  const money = can('agreementMoney');
+  type Cash = { n: number | null; each: boolean };
+  const cashOf = (s?: { ecu?: number; ept?: number }): Cash => ({ n: s?.ecu || s?.ept || null, each: !!s?.ept });
+  let gCash = $state<Cash>(saved?.gCash ?? cashOf(base?.ask)), aCash = $state<Cash>(saved?.aCash ?? cashOf(base?.give));   // mine to give = what he asked
+  const clampN = (n: number | null) => (n ? Math.max(1, Math.min(9999, Math.floor(n))) : null);
+  const sideOf = (pacts: Pact[], c: Cash) => ({ pacts, ...(c.n ? (c.each ? { ept: c.n } : { ecu: c.n }) : {}) });
+  function setCash(side: 'give' | 'ask', n: number | null) {
+    const c = side === 'give' ? gCash : aCash, other = side === 'give' ? aCash : gCash;
+    c.n = clampN(n); if (c.n) other.n = null;                          // écus go one way only
+  }
   let sending = $state(false), error = $state(''), sent = $state(false);
 
   const chosen = (m: Record<string, boolean>) => PACTS.filter((p) => m[p]) as Pact[];
-  const any = $derived(chosen(give).length + chosen(ask).length > 0);
+  const any = $derived(chosen(give).length + chosen(ask).length > 0 || !!(money && (gCash.n || aCash.n)));
   const needThird = $derived([...chosen(give), ...chosen(ask)].some((p) => WITH_THIRD.includes(p)));
   const others = $derived(keys.split('').filter((k) => k !== seat && k !== to));
   const ready = $derived(any && (!needThird || !!third));
@@ -51,18 +63,18 @@
     if (MIRRORED.includes(p)) { give[p] = on; ask[p] = on; }          // a pact binds both sides
     else if (side === 'give') give[p] = on; else ask[p] = on;
   }
-  const offer = $derived<Offer>({ give: { pacts: chosen(give) }, ask: { pacts: chosen(ask) }, third: needThird ? third || null : null, turns: noEnd ? null : turns, valid });
+  const offer = $derived<Offer>({ give: sideOf(chosen(give), money ? gCash : { n: null, each: false }), ask: sideOf(chosen(ask), money ? aCash : { n: null, each: false }), third: needThird ? third || null : null, turns: noEnd ? null : turns, valid });
   const written = $derived(any ? offerNote(offer, rn(to), third ? rn(third) : '…', turn) : '');
   const note = $derived(custom ?? written);
   const titleOf = () => (counter ? offerTitle(offer).replace(/^[^:]*/, t.counterOf) : offerTitle(offer));
   // What is written is kept as a draft as it goes; closing the sheet asks whether to keep it.
-  const sig = () => JSON.stringify([chosen(give), chosen(ask), noEnd ? null : turns, valid, needThird ? third : '']);
-  const sig0 = base ? JSON.stringify([PACTS.filter((p) => fromBase(base, 'give')[p]), PACTS.filter((p) => fromBase(base, 'ask')[p]), base.turns ?? null, 1, base.third ?? '']) : '';
+  const sig = () => JSON.stringify([chosen(give), chosen(ask), gCash.n, gCash.each, aCash.n, aCash.each, noEnd ? null : turns, valid, needThird ? third : '']);
+  const sig0 = base ? JSON.stringify([PACTS.filter((p) => fromBase(base, 'give')[p]), PACTS.filter((p) => fromBase(base, 'ask')[p]), cashOf(base.ask).n, cashOf(base.ask).each, cashOf(base.give).n, cashOf(base.give).each, base.turns ?? null, 1, base.third ?? '']) : '';
   const dirty = $derived(custom !== null || (base ? sig() !== sig0 : any));
   $effect(() => {
     if (sent) return;
     if (!dirty) { removeDraft(dkey); return; }
-    writeDraft(dkey, { give: { ...give }, ask: { ...ask }, turns, noEnd, valid, third, custom, title: titleOf(), text: note });
+    writeDraft(dkey, { give: { ...give }, ask: { ...ask }, gCash: { ...gCash }, aCash: { ...aCash }, turns, noEnd, valid, third, custom, title: titleOf(), text: note });
   });
   function leave() { if (dirty && !sent) leaving = true; else onclose(); }
   function drop() { removeDraft(dkey); onclose(); }
@@ -115,6 +127,19 @@
           </div>
         {/each}
       </div>
+      {#if money}
+        <div class="pair cash">
+          {#each [['give', gCash], ['ask', aCash]] as [side, c] (side)}
+            <div class="cashcell" class:on={!!c.n}>
+              <label>
+                <input type="number" inputmode="numeric" min="1" max="9999" placeholder={t.ecus} value={c.n ?? ''} aria-label={`${t.ecus}: ${side === 'give' ? t.give : t.ask}`}
+                  oninput={(e) => setCash(side as 'give' | 'ask', e.currentTarget.value ? +e.currentTarget.value : null)} /></label>
+              <button class="per" disabled={!c.n} aria-pressed={c.each} onclick={() => (c.each = !c.each)}>{c.each ? t.perTurn : t.once}</button>
+            </div>
+          {/each}
+        </div>
+        <p class="note">{t.moneyNote}</p>
+      {/if}
       {#if needThird}
         <label class="third"><span>{chosen(give).includes('off') || chosen(ask).includes('off') ? t.against : t.toward}</span>
           <select bind:value={third}><option value="">{t.pickThird}</option>{#each others as k}<option value={k}>{rn(k)}</option>{/each}</select></label>
@@ -163,6 +188,12 @@
   .box { flex: none; width: 18px; height: 18px; border: 1.5px solid #4A3A24; border-radius: 4px; color: #F6ECCB; font: 14px/16px sans-serif; text-align: center; }
   .cell.on .box { background: #8E2A1C; border-color: #8E2A1C; }
   .link { position: absolute; left: calc(50% - 8px); top: 19px; width: 16px; height: 6px; background: #8E2A1C; }
+  .cash { margin-top: 2px; }
+  .cashcell { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; border: 1.4px solid #8a7650; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; color: #5a4730; }
+  .cashcell.on { color: #2E2112; background: rgba(255,250,232,.5); border-color: #2E2112; }
+  .cashcell label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font: 15px var(--text); }
+  .cashcell input { width: 100%; min-width: 0; box-sizing: border-box; height: 36px; padding: 0 6px; font: 600 17px var(--title); color: #2E2112; background: rgba(255,250,232,.6); border: 1.2px solid #4A3A24; border-radius: 4px; }
+  .per { flex: none; min-height: 36px; padding: 0 8px; font: 13px var(--text); color: #2E2112; background: transparent; border: 1.2px solid #4A3A24; border-radius: 4px; } .per:disabled { opacity: .4; } .per[aria-pressed='true'] { color: #F6ECCB; background: #2E2112; }
   .third { display: flex; align-items: center; gap: 10px; font-size: 16px; } .third select { flex: 1; min-height: 40px; font: 16px var(--text); color: #2E2112; background: rgba(255,250,232,.6); border: 1.4px solid #4A3A24; border-radius: 5px; padding: 0 6px; }
   .note { margin: 0; font-style: italic; font-size: 14px; text-align: center; }
   .step { display: flex; align-items: center; gap: 6px; } .step > span { flex: 1; line-height: 1.1; } .step small { display: block; font-style: italic; font-size: 13px; }

@@ -36,6 +36,16 @@
   function writeTo(realm: string, fromChip: boolean) { lv = { mode: 'write', other: realm, fromChip }; sheet = 'pile'; open = false; showHint(null); }
   // Offers (profile feature `agreements`): the scroll chip on a castle opens the sheet that writes one; an offer letter is accepted from Messages.
   let agreements = $state<Agreement[]>([]);                                   // the agreements this player is a party to (the scrolls)
+  // A chip on the Agreements prop for each agreement not yet looked at (the other player accepted one of my offers); opening the menu clears it.
+  const agrSeenKey = `allegiance.agreements.seen.${seat}`;
+  let agrSeen = $state<number[]>((() => { try { return JSON.parse(localStorage.getItem(agrSeenKey) || '[]'); } catch { return []; } })());
+  const newAgr = $derived(can('agreements') ? agreements.filter((a) => !agrSeen.includes(a.id)) : []);
+  function markAgreementsSeen() {
+    if (!agreements.some((a) => !agrSeen.includes(a.id))) return;
+    agrSeen = agreements.map((a) => a.id);
+    try { localStorage.setItem(agrSeenKey, JSON.stringify(agrSeen)); } catch { /* storage unavailable */ }
+  }
+  $effect(() => { if (sheet === 'scroll' && can('agreements')) markAgreementsSeen(); });
   const loadAgreements = () => { if (can('agreements')) api.agreements(seat, token).then((r) => (agreements = r.agreements)).catch(() => { /* offline: next time */ }); };
   onMount(loadAgreements);
   let offerTo = $state<string | null>(null), offerBase = $state<Offer | undefined>(undefined), offerRe = $state(0);
@@ -52,7 +62,7 @@
   async function confirmAccept() {
     const l = accepting; if (!l || acceptBusy) return;
     acceptBusy = true; navigator.vibrate?.(30); accepting = null;
-    try { const r = await api.acceptOffer(seat, token, l.id); letters = r.letters; agreements = r.agreements; }
+    try { const r = await api.acceptOffer(seat, token, l.id); letters = r.letters; agreements = r.agreements; markAgreementsSeen(); }
     catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : t.offer.acceptFailed + e.message; setTimeout(() => (status = ''), 5000); }
     finally { acceptBusy = false; }
   }
@@ -245,7 +255,7 @@
     if (f && map) { open = false; sheet = null; map.flyTo(f.x / 34, f.y / 34, 34); }
   }
 
-  function badge(p: Prop): number { return p === 'scroll' ? orders.length : p === 'pile' && mail ? unread.length : 0; }
+  function badge(p: Prop): number { return p === 'scroll' ? (can('agreements') ? newAgr.length : orders.length) : p === 'pile' && mail ? unread.length : 0; }
 
   function persist(list: Order[]) {
     orders = list;
@@ -425,7 +435,7 @@
   <div class="drawer" class:open class:away={zooming}>
     <button class="lip" aria-label={open ? t.table.closeDrawer : t.table.openDrawer} onclick={() => (open = !open)}>
       <span class="knob"></span>
-      {#if !open && orders.length}<span class="cnt">{orders.length}</span>{/if}
+      {#if !open && (can('agreements') ? newAgr.length : orders.length)}<span class="cnt">{can('agreements') ? newAgr.length : orders.length}</span>{/if}
       {#if !open && mail && unread.length}<span class="cnt mailcnt">✉{unread.length}</span>{/if}
     </button>
     <div class="shelf">
