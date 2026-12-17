@@ -24,6 +24,8 @@ const call = (method, pathname, body, query) => route({ method, pathname, body: 
   assert(Math.abs((await chest(A)) - Math.max(0, ea)) < 0.2, 'A ' + (await chest(A)) + ' vs ' + ea);
   assert(Math.abs((await chest(B)) - eb) < 0.2, 'B ' + (await chest(B)) + ' vs ' + eb);
   assert.equal((await store.getGame(GAME_ID)).state.led.deals, undefined);                 // nothing about the deals leaks into the public state
+  const f2 = await fore(A); assert.equal(f2.last.turn, 1); assert.deepEqual(f2.last.paid.map((d) => [d.other, d.out, d.paid]), [[B, true, 10]]);
+  assert.deepEqual((await fore(B)).last.paid.map((d) => [d.other, d.out, d.paid]), [[A, false, 10]]);
   // turn 2 still pays, turn 3 no longer (the agreement lasted two turns)
   assert.equal((await fore(A)).deals.length, 1);
   await call('POST', '/api/admin/resolve');

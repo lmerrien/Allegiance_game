@@ -34,6 +34,7 @@ export interface GameState { turn: number; deadline: string | null; report: stri
 export interface Treasury {
   turn: number; held: number; chest: number; spent: { op: string; kind: string | null; army: string | null; cost: number }[];
   provinces: { name: string; land: number; income: number }[]; buildings: { name: string; kind: string; upkeep: number; building?: boolean }[];
+  last?: { turn: number; income: number; upkeep: number; paid: { other: string; out: boolean; due: number; paid: number }[] } | null;   // the last close
   deals?: { id: number; other: string; out: boolean; amount: number }[];   // écus agreed with another realm, settled at the close
   joining: { name: string; land: number; income: number }[];   // ground that joins a province when the turn runs
   income: number; upkeep: number; armies: number; raising: number; leaving: number; armyUpkeep: number; nextArmy: number;

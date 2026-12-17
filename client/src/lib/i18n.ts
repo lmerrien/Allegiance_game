@@ -115,7 +115,7 @@ export const en = {
     noIncome: 'No province, no income.',
     joining: 'joins this turn',
     upkeep: 'Upkeep',
-    agreed: 'Agreed payments', paidTo: 'Paid to {0}', paidBy: 'From {0}',
+    lastTurn: 'Last turn', lastIncome: 'Income', lastUpkeep: 'Upkeep', unpaid: 'of {0} due', agreed: 'Agreed payments', paidTo: 'Paid to {0}', paidBy: 'From {0}',
     army: '1 army',
     armies: '{0} armies',
     leaving: '{0} disbanding, not counted', raising: '{0} being raised', beingBuilt: 'being built',
