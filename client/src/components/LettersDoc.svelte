@@ -205,7 +205,6 @@
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         <div class="choice">
           {#if view.re}<button class="no" aria-label={t.back} onclick={() => (view = { mode: 'read', other: view.other, id: view.re, box: 'in' })}>←</button>{/if}
-          <button class="no" onclick={leave}>{t.map}</button>
           <button class="yes" onclick={send} disabled={sending || !title.trim() || !text.trim()}>{sending ? t.sending : t.send}</button>
         </div>
       {/if}
