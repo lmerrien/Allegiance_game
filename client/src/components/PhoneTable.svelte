@@ -149,7 +149,7 @@
   }
   // Acts done by the other party (e.g. a banner lowered) are polled every few seconds; a new one refreshes the board so the colour change shows.
   // A new turn on the server (closed by another player, by the deadline, or by us while the page was in the background) also reloads the board, with the march.
-  let polling = false;
+  let polling = false, mailTimer = 0;
   async function pollNotices() {
     if (polling) return; polling = true;
     try {
@@ -164,8 +164,14 @@
     } catch { /* hors ligne: on réessaie au prochain passage */ }
     finally { polling = false; }
   }
+  // Mail is checked more often than the rest (every 3 s while the page is in view), so a letter just sent shows its chip at once.
+  let mailBusy = false;
+  async function pollMail() {
+    if (!mail || mailBusy || document.visibilityState !== 'visible') return; mailBusy = true;
+    try { const m = await api.letters(seat, token); letters = m.letters; } catch { /* offline: next time */ } finally { mailBusy = false; }
+  }
   // Back from another app or a locked screen: the phone paused the page, so check at once instead of waiting for the next poll.
-  function onVisible() { if (document.visibilityState === 'visible' && map) void pollNotices(); }
+  function onVisible() { if (document.visibilityState === 'visible' && map) { void pollNotices(); void pollMail(); } }
 
   const left = $derived.by(() => {
     if (!S?.deadline) return '';
@@ -301,12 +307,12 @@
     setTimeout(() => { zooming = false; open = false; }, zoomIn ? 3700 : 0);   // zoom over: the handle slides up, drawer closed
     setTimeout(() => (guideReady = true), zoomIn ? 3800 : 400);
     timer = window.setInterval(() => (now = Date.now()), 15000);
-    await pollNotices(); noteTimer = window.setInterval(pollNotices, 6000);
+    await pollNotices(); noteTimer = window.setInterval(pollNotices, 6000); mailTimer = window.setInterval(pollMail, 3000);
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('pageshow', onVisible);
   });
   onDestroy(() => {
-    clearInterval(timer); clearInterval(noteTimer); clearTimeout(saveT); map?.destroy();
+    clearInterval(timer); clearInterval(noteTimer); clearInterval(mailTimer); clearTimeout(saveT); map?.destroy();
     document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('pageshow', onVisible);
   });
 
