@@ -132,8 +132,8 @@
           {#each [['give', gCash], ['ask', aCash]] as [side, c] (side)}
             <div class="cashcell" class:on={!!c.n}>
               <label>
-                <input type="number" inputmode="numeric" min="1" max="9999" placeholder={t.ecus} value={c.n ?? ''} aria-label={`${t.ecus}: ${side === 'give' ? t.give : t.ask}`}
-                  oninput={(e) => setCash(side as 'give' | 'ask', e.currentTarget.value ? +e.currentTarget.value : null)} /></label>
+                <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4" placeholder={t.ecus} value={c.n ?? ''} aria-label={`${t.ecus}: ${side === 'give' ? t.give : t.ask}`}
+                  oninput={(e) => { const d = e.currentTarget.value.replace(/\D/g, '').slice(0, 4); if (d !== e.currentTarget.value) e.currentTarget.value = d; setCash(side as 'give' | 'ask', d ? +d : null); }} /></label>
               <button class="per" disabled={!c.n} aria-pressed={c.each} onclick={() => (c.each = !c.each)}>{c.each ? t.perTurn : t.once}</button>
             </div>
           {/each}
@@ -192,7 +192,7 @@
   .cashcell { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; border: 1.4px solid #8a7650; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; color: #5a4730; }
   .cashcell.on { color: #2E2112; background: rgba(255,250,232,.5); border-color: #2E2112; }
   .cashcell label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font: 15px var(--text); }
-  .cashcell input { width: 100%; min-width: 0; box-sizing: border-box; height: 36px; padding: 0 6px; font: 600 17px var(--title); color: #2E2112; background: rgba(255,250,232,.6); border: 1.2px solid #4A3A24; border-radius: 4px; }
+  .cashcell input { -webkit-user-select: text; user-select: text; -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; box-sizing: border-box; height: 36px; padding: 0 6px; font: 600 17px var(--title); color: #2E2112; background: rgba(255,250,232,.6); border: 1.2px solid #4A3A24; border-radius: 4px; }
   .per { flex: none; min-height: 36px; padding: 0 8px; font: 13px var(--text); color: #2E2112; background: transparent; border: 1.2px solid #4A3A24; border-radius: 4px; } .per:disabled { opacity: .4; } .per[aria-pressed='true'] { color: #F6ECCB; background: #2E2112; }
   .third { display: flex; align-items: center; gap: 10px; font-size: 16px; } .third select { flex: 1; min-height: 40px; font: 16px var(--text); color: #2E2112; background: rgba(255,250,232,.6); border: 1.4px solid #4A3A24; border-radius: 5px; padding: 0 6px; }
   .note { margin: 0; font-style: italic; font-size: 14px; text-align: center; }
