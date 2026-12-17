@@ -46,20 +46,13 @@
   let gCash = $state<Cash>(saved?.gCash ?? cashOf(base?.ask)), aCash = $state<Cash>(saved?.aCash ?? cashOf(base?.give));   // mine to give = what he asked
   const clampN = (n: number | null) => (n ? Math.max(1, Math.min(9999, Math.floor(n))) : null);
   const sideOf = (pacts: Pact[], c: Cash) => ({ pacts, ...(c.n ? (c.each ? { ept: c.n } : { ecu: c.n }) : {}) });
-  // Amounts are set with − and + (held, they repeat and speed up): a typed field would not show its digits on some phones while it had the keyboard.
-  const stepFor = (n: number) => (n < 100 ? 10 : n < 500 ? 25 : n < 2000 ? 100 : 250);
+  // Amounts are set with − and + like the other steppers: a typed field would not show its digits on some phones while it had the keyboard.
+  const stepFor = (n: number) => (n < 100 ? 10 : n < 1000 ? 50 : 250);
   function bump(side: 'give' | 'ask', dir: 1 | -1) {
     const n = (side === 'give' ? gCash : aCash).n || 0;
     const next = dir > 0 ? n + stepFor(n) : n - stepFor(n - 1);
     setCash(side, next <= 0 ? null : next);
   }
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  function press(side: 'give' | 'ask', dir: 1 | -1) {
-    release(); bump(side, dir); let wait = 300;
-    const loop = () => { bump(side, dir); wait = Math.max(60, wait * 0.75); timer = setTimeout(loop, wait); };
-    timer = setTimeout(loop, wait);
-  }
-  function release() { clearTimeout(timer); timer = undefined; }
   function setCash(side: 'give' | 'ask', n: number | null) {
     const c = side === 'give' ? gCash : aCash, other = side === 'give' ? aCash : gCash;
     c.n = clampN(n); if (c.n) other.n = null;                          // écus go one way only
@@ -142,18 +135,14 @@
         {/each}
       </div>
       {#if money}
-        <div class="pair cash">
-          {#each [['give', gCash], ['ask', aCash]] as [side, c] (side)}
-            <div class="cashcell" class:on={!!c.n}>
-              <button class="pm" aria-label={`${t.ecus} −`} disabled={!c.n} onpointerdown={() => press(side as 'give' | 'ask', -1)} onpointerup={release} onpointerleave={release} onpointercancel={release}
-                onclick={(e) => { if (e.detail === 0) bump(side as 'give' | 'ask', -1); }}>−</button>
-              <b aria-live="polite" aria-label={`${t.ecus}: ${side === 'give' ? t.give : t.ask}`}>{c.n ?? t.ecus}</b>
-              <button class="pm" aria-label={`${t.ecus} +`} onpointerdown={() => press(side as 'give' | 'ask', 1)} onpointerup={release} onpointerleave={release} onpointercancel={release}
-                onclick={(e) => { if (e.detail === 0) bump(side as 'give' | 'ask', 1); }}>+</button>
-              <button class="per" disabled={!c.n} aria-pressed={c.each} onclick={() => (c.each = !c.each)}>{c.each ? t.perTurn : t.once}</button>
-            </div>
-          {/each}
-        </div>
+        {#each [['give', gCash, t.cashGive], ['ask', aCash, t.cashAsk]] as [side, c, label] (side)}
+          <div class="step"><span>{label}</span>
+            <button aria-label={`${label} −`} disabled={!c.n} onclick={() => bump(side as 'give' | 'ask', -1)}>−</button>
+            <b>{c.n ?? 0}</b>
+            <button aria-label={`${label} +`} onclick={() => bump(side as 'give' | 'ask', 1)}>+</button>
+          </div>
+          {#if c.n}<div class="step"><span></span><button class="chk" aria-pressed={c.each} onclick={() => (c.each = !c.each)}>{c.each ? t.perTurn : t.once}</button></div>{/if}
+        {/each}
         <p class="note">{t.moneyNote}</p>
       {/if}
       {#if needThird}
