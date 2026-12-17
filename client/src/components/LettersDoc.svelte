@@ -9,14 +9,17 @@
   import { hueDeg } from '../map/MapView';
   import { t as T } from '../lib/i18n';
   import { sideLines } from '../lib/offer';
+  import { letterKey, readDraft, writeDraft, removeDraft, listDrafts, type DraftInfo } from '../lib/drafts';
+  import { formalize } from '../lib/formal';
+  import DraftChoice from './DraftChoice.svelte';
   const t = T().letters, to_ = T().offer;
 
   // fromChip: the letter was started with the envelope chip on a castle, so sending it ends there and leaves the map.
   // id: the message being read. re: the message being answered (0 or absent: a new one). box: which list is shown.
-  export type LetterView = { mode: 'list' | 'read' | 'write'; other: string; box?: 'in' | 'out'; id?: number; re?: number; fromChip?: boolean };
-  let { seat, token, state: game, keys, letters, turn = 1, view = $bindable(), onletters, onpick, onclose, onaccept }:
+  export type LetterView = { mode: 'list' | 'read' | 'write'; other: string; box?: 'in' | 'out' | 'draft'; id?: number; re?: number; fromChip?: boolean };
+  let { seat, token, state: game, keys, letters, turn = 1, view = $bindable(), onletters, onpick, onclose, onaccept, oncounter, onresumeoffer }:
     { seat: string; token: string; state: any; keys: string; letters: Letter[]; turn?: number; view: LetterView;
-      onletters: (l: Letter[]) => void; onpick: () => void; onclose: () => void; onaccept?: (l: Letter) => void } = $props();
+      onletters: (l: Letter[]) => void; onpick: () => void; onclose: () => void; onaccept?: (l: Letter) => void; oncounter?: (l: Letter) => void; onresumeoffer?: (to: string, re: number) => void } = $props();
 
   const fill = (s: string, v: string | number) => s.replace('{0}', String(v));
   const rn = (k: string) => realmName(game, k);
@@ -30,14 +33,14 @@
 
   const heading = (l: Letter) => l.title || t.noTitle;
 
-  // A draft is kept for each recipient, and apart for each message being answered.
-  const draftKey = (v: LetterView) => `allegiance.draft.${seat}.${v.other}.${v.re || 0}`;
-  function readDraft(v: LetterView): { title: string; text: string } | null {
-    try { const d = JSON.parse(localStorage.getItem(draftKey(v)) || 'null'); return d && typeof d.text === 'string' ? d : null; } catch { return null; }
-  }
-  function writeDraft(v: LetterView, d: { title: string; text: string } | null) {
-    try { d ? localStorage.setItem(draftKey(v), JSON.stringify(d)) : localStorage.removeItem(draftKey(v)); } catch { /* storage unavailable */ }
-  }
+  // A draft is kept for each recipient, and apart for each message being answered (lib/drafts.ts); the Drafts tab lists them all.
+  const draftKey = (v: LetterView) => letterKey(seat, v.other, v.re || 0);
+  const lastDraft = (v: LetterView) => { const d = readDraft<{ title: string; text: string }>(draftKey(v)); return d && typeof d.text === 'string' ? d : null; };
+  const writeLast = (v: LetterView, d: { title: string; text: string } | null) => writeDraft(draftKey(v), d);
+  let tick = $state(0), delKey = $state<string | null>(null);
+  const drafts = $derived.by<DraftInfo[]>(() => { tick; view; return listDrafts(seat); });
+  function openDraft(d: DraftInfo) { if (d.kind === 'offer') onresumeoffer?.(d.other, d.re); else view = { mode: 'write', other: d.other, re: d.re || undefined, box: 'draft' }; }
+  function delDraft(d: DraftInfo) { removeDraft(d.key); delKey = null; tick++; }
 
   const box = $derived(view.box || 'in');
   const newest = $derived([...letters].sort((a, b) => b.id - a.id));
@@ -63,11 +66,19 @@
     if (view.mode !== 'write') { textFor = ''; return; }
     if (textFor === draftKey(view)) return;
     textFor = draftKey(view);
-    const d = readDraft(view);
+    const d = lastDraft(view);
     title = d?.title ?? (view.re ? replyTitle(view.re) : ''); text = d?.text ?? ''; error = '';
   });
-  const keep = () => writeDraft(view, title || text ? { title, text } : null);
-  let sending = $state(false), error = $state(''), sealed = $state<string | null>(null);
+  const keep = () => writeLast(view, title || text ? { title, text } : null);
+  let sending = $state(false), error = $state(''), sealed = $state<string | null>(null), leaving = $state(false), before = $state<string | null>(null);
+
+  // The × (and Show the map): a sheet with words on it asks whether to keep them as a draft; then it closes completely, so nothing is left
+  // behind on the map. Delete removes the draft; Keep leaves it in Messages, under Drafts.
+  function finish() { leaving = false; before = null; view = { mode: 'list', other: '', box: view.box === 'draft' ? 'draft' : 'out' }; onclose(); }
+  function leave() { if (view.mode === 'write' && (title.trim() || text.trim()) && !sending) leaving = true; else if (view.mode === 'write') finish(); else onclose(); }
+  function drop() { writeLast(view, null); title = ''; text = ''; textFor = ''; finish(); }
+  function polish() { before = text; text = formalize(text, { to: rn(view.other), from: styled(seat) }); keep(); }
+  function unpolish() { if (before !== null) { text = before; before = null; keep(); } }
 
   async function send() {
     const v = view, to = v.other, head = title.trim(), body = text.trim(), fromChip = !!v.fromChip;
@@ -75,7 +86,7 @@
     sending = true; error = '';
     try {
       const r = await api.sendLetter(seat, token, to, head, body);
-      writeDraft(v, null); title = ''; text = ''; textFor = ''; navigator.vibrate?.(30);
+      writeLast(v, null); title = ''; text = ''; textFor = ''; navigator.vibrate?.(30);
       onletters(r.letters);
       sealed = to;                                                  // the letter is folded, sealed and leaves the table
       setTimeout(() => {
@@ -115,15 +126,32 @@
       </svg>
     {/if}
     <div class="body">
-      <button class="x" aria-label={T().table.closeSheet} onclick={onclose}>×</button>
+      <button class="x" aria-label={T().table.closeSheet} onclick={leave}>×</button>
       {#if view.mode === 'list' || (view.mode === 'read' && !shown)}
         <h3>{t.title}</h3>
         <div class="tabs" role="tablist">
           <button role="tab" aria-selected={box === 'in'} onclick={() => (view = { mode: 'list', other: '', box: 'in' })}>
             {t.received}{#if unread}<span class="wax" aria-label={fill(t.unread, unread)}>{unread}</span>{/if}</button>
           <button role="tab" aria-selected={box === 'out'} onclick={() => (view = { mode: 'list', other: '', box: 'out' })}>{t.sent}</button>
+          <button role="tab" aria-selected={box === 'draft'} onclick={() => (view = { mode: 'list', other: '', box: 'draft' })}>{t.drafts}{#if drafts.length}<span class="cnt">{drafts.length}</span>{/if}</button>
         </div>
         <div class="scroll">
+          {#if box === 'draft'}
+            {#each drafts as d (d.key)}
+              <div class="drow">
+                <button class="row" onclick={() => openDraft(d)}>
+                  <img src={arms(d.other)} alt="" />
+                  <span class="who">
+                    <span class="top"><span class="name">{fill(d.kind === 'offer' ? t.draftOffer : t.draftTo, rn(d.other))}</span></span>
+                    <span class="subject">{#if d.kind === 'offer'}<span class="tag">{to_.mark}</span> {/if}{d.title || d.text.slice(0, 60) || t.untitled}</span>
+                  </span>
+                </button>
+                {#if delKey === d.key}
+                  <span class="sure"><button class="del yes" onclick={() => delDraft(d)}>{t.delYes}</button><button class="del" onclick={() => (delKey = null)}>{t.delNo}</button></span>
+                {:else}<button class="del" aria-label={t.del} onclick={() => (delKey = d.key)}>{t.del}</button>{/if}
+              </div>
+            {:else}<p class="none">{t.noneDraft}</p>{/each}
+          {:else}
           {#each box === 'in' ? received : sentOnes as l (l.id)}
             <button class="row" class:sealed-row={box === 'in' && !l.read} onclick={() => open(l)}>
               <img src={arms(otherOf(l))} alt="" />
@@ -136,6 +164,7 @@
           {:else}
             <p class="none">{box === 'in' ? t.noneIn : t.noneOut}</p>
           {/each}
+          {/if}
         </div>
         <div class="choice"><button class="yes" onclick={onpick}>{t.fresh}</button></div>
       {:else if view.mode === 'read' && shown}
@@ -164,21 +193,24 @@
         <div class="choice">
           <button class="no" onclick={() => (view = { mode: 'list', other: '', box: mine ? 'out' : 'in' })}>{t.back}</button>
           {#if !mine}<button class={shown.offer ? 'no' : 'yes'} onclick={() => reply(shown)}>{t.reply}</button>{/if}
+          {#if !mine && shown.offer && !shown.offer.signed && oncounter}<button class="no" onclick={() => oncounter(shown)}>{to_.counter}</button>{/if}
           {#if !mine && shown.offer && !shown.offer.signed && turn <= (shown.offer.till ?? 0) && onaccept}<button class="yes" onclick={() => onaccept(shown)}>{to_.accept}</button>
           {/if}
         </div>
       {:else}
         <p class="head">{fill(t.from, styled(seat))}<br />{fill(t.to, styled(view.other))}</p>
         <input type="text" maxlength="80" placeholder={t.subject} aria-label={t.subject} bind:value={title} oninput={keep} disabled={sending} />
-        <textarea rows="5" maxlength="2000" placeholder={t.placeholder} aria-label={fill(t.resume, rn(view.other))} bind:value={text} oninput={keep} disabled={sending}></textarea>
+        <textarea rows={text.length > 140 ? 9 : 5} maxlength="2000" placeholder={t.placeholder} aria-label={fill(t.resume, rn(view.other))} bind:value={text} oninput={() => { before = null; keep(); }} disabled={sending}></textarea>
+        <div class="polish">{#if before !== null}<button onclick={unpolish}>{t.formalized}</button>{:else}<button title={t.formalHint} disabled={!text.trim() || sending} onclick={polish}>{t.formalize}</button>{/if}</div>
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         <div class="choice">
           {#if view.re}<button class="no" aria-label={t.back} onclick={() => (view = { mode: 'read', other: view.other, id: view.re, box: 'in' })}>←</button>{/if}
-          <button class="no" onclick={onclose}>{t.map}</button>
+          <button class="no" onclick={leave}>{t.map}</button>
           <button class="yes" onclick={send} disabled={sending || !title.trim() || !text.trim()}>{sending ? t.sending : t.send}</button>
         </div>
       {/if}
     </div>
+    {#if leaving}<DraftChoice onkeep={finish} ondrop={drop} onback={() => (leaving = false)} />{/if}
   </div>
 {/if}
 
@@ -209,6 +241,13 @@
   .dot { flex: none; width: 12px; height: 12px; }
   .sealed-row .dot { border-radius: 7px 5px 6px 8px; background: #A3322A; border: 1px solid #5E1410; }
   .wax { min-width: 22px; height: 22px; border-radius: 12px 10px 11px 13px; background: #A3322A; border: 1px solid #5E1410; color: #F6ECCB; font: 700 12px sans-serif; display: grid; place-items: center; }
+  .cnt { min-width: 20px; height: 20px; border-radius: 10px; background: #4d2a12; color: #F6ECCB; font: 700 12px/20px sans-serif; text-align: center; }
+  .tabs button[aria-selected='true'] .cnt { background: #F6ECCB; color: #4d2a12; }
+  .drow { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid #4A3A2455; } .drow .row { border-bottom: 0; flex: 1; min-width: 0; }
+  .sure { display: flex; gap: 4px; }
+  .del { flex: none; min-height: 44px; padding: 0 10px; font: 600 14px var(--title); color: #8E1A0E; background: none; border: 1.3px solid #8E1A0E; border-radius: 5px; cursor: pointer; }
+  .del.yes { color: #F6ECCB; background: #8E1A0E; }
+  .polish { display: flex; justify-content: flex-end; margin-top: 4px; } .polish button { min-height: 40px; padding: 0 10px; background: none; border: 0; font: 15px var(--text); text-decoration: underline; color: #8E2A1C; cursor: pointer; } .polish button:disabled { opacity: .4; text-decoration: none; }
   .none { font-style: italic; margin: 10px 0 4px; }
   .kind { margin: 0 30px 2px 0; font: 600 13px var(--title); letter-spacing: .3px; opacity: .7; }
   .with { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1.3px solid #4A3A24; font-size: 15px; }
@@ -220,8 +259,8 @@
   textarea { width: 100%; box-sizing: border-box; resize: none; padding: 4px 2px; border: 0; border-top: 1.3px solid #4A3A24; border-bottom: 1.3px solid #4A3A24; background: #F8EFD033; color: #2E2112; font: 17px/1.4 var(--text); }
   textarea:focus { outline: none; background: #F8EFD066; }
   .error { margin: 6px 0 0; color: #8E1A0E; font-size: 14px; }
-  .choice { display: flex; gap: 10px; margin-top: 12px; flex: none; }
-  .choice button { flex: 1; min-height: 44px; padding: 8px 10px; font: 600 16px var(--title); cursor: pointer; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; }
+  .choice { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; flex: none; }
+  .choice button { flex: 1 1 40%; min-height: 44px; padding: 8px 10px; font: 600 16px var(--title); cursor: pointer; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; }
   .yes { color: #F6ECCB; background: #8E1A0E; border: 1.3px solid #4d0f07; box-shadow: 0 2px 0 #4d0f07; }
   .yes:disabled { opacity: .55; }
   .no { color: #2E2112; background: #F4E8C233; border: 1.3px solid #4A3A24; }

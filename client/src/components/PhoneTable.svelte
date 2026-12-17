@@ -11,7 +11,7 @@
   import OfferDoc from './OfferDoc.svelte';
   import AgreementsDoc from './AgreementsDoc.svelte';
   import { acceptLines } from '../lib/offer';
-  import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter, type Agreement } from '../lib/api';
+  import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter, type Agreement, type Offer } from '../lib/api';
   import { MapView, hue, hueDeg, type Ask } from '../map/MapView';
   import { t as T, domain } from '../lib/i18n';
   import { realmName, nameReportLine } from '../lib/names';
@@ -38,8 +38,11 @@
   let agreements = $state<Agreement[]>([]);                                   // the agreements this player is a party to (the scrolls)
   const loadAgreements = () => { if (can('agreements')) api.agreements(seat, token).then((r) => (agreements = r.agreements)).catch(() => { /* offline: next time */ }); };
   onMount(loadAgreements);
-  let offerTo = $state<string | null>(null);
-  function offerTo_(realm: string) { offerTo = realm; sheet = null; open = false; showHint(null); }
+  let offerTo = $state<string | null>(null), offerBase = $state<Offer | undefined>(undefined), offerRe = $state(0);
+  function offerTo_(realm: string, base?: Offer, re = 0) { offerTo = realm; offerBase = base; offerRe = re; sheet = null; open = false; showHint(null); }
+  // Answering an offer with terms of one's own: the sheet starts from the terms received, mirrored, and sends a new offer.
+  function counter(l: Letter) { if (l.offer) { lv = { mode: 'list', other: '' }; offerTo_(l.from, l.offer, l.id); } }
+  function offerClosed() { offerTo = null; offerBase = undefined; offerRe = 0; }
   let accepting = $state<Letter | null>(null), acceptBusy = $state(false);
   const acceptCard = $derived.by(() => {
     const l = accepting, o = l?.offer; if (!l || !o) return null;
@@ -348,7 +351,7 @@
     <PaperCard title={acceptCard.title} lines={acceptCard.lines} yes={acceptCard.yes} no={acceptCard.no} onyes={confirmAccept} onno={() => (accepting = null)} />
   {/if}
   {#if offerTo && !sheet}
-    <OfferDoc {seat} {token} state={S?.state} {keys} to={offerTo} turn={S?.turn ?? 1} onletters={(l) => (letters = l)} onclose={() => (offerTo = null)} />
+    <OfferDoc {seat} {token} state={S?.state} {keys} to={offerTo} turn={S?.turn ?? 1} base={offerBase} re={offerRe} onletters={(l) => (letters = l)} onclose={offerClosed} />
   {/if}
   {#if card}
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
@@ -378,7 +381,7 @@
       <TreasuryDoc {seat} {token} {orders} turn={S?.turn} onready={() => (chestReady = true)} />
     </Parchment>
   {:else if sheet === 'pile' && mail}
-    <LettersDoc {seat} {token} state={S?.state} {keys} {letters} turn={S?.turn ?? 1} onaccept={(l) => (accepting = l)} bind:view={lv} onletters={(l) => { letters = l; if (script) void load(false); }} onpick={pickRecipient} onclose={() => (sheet = null)} />
+    <LettersDoc {seat} {token} state={S?.state} {keys} {letters} turn={S?.turn ?? 1} onaccept={(l) => (accepting = l)} oncounter={counter} onresumeoffer={(to, re) => { const l = letters.find((x) => x.id === re); lv = { mode: 'list', other: '' }; offerTo_(to, l?.offer, re); }} bind:view={lv} onletters={(l) => { letters = l; if (script) void load(false); }} onpick={pickRecipient} onclose={() => (sheet = null)} />
   {:else if sheet === 'scroll' && can('agreements')}
     <AgreementsDoc {seat} state={S?.state} {keys} {agreements} turn={S?.turn ?? 1} onclose={() => (sheet = null)} />
   {:else if sheet}

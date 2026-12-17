@@ -9,11 +9,16 @@
   import { PAPER } from '../lib/paper';
   import { hueDeg } from '../map/MapView';
   import { PACTS, MIRRORED, WITH_THIRD, offerNote, offerTitle } from '../lib/offer';
+  import { offerKey, readDraft, writeDraft, removeDraft } from '../lib/drafts';
+  import { formalize } from '../lib/formal';
+  import DraftChoice from './DraftChoice.svelte';
   import { t as T } from '../lib/i18n';
   const t = T().offer;
 
-  let { seat, token, state: game, keys, to, turn, onletters, onclose }:
-    { seat: string; token: string; state: any; keys: string; to: string; turn: number; onletters: (l: Letter[]) => void; onclose: () => void } = $props();
+  // base: the offer being answered, as its sender wrote it (re: that letter). The terms start as the mirror of it: what he gave, I ask; what he asked, I give.
+  // They can be changed freely: what is sent is a new offer of one's own.
+  let { seat, token, state: game, keys, to, turn, base, re = 0, onletters, onclose }:
+    { seat: string; token: string; state: any; keys: string; to: string; turn: number; base?: Offer; re?: number; onletters: (l: Letter[]) => void; onclose: () => void } = $props();
 
   const fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((a, x, i) => a.replaceAll(`{${i}}`, String(x)), s);
   const rn = (k: string) => realmName(game, k);
@@ -24,8 +29,15 @@
     return all[0]?.name || rn(k);
   }
 
-  let give = $state<Record<string, boolean>>({}), ask = $state<Record<string, boolean>>({});
-  let turns = $state(10), noEnd = $state(false), valid = $state(1), third = $state(''), custom = $state<string | null>(null);
+  // svelte-ignore state_referenced_locally
+  const counter = !!base;
+  const dkey = offerKey(seat, to, re);
+  const saved = readDraft<any>(dkey);
+  const fromBase = (o: Offer | undefined, side: 'give' | 'ask') => Object.fromEntries((o ? (side === 'give' ? o.ask : o.give).pacts : []).map((p) => [p, true]));
+  let give = $state<Record<string, boolean>>(saved?.give ?? fromBase(base, 'give')), ask = $state<Record<string, boolean>>(saved?.ask ?? fromBase(base, 'ask'));
+  let turns = $state<number>(saved?.turns ?? base?.turns ?? 10), noEnd = $state<boolean>(saved ? !!saved.noEnd : base ? base.turns == null : false);
+  let valid = $state<number>(saved?.valid ?? 1), third = $state<string>(saved?.third ?? base?.third ?? ''), custom = $state<string | null>(saved?.custom ?? null);
+  let before = $state<string | null>(null), leaving = $state(false);
   let sending = $state(false), error = $state(''), sent = $state(false);
 
   const chosen = (m: Record<string, boolean>) => PACTS.filter((p) => m[p]) as Pact[];
@@ -42,14 +54,27 @@
   const offer = $derived<Offer>({ give: { pacts: chosen(give) }, ask: { pacts: chosen(ask) }, third: needThird ? third || null : null, turns: noEnd ? null : turns, valid });
   const written = $derived(any ? offerNote(offer, rn(to), third ? rn(third) : '…', turn) : '');
   const note = $derived(custom ?? written);
+  const titleOf = () => (counter ? offerTitle(offer).replace(/^[^:]*/, t.counterOf) : offerTitle(offer));
+  // What is written is kept as a draft as it goes; closing the sheet asks whether to keep it.
+  const sig = () => JSON.stringify([chosen(give), chosen(ask), noEnd ? null : turns, valid, needThird ? third : '']);
+  const sig0 = base ? JSON.stringify([PACTS.filter((p) => fromBase(base, 'give')[p]), PACTS.filter((p) => fromBase(base, 'ask')[p]), base.turns ?? null, 1, base.third ?? '']) : '';
+  const dirty = $derived(custom !== null || (base ? sig() !== sig0 : any));
+  $effect(() => {
+    if (sent) return;
+    if (!dirty) { removeDraft(dkey); return; }
+    writeDraft(dkey, { give: { ...give }, ask: { ...ask }, turns, noEnd, valid, third, custom, title: titleOf(), text: note });
+  });
+  function leave() { if (dirty && !sent) leaving = true; else onclose(); }
+  function drop() { removeDraft(dkey); onclose(); }
+  function polish() { before = note; custom = formalize(note, { to: rn(to), from: styled(seat) }); }
   const validLabel = $derived(valid === 0 ? t.thisTurn : valid === 1 ? t.turnsOne : fill(t.turns, valid));
 
   async function send() {
     if (!ready || sending || !note.trim()) return;
     sending = true; error = '';
     try {
-      const r = await api.sendLetter(seat, token, to, offerTitle(offer), note.trim(), offer);
-      navigator.vibrate?.(30); onletters(r.letters); sent = true;
+      const r = await api.sendLetter(seat, token, to, titleOf(), note.trim(), offer);
+      removeDraft(dkey); navigator.vibrate?.(30); onletters(r.letters); sent = true;
       setTimeout(onclose, 900);
     } catch (e: any) { error = e instanceof NoAnswer ? T().table.noAnswer : t.failed + e.message; }
     finally { sending = false; }
@@ -59,7 +84,7 @@
   const edge = $derived(w > 40 && h > 40 ? deckle(w - 8, h - 4, 31) : '');
 </script>
 
-<div class="doc" role="dialog" aria-label={fill(t.title, rn(to))} bind:clientWidth={w} bind:clientHeight={h}>
+<div class="doc" role="dialog" aria-label={fill(counter ? t.counterTitle : t.title, rn(to))} bind:clientWidth={w} bind:clientHeight={h}>
   {#if edge}
     <svg class="paper" viewBox="0 0 {w} {h}" width={w} height={h} aria-hidden="true">
       <defs><clipPath id="offer-edge"><path d={edge} transform="translate(4 2)" /></clipPath></defs>
@@ -71,9 +96,9 @@
     </svg>
   {/if}
   <div class="body">
-    <button class="x" aria-label={T().table.closeSheet} onclick={onclose}>×</button>
+    <button class="x" aria-label={T().table.closeSheet} onclick={leave}>×</button>
     <p class="kind">{fill(t.notSent, turn)}</p>
-    <h3>{fill(t.title, rn(to))}</h3>
+    <h3>{fill(counter ? t.counterTitle : t.title, rn(to))}</h3>
     <p class="with"><img src={arms(to)} alt="" />{fill(t.to, styled(to))}</p>
     <div class="scroll">
       <div class="cols"><h4>{t.give}</h4><h4>{t.ask}</h4></div>
@@ -102,15 +127,19 @@
       <div class="step"><span>{t.openFor}<small>{fill(t.openUntil, turn + valid)}</small></span>
         <button aria-label={t.shorter} onclick={() => (valid = Math.max(0, valid - 1))}>−</button><b class="wide">{validLabel}</b>
         <button aria-label={t.longer} onclick={() => (valid = Math.min(9, valid + 1))}>+</button></div>
-      <div class="words"><label for="offer-note">{t.words}</label>{#if custom !== null}<button class="again" onclick={() => (custom = null)}>{t.rewrite}</button>{/if}</div>
-      <textarea id="offer-note" rows="4" maxlength="2000" placeholder={t.placeholder} value={note} oninput={(e) => (custom = e.currentTarget.value)} disabled={sending}></textarea>
+      <div class="words"><label for="offer-note">{t.words}</label>
+        {#if before !== null}<button class="again" onclick={() => { custom = before; before = null; }}>{T().letters.formalized}</button>
+        {:else if any}<button class="again" title={T().letters.formalHint} onclick={polish}>{T().letters.formalize}</button>{/if}
+        {#if custom !== null && before === null}<button class="again" onclick={() => (custom = null)}>{t.rewrite}</button>{/if}</div>
+      <textarea id="offer-note" rows={note.length > 220 ? 9 : 4} maxlength="2000" placeholder={t.placeholder} value={note} oninput={(e) => { custom = e.currentTarget.value; before = null; }} disabled={sending}></textarea>
     </div>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="choice">
-      <button class="no" onclick={onclose}>{t.cancel}</button>
+      <button class="no" onclick={leave}>{t.cancel}</button>
       <button class="yes" onclick={send} disabled={sending || sent || !ready || !note.trim()}>{sent ? '✓' : sending ? t.sending : any && needThird && !third ? t.needThird : t.send}</button>
     </div>
   </div>
+  {#if leaving}<DraftChoice onkeep={onclose} ondrop={drop} onback={() => (leaving = false)} />{/if}
 </div>
 
 <style>
@@ -142,7 +171,7 @@
   .step button:disabled { opacity: .4; }
   .step .chk { width: auto; padding: 0 10px; font: 14px var(--text); } .step .chk.on { color: #F6ECCB; background: #2E2112; }
   .words { display: flex; align-items: center; min-height: 28px; } .words label { flex: 1; font: 600 18px var(--title); }
-  .again { background: none; border: 0; font: 14px var(--text); text-decoration: underline; color: #8E2A1C; }
+  .again { margin-left: 10px; min-height: 36px; background: none; border: 0; font: 14px var(--text); text-decoration: underline; color: #8E2A1C; }
   textarea { width: 100%; box-sizing: border-box; resize: none; padding: 8px 10px; border: 1.4px solid #4A3A24; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; background: rgba(255,250,232,.38); color: #2E2112; font: 16px/1.35 var(--text); }
   textarea:focus { outline: none; background: rgba(255,250,232,.6); }
   .error { margin: 6px 0 0; color: #8E1A0E; font-size: 14px; }
