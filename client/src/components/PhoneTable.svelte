@@ -53,7 +53,7 @@
   let tip = $state<string | null>(null);
   let tipT = 0;
   function showTip(id: string) {
-    if (prof.tips === false || tipSeen(seat, id)) return;
+    if ((prof.tips === false && id !== 'goal') || tipSeen(seat, id)) return;
     tipMark(seat, id); tip = id; clearTimeout(tipT); tipT = window.setTimeout(() => { if (tip === id) tip = null; }, 11000);
   }
   function onTip(ev: 'select' | 'move' | 'banner' | 'stack') {
@@ -261,7 +261,7 @@
     if (hold) await hold;                 // ... and hands over when its last frame (the whole-map view) is on screen
     if (zoomIn) open = false;             // the table appears with the drawer shut and out of sight: the map alone, then the zoom
     if (zoomIn) map.intro(3600, 26); else map.centreOnSeat(26);
-    setTimeout(() => showTip('pick'), zoomIn ? 4000 : 800);
+    setTimeout(() => { if (S?.goal && !tipSeen(seat, 'goal')) { showTip('goal'); setTimeout(() => showTip('pick'), 11500); } else showTip('pick'); }, zoomIn ? 4000 : 800);   // the goal first, the first gesture after it
     setTimeout(() => { zooming = false; open = false; }, zoomIn ? 3700 : 0);   // zoom over: the handle slides up, drawer closed
     setTimeout(() => (guideReady = true), zoomIn ? 3800 : 400);
     timer = window.setInterval(() => (now = Date.now()), 15000);
@@ -305,6 +305,12 @@
   // A private game may hold several days of play: starting it over asks first.
   const own = game();
   let askRestart = $state(false);
+  // The goal of a private game: shown once at the start (tip), then in the clock sheet; the win card appears once per game.
+  const goalTip = $derived(S?.goal ? t.tips.goal.replace('{0}', String(S.goal.base)).replace('{1}', String(S.goal.target)) : '');
+  const wonKey = 'allegiance.won.' + (own || '');
+  let wonSeen = $state((() => { try { return !!localStorage.getItem(wonKey); } catch { return false; } })());
+  const showWon = $derived(!!S?.goal?.won && !wonSeen && !askRestart);
+  function closeWon() { wonSeen = true; try { localStorage.setItem(wonKey, '1'); } catch { /* ignore */ } }
   async function restart() {
     if (busy) return; if (own && !askRestart) { askRestart = true; sheet = null; return; }
     askRestart = false; busy = true;
@@ -326,11 +332,14 @@
 
   {#if gcard && !ask && sheet !== 'pile'}<Guide card={gcard} onnext={guideNext} onshow={guideShow} lowered={endBtn} />{/if}
   {#if tip && !sheet}
-    <div class="tip" role="status"><span>{(t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
+    <div class="tip" role="status"><span>{tip === 'goal' ? goalTip : (t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
   {/if}
   {#if hint && !ask}<div class="hint" role="status">{hint === 'pickRecipient' ? t.letters.pickRecipient : t.pledge[hint]}</div>{/if}
   {#if card}
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
+  {/if}
+  {#if showWon && S?.goal?.won && !sheet}
+    <PaperCard title={t.table.goalWonTitle} lines={[t.table.goalWonLine.replace('{0}', String(S.goal.won.area)).replace('{1}', String(S.goal.base))]} yes={t.table.goalKeep} no={t.table.goalAgain} onyes={closeWon} onno={() => { closeWon(); restart(); }} />
   {/if}
   {#if askRestart}
     <PaperCard title={t.table.restartAsk} lines={[t.table.restartLine]} yes={t.table.restartYes} no={t.table.restartNo} onyes={restart} onno={() => (askRestart = false)} />
@@ -388,6 +397,7 @@
         <h2>{t.table.clockTitle}</h2>
         <div class="row"><span>{t.table.turn}</span><b>{S?.turn}</b></div>
         <div class="row"><span>{t.table.deadline}</span><b>{left || '—'}</b></div>
+        {#if S?.goal}<div class="row"><span>{t.table.goalLabel}</span><b>{S.goal.now} / {S.goal.target}{S.goal.won ? ' ✓' : ''}</b></div>{/if}
         {#if !script}<button class="big" disabled={busy} onclick={endTurn}>{busy ? t.table.marching : t.table.closeTurn}</button>{/if}
         <button class="again" disabled={busy || !marched} onclick={replay}>{marched ? t.table.replay : t.table.noReplay}</button>
         {#if prof.restart !== false}<button class="small" disabled={busy} onclick={restart}>{own ? t.table.restartFree : t.table.restart}</button>{/if}

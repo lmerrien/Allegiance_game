@@ -23,7 +23,8 @@ export interface Profile {
   script?: string | null; layout?: 'phone' | 'table' | null;   // a scripted demo (lib/scenario.js) and a layout the profile fixes
   features: Record<Feature, boolean>; props: Record<'book' | 'scroll' | 'pile' | 'clock' | 'chest', PropLook>;
 }
-export interface GameState { turn: number; deadline: string | null; report: string[] | null; state: any }
+export interface Goal { base: number; target: number; now: number; won: { turn: number; area: number } | null }
+export interface GameState { turn: number; deadline: string | null; report: string[] | null; state: any; goal?: Goal | null }
 
 /** The seat's war chest (server: engine `treasury`). held = in the chest now; chest = after this turn's one-off costs. */
 export interface Treasury {
