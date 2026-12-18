@@ -462,7 +462,7 @@
   <div class="drawer" class:open class:away={zooming}>
     <button class="lip" aria-label={open ? t.table.closeDrawer : t.table.openDrawer} onclick={() => (open = !open)}>
       <span class="knob"></span>
-      {#if !open && (can('agreements') ? newAgr.length : orders.length)}<span class="cnt">{can('agreements') ? newAgr.length : orders.length}</span>{/if}
+      {#if !open && can('agreements') && newAgr.length}<span class="cnt">{newAgr.length}</span>{/if}
       {#if !open && mail && unread.length}<span class="cnt mailcnt">✉{unread.length}</span>{/if}
     </button>
     <div class="shelf">
