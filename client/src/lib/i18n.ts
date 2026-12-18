@@ -127,7 +127,7 @@ export const en = {
     short: 'The chest and income cannot cover the upkeep: your newest armies would be disbanded.',
   },
   orders: {
-    move: 'March', claim: 'Claim', banner: 'Banner', build: 'Build', disband: 'Disband',
+    move: 'March', claim: 'Claim', banner: 'Banner', build: 'Build', disband: 'Disband', raise: 'Raise an army',
   },
   ring: {
     banner: 'Banner', claim: 'Claim', build: 'Build', disband: 'Disband',
@@ -147,6 +147,8 @@ export const en = {
     kinds: { garrison: 'Garrison', castle: 'Castle', walls: 'Walls' } as Record<string, string>,
     crowns: 'crowns',
     lowered: 'Banner lowered.',
+    raise: 'Raise an army',
+    raiseOrdered: 'Army ordered: it stands in the {0} when the turn ends.',
   },
   tips: {
     pick: 'Tap an army to select it. Drag it to order its march.',

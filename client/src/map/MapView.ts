@@ -15,9 +15,9 @@ import { TileStore } from './tiles';
 import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
 import { layoutNames, drawNames, NAME_FONT, type Label } from './names';
 import { api } from '../lib/api';
-import type { GameState, Order, Avail, Pledge } from '../lib/api';
+import type { GameState, Order, Avail, Pledge, RaiseState } from '../lib/api';
 import { can } from '../lib/profile';
-import { drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, drawOfferChip, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, drawOfferChip, drawRaiseChip, drawRaiseMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -117,6 +117,8 @@ export class MapView {
   private av = new Map<string, Avail>();            // réponse du serveur par armée choisie
   private avT = 0; private avSeq = 0;
   private hits: Hit[] = [];                          // zones tactiles de l'anneau (recalculées à chaque dessin)
+  private raiseAv: { key: string; st: RaiseState | null } = { key: '', st: null };   // the server's answer for the Raise chip of the selected building
+  private raiseAsked = '';
   private pop: { kind: 'banner' | 'build'; items: { label: string; color?: string; key: string }[] } | null = null;
   private toast: { text: string; until: number } | null = null;
   private recent: string[] = [];                  // the banners this player raised last (any army), most recent first; kept on this device
@@ -714,6 +716,15 @@ export class MapView {
     if (!bsel) return;
     const bx = this.X(bsel.x / D), by = this.Y(bsel.y / D), tids = this.titlesSeatedAt(bsel.id);
     const above = by - Math.max(22, 0.9 * s) - (this.sel.size ? 128 : 80);       // clear of the order ring when the garrison is selected too
+    if (bsel.owner === me && can('raise') && !this.offering && !this.reading) {      // my garrison or castle: the Raise chip (an order), at the lower right (upper left near the screen's left edge)
+      const R = Math.max(54, 0.75 * s + CHIP_R + 12), ang = (bx < 84 ? 112 : 22) * Math.PI / 180;
+      const x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, bx + R * Math.cos(ang))), y = Math.max(CHIP_R + 60, Math.min(this.ch - CHIP_R - 4, by + R * Math.sin(ang)));
+      drawRaiseChip(ctx, x, y, this.raiseLook(bsel).look);
+      this.hits.push({ x, y, r: CHIP_R + 7, act: () => this.tapRaise(bsel) });
+      if (this.toast && !this.sel.size) {                                           // the ring draws the toast when an army is selected; otherwise it is drawn here
+        if (performance.now() > this.toast.until) this.toast = null; else this.drawToast(this.toast.text, bx, Math.max(60, by - Math.max(22, 0.9 * s) - 60));
+      }
+    }
     if (bsel.owner !== me && !this.offering && !this.reading && !(this.sel.size && this.ringOpen) && can('letters')) {   // another player's castle: the envelope chip
       const side = bx + 46 > this.cw - CHIP_R - 4 ? -46 : 46, wx = bx + side, wy = by - 4, to = bsel.owner;   // beside the castle, under the title shields
       drawWriteChip(ctx, wx, wy);
@@ -744,6 +755,42 @@ export class MapView {
       if (list.length > 1) this.drawTitles(list, bx, above, (tid) => { const how = this.choosing; this.choosing = null; how === 'withdraw' ? this.tapLetter(open(tid)!) : this.offer(tid); });
     } else if (tids.length) this.drawTitles(tids, bx, above, this.offering ? () => this.askPledge(bsel.owner) : () => this.opt.onHint?.('startOwn'));
   }
+  // ---------- raise an army (order over one's own garrison or castle) ----------
+  private raiseOrder(id: number) { return this.orders.find((q) => q.op === 'raise' && Number(q.building) === id); }
+  /** The Raise chip's look: gold when an army is ordered here, parchment when it may be, grey (with the reason) when not or while the server is asked. */
+  private raiseLook(b: any): { look: ChipLook; why: string | null } {
+    if (this.raiseOrder(b.id)) return { look: 'on', why: null };
+    const key = b.id + '|' + (this.S?.turn ?? 0);
+    if (this.raiseAv.key === key && this.raiseAv.st) { const st = this.raiseAv.st; return st.ok ? { look: 'ok', why: null } : { look: 'grey', why: st.why }; }
+    if (this.opt.token && this.raiseAsked !== key) {
+      this.raiseAsked = key;
+      api.availRaise(this.opt.seat, this.opt.token, b.id, this.orders)
+        .then((r) => { this.raiseAv = { key, st: r.raise }; this.schedule(); })
+        .catch(() => setTimeout(() => { if (this.raiseAsked === key) { this.raiseAsked = ''; this.schedule(); } }, 4000));   // offline: ask again a little later
+    }
+    return { look: 'grey', why: T().ring.loading };
+  }
+  /** Tap on the Raise chip: order an army here; tap again (gold) to cancel. Several buildings may each raise one. */
+  private tapRaise(b: any) {
+    const o = this.raiseOrder(b.id);
+    if (o) { this.orders = this.orders.filter((q) => q !== o); this.toast = null; this.changed(); return; }
+    const rl = this.raiseLook(b);
+    if (rl.look !== 'ok') { if (rl.why) this.say(rl.why); return; }
+    this.orders = [...this.orders, { op: 'raise', building: b.id }];
+    this.raiseAv = { key: '', st: null };
+    this.say(T().ring.raiseOrdered.replace('{0}', T().ring.kinds[b.kind] ? T().ring.kinds[b.kind].toLowerCase() : 'castle'));
+    this.changed();
+  }
+  /** Pending raises: the chip's spearman on a parchment round, beside every building of mine that is to raise an army when the turn ends. */
+  private drawRaiseMarks() {
+    if (!this.S || !can('raise')) return;
+    const marks = this.orders.filter((q) => q.op === 'raise').map((q) => this.building(Number(q.building))).filter((b) => b && b.owner === this.opt.seat);
+    if (!marks.length) return;
+    const ctx = this.ctx, s = this.view.s, k = Math.max(0.8, Math.min(1.5, s / 30));
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    for (const b of marks) drawRaiseMark(ctx, this.X(b.x / D) - Math.max(18, 0.85 * s + 8), this.Y(b.y / D) - Math.max(14, 0.7 * s), k);
+  }
+
   /** A knight chip: pledge one of the free titles seated at this castle, or (barred knight) withdraw one under way. */
   private tapKnight(tids: string[], how: 'pledge' | 'withdraw') {
     if (!tids.length) { this.say(T().pledge.noTitle); return; }
@@ -996,6 +1043,7 @@ export class MapView {
     this.drawClaims();
     this.drawPieces();
     this.drawOrderMarks();
+    this.drawRaiseMarks();
     this.drawDrops();
     this.drawRing();
     this.drawAllegiance();

@@ -67,6 +67,31 @@ function disband(ctx: CanvasRenderingContext2D) {
   ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-3.5, -5.5); ctx.lineTo(-6.5, -7.5); ctx.moveTo(-1, -7); ctx.lineTo(-1.5, -10.5); ctx.moveTo(-6, -3) ; ctx.lineTo(-9.5, -3.5); ctx.stroke(); // splinters
 }
 
+/** Raise an army: a spearman's heater shield before his spear, with a small gold plus. Glyph for a chip of radius 17 (also drawn smaller on the pending mark). */
+function raiseGlyph(ctx: CanvasRenderingContext2D) {
+  ink(ctx, 1.4); ctx.strokeStyle = '#6B4520'; ctx.lineWidth = 1.9;
+  ctx.beginPath(); ctx.moveTo(-5.5, 11); ctx.lineTo(-5.5, -9); ctx.stroke();                                   // spear shaft
+  ink(ctx, 1); ctx.fillStyle = '#B9BEC4';
+  ctx.beginPath(); ctx.moveTo(-5.5, -13.5); ctx.lineTo(-8, -8.5); ctx.lineTo(-3, -8.5); ctx.closePath(); ctx.fill(); ctx.stroke();   // spearhead
+  ctx.beginPath(); ctx.moveTo(-3, -4); ctx.lineTo(8.5, -4); ctx.lineTo(8.5, 2.5); ctx.quadraticCurveTo(8.5, 8.5, 2.75, 11.5); ctx.quadraticCurveTo(-3, 8.5, -3, 2.5); ctx.closePath();   // heater shield
+  ctx.fillStyle = PANEL; ctx.fill(); ink(ctx, 1.2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(2.75, -2.6); ctx.lineTo(2.75, 8.6); ctx.moveTo(-1.6, 2); ctx.lineTo(7.1, 2); ctx.strokeStyle = '#A3322A'; ctx.lineWidth = 1.6; ctx.stroke();    // a cross on the shield
+  ctx.fillStyle = GOLD; ctx.strokeStyle = INK; ctx.lineWidth = 0.9;                                           // plus: one more
+  ctx.beginPath(); ctx.arc(9, -9, 4.6, 0, 6.3); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(9, -11.3); ctx.lineTo(9, -6.7); ctx.moveTo(6.7, -9); ctx.lineTo(11.3, -9); ctx.lineWidth = 1.3; ctx.stroke();
+}
+/** The Raise chip on one's own garrison or castle: round, so an order (carried out when the turn runs). */
+export function drawRaiseChip(ctx: CanvasRenderingContext2D, x: number, y: number, look: ChipLook) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.beginPath(); ctx.arc(2, 3, CHIP_R, 0, 6.3); ctx.fill(); ctx.restore();
+  ctx.beginPath(); ctx.arc(0, 0, CHIP_R, 0, 6.3);
+  ctx.fillStyle = look === 'on' ? GOLD : look === 'grey' ? '#CFC6B0' : PANEL; ctx.fill();
+  ctx.lineWidth = look === 'on' ? 2.4 : 1.6; ctx.strokeStyle = look === 'grey' ? 'rgba(46,33,18,.45)' : INK; ctx.stroke();
+  ctx.globalAlpha = look === 'grey' ? 0.42 : 1;
+  raiseGlyph(ctx);
+  ctx.restore();
+}
+
 /** The lowering act, in the Banner chip's place: the same chip made square (an act, not an order), the hanging banner
  *  with the crest of the banner the army flies now, struck through in red. Tapping it asks for a written confirmation. */
 export function drawLowerChip(ctx: CanvasRenderingContext2D, x: number, y: number, crest: string) {
@@ -169,6 +194,13 @@ export function drawBannerMark(ctx: CanvasRenderingContext2D, x: number, y: numb
     for (const poly of arms.shapes) { poly.forEach((q, n) => (n ? ctx.lineTo(q[0] * 0.27, -1.5 - q[1] * 0.27) : ctx.moveTo(q[0] * 0.27, -1.5 - q[1] * 0.27))); ctx.closePath(); }
     ctx.fillStyle = arms.tinct; ctx.fill('nonzero');
   }
+  ctx.restore();
+}
+/** Raise ordered: the chip's spearman on a parchment round, beside the building until the turn runs. */
+export function drawRaiseMark(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+  ctx.beginPath(); ctx.arc(0, 0, 11.5, 0, 6.3); ctx.fillStyle = PANEL; ctx.fill(); pendingEdge(ctx);
+  ctx.scale(0.62, 0.62); raiseGlyph(ctx);
   ctx.restore();
 }
 /** Disband ordered: the chip's broken spear on a parchment round. */
