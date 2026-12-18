@@ -52,6 +52,7 @@
   let offerTo = $state<string | null>(null), offerBase = $state<Offer | undefined>(undefined), offerRe = $state(0);
   function offerTo_(realm: string, base?: Offer, re = 0) { offerTo = realm; offerBase = base; offerRe = re; sheet = null; open = false; showHint(null); }
   // Answering an offer with terms of one's own: the sheet starts from the terms received, mirrored, and sends a new offer.
+  function propose(l: Letter) { lv = { mode: 'list', other: '', box: 'in' }; offerTo_(l.from, undefined, l.id); }   // answer an ordinary letter with a fresh proposal
   function counter(l: Letter) { if (l.offer) { lv = { mode: 'list', other: '' }; offerTo_(l.from, l.offer, l.id); } }
   function pickThird(exclude: string[], done: (realm: string | null) => void) { map?.pickRealm(exclude, done); }
   function offerClosed() { offerTo = null; offerBase = undefined; offerRe = 0; }
@@ -417,7 +418,7 @@
       <TreasuryDoc {seat} {token} {orders} turn={S?.turn} game={S?.state} onready={() => (chestReady = true)} />
     </Parchment>
   {:else if sheet === 'pile' && mail}
-    <LettersDoc {seat} {token} state={S?.state} {keys} {letters} turn={S?.turn ?? 1} onaccept={(l) => (accepting = l)} oncounter={counter} onresumeoffer={(to, re) => { const l = letters.find((x) => x.id === re); lv = { mode: 'list', other: '' }; offerTo_(to, l?.offer, re); }} bind:view={lv} onletters={(l) => { letters = l; if (script) void load(false); }} onpick={pickRecipient} onclose={() => (sheet = null)} />
+    <LettersDoc {seat} {token} state={S?.state} {keys} {letters} turn={S?.turn ?? 1} onaccept={(l) => (accepting = l)} oncounter={counter} onpropose={can('agreements') ? propose : undefined} onresumeoffer={(to, re) => { const l = letters.find((x) => x.id === re); lv = { mode: 'list', other: '' }; offerTo_(to, l?.offer, re); }} bind:view={lv} onletters={(l) => { letters = l; if (script) void load(false); }} onpick={pickRecipient} onclose={() => (sheet = null)} />
   {:else if sheet === 'scroll' && can('agreements')}
     <AgreementsDoc {seat} state={S?.state} {keys} {agreements} turn={S?.turn ?? 1} onclose={() => (sheet = null)} />
   {:else if sheet}

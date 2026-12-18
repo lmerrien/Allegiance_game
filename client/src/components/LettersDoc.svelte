@@ -17,9 +17,9 @@
   // fromChip: the letter was started with the envelope chip on a castle, so sending it ends there and leaves the map.
   // id: the message being read. re: the message being answered (0 or absent: a new one). box: which list is shown.
   export type LetterView = { mode: 'list' | 'read' | 'write'; other: string; box?: 'in' | 'out' | 'draft'; id?: number; re?: number; fromChip?: boolean };
-  let { seat, token, state: game, keys, letters, turn = 1, view = $bindable(), onletters, onpick, onclose, onaccept, oncounter, onresumeoffer }:
+  let { seat, token, state: game, keys, letters, turn = 1, view = $bindable(), onletters, onpick, onclose, onaccept, oncounter, onpropose, onresumeoffer }:
     { seat: string; token: string; state: any; keys: string; letters: Letter[]; turn?: number; view: LetterView;
-      onletters: (l: Letter[]) => void; onpick: () => void; onclose: () => void; onaccept?: (l: Letter) => void; oncounter?: (l: Letter) => void; onresumeoffer?: (to: string, re: number) => void } = $props();
+      onletters: (l: Letter[]) => void; onpick: () => void; onclose: () => void; onaccept?: (l: Letter) => void; oncounter?: (l: Letter) => void; onpropose?: (l: Letter) => void; onresumeoffer?: (to: string, re: number) => void } = $props();
 
   const fill = (s: string, v: string | number) => s.replace('{0}', String(v));
   const rn = (k: string) => realmName(game, k);
@@ -201,6 +201,7 @@
         <div class="choice">
           <button class="no" onclick={() => (view = { mode: 'list', other: '', box: mine ? 'out' : 'in' })}>{t.back}</button>
           {#if !mine}<button class={shown.offer ? 'no' : 'yes'} onclick={() => reply(shown)}>{t.reply}</button>{/if}
+          {#if !mine && !shown.offer && onpropose}<button class="no" onclick={() => onpropose(shown)}>{to_.proposeReply}</button>{/if}
           {#if !mine && shown.offer && !shown.offer.signed && oncounter}<button class="no" onclick={() => oncounter(shown)}>{to_.counter}</button>{/if}
           {#if !mine && shown.offer && !shown.offer.signed && turn <= (shown.offer.till ?? 0) && onaccept}<button class="yes" onclick={() => onaccept(shown)}>{to_.accept}</button>
           {/if}
