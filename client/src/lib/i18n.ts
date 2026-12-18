@@ -156,7 +156,7 @@ export const en = {
     cancel: 'To cancel the march, tap its cross or drag it back onto the army. Drag the cross to change the destination.',
     deselect: 'To deselect, tap empty ground, or press and hold anywhere on the map.',
     banner: 'Choose a banner to support another realm.',
-    stack: 'A tap selects every unit of the stack. To choose one unit, press and hold.',
+    stack: 'Dragging a stack moves all of it. To send one unit alone, press and hold the stack, then drag that unit out of the ring.',
     dismiss: 'Got it',
   },
   pledge: {

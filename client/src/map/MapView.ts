@@ -844,21 +844,24 @@ export class MapView {
     if (this.pts.size > 2) return;
     clearTimeout(this.lp); this.lp = window.setTimeout(this.longPress, 480);
     const grab = this.grabAt(p);
-    if (grab) { this.mode = grab.kind; this.g0 = { p, moved: false, long: false, kind: grab.kind, names: grab.names, touch: e.pointerType === 'touch' }; return; }
+    if (grab) { this.mode = grab.kind; this.g0 = { p, moved: false, long: false, kind: grab.kind, names: grab.names, touch: e.pointerType === 'touch', fromFan: !!grab.fromFan }; return; }
     this.mode = 'pan'; this.g0 = { p, vx: this.view.x, vy: this.view.y, moved: false, long: false };
   };
   /** What a press can drag: the cross of a selected army's march (its destination moves), or one of my armies (a new march).
    *  None while another gesture is under way (banner pick, pledge, a pile's fan, a pop-up). */
-  private grabAt(p: { x: number; y: number }): { kind: 'army' | 'cross'; names: string[] } | null {
-    if (this.picking || this.offering || this.reading || this.fan || this.pop) return null;
+  private grabAt(p: { x: number; y: number }): { kind: 'army' | 'cross'; names: string[]; fromFan?: boolean } | null {
+    if (this.picking || this.offering || this.reading || this.pop) return null;
+    if (this.fan) {                                              // the pile's fan is open: an army pulled out of it marches alone (a tap on it still selects it)
+      const it = this.fan.items.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < 30);
+      return it ? { kind: 'army', names: [it.name], fromFan: true } : null;
+    }
     const st = this.ownStackAt(p), cross = this.crossAt(p);
     if (cross.length) {
       const t = this.destination(cross[0])!;
       if (!st || Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y) <= Math.hypot(st.x - p.x, st.y - p.y)) return { kind: 'cross', names: cross };
     }
     if (!st) return null;
-    const chosen = st.list.filter((a: any) => this.sel.has(a.name)).map((a: any) => a.name);   // one army picked from the pile's fan stays alone
-    return { kind: 'army', names: chosen.length ? chosen : st.list.map((a: any) => a.name) };
+    return { kind: 'army', names: st.list.map((a: any) => a.name) };   // a drag on the pile moves the whole pile, whatever is selected; one army leaves it only through the fan
   }
   /** Destination under the finger, in d. On a touch screen it floats above the finger so the finger does not hide it. */
   private dragPoint(p: { x: number; y: number }, touch: boolean): [number, number] {
@@ -901,6 +904,7 @@ export class MapView {
         clearTimeout(this.lp);
         if (g.kind !== 'cross' && this.refuseMarch(g.names)) { g.long = true; return; }   // another order stands: no arrow, the rest of the gesture is ignored
         g.moved = true; this.toast = null; navigator.vibrate?.(8);
+        if (g.fromFan) this.fan = null;                                           // the army is out of the fan: the fan folds, the arrow shows
       }
       g.last = p;
       const w = this.dragPoint(p, g.touch); this.preview = { armies: g.names, x: w[0], y: w[1] }; this.schedule();
@@ -938,7 +942,7 @@ export class MapView {
   }
   /** Appui long (le doigt reste immobile): sur une pile = éventail pour en choisir une armée; ailleurs = tout lâcher (équivalent du clic droit). */
   private longPress = () => {
-    const g = this.g0; if (!g || g.moved || (this.mode !== 'pan' && this.mode !== 'army' && this.mode !== 'cross')) return;
+    const g = this.g0; if (!g || g.moved || g.fromFan || (this.mode !== 'pan' && this.mode !== 'army' && this.mode !== 'cross')) return;   // holding an army of the open fan does nothing
     g.long = true;
     const st = this.ownStackAt(g.p);
     if (!this.fan && st && st.list.length >= 2) { this.openFan(st); navigator.vibrate?.(15); return; }
