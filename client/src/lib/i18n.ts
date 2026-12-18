@@ -75,7 +75,7 @@ export const en = {
   offer: {
     chip: 'Write an offer',
     title: 'Agreement proposal to {0}', counterTitle: 'Counter-proposal to {0}', counter: 'Change the terms', counterKind: 'Turn {0} · Not yet sent · answering {1}', counterOf: 'Counter-offer', notSent: 'Turn {0} · Not yet sent', to: 'To {0}',
-    give: 'You give', ask: 'You ask', ecus: 'Écus', noWords: 'A proposal for your consideration.', replyWords: 'A few words in reply (optional)', replyPlaceholder: 'My lord…', cashGive: 'Écus you give', cashAsk: 'Écus you ask', amount: 'Amount', once: 'Once', perTurn: 'Each turn', noMoney: 'No money',
+    give: 'You give', ask: 'You ask', ecus: 'Écus', noWords: 'A proposal for your consideration.', replyWords: 'A few words in reply (optional)', replyPlaceholder: 'My lord…', cashTitle: 'Écus', iPay: 'I pay', theyPay: '{0} pays', cashGive: 'Écus you give', cashAsk: 'Écus you ask', amount: 'Amount', once: 'Once', perTurn: 'Each turn', noMoney: 'No money',
     pacts: { nap: 'Non-aggression', def: 'Defensive alliance', off: 'Offensive alliance', pass: 'Right of passage', neu: 'Neutrality' } as Record<string, string>,
     short: { nap: 'non-aggression', def: 'defensive alliance', off: 'offensive alliance', pass: 'passage', neu: 'neutrality' } as Record<string, string>,
     against: 'against', toward: 'toward', pickThird: 'Choose a realm', pickOnMap: 'Choose on the map', pickThirdHint: 'Tap the castle of the realm you mean.',

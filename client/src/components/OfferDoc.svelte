@@ -44,6 +44,13 @@
   type Cash = { n: number | null; each: boolean };
   const cashOf = (s?: { ecu?: number; ept?: number }): Cash => ({ n: s?.ecu || s?.ept || null, each: !!s?.ept });
   let gCash = $state<Cash>(saved?.gCash ?? cashOf(base?.ask)), aCash = $state<Cash>(saved?.aCash ?? cashOf(base?.give));   // mine to give = what he asked
+  // One amount and a switch for who pays: the other side's cash is always empty, so the two boxes became one.
+  let dir = $state<'give' | 'ask'>(aCash.n && !gCash.n ? 'ask' : 'give');
+  const cur = $derived(dir === 'give' ? gCash : aCash);
+  function payer(d: 'give' | 'ask') {
+    if (d === dir) return; const from = cur, to = d === 'give' ? gCash : aCash;
+    to.n = from.n; to.each = from.each; from.n = null; from.each = false; dir = d;
+  }
   const clampN = (n: number | null) => (n ? Math.max(1, Math.min(9999, Math.floor(n))) : null);
   const sideOf = (pacts: Pact[], c: Cash) => ({ pacts, ...(c.n ? (c.each ? { ept: c.n } : { ecu: c.n }) : {}) });
   // The box is the source of what is typed: the state only writes into it when it differs (the other side's amount was cleared, or a draft came back),
@@ -146,13 +153,18 @@
         {/each}
       </div>
       {#if money}
-        {#each [['give', gCash, t.cashGive], ['ask', aCash, t.cashAsk]] as [side, c, label] (side)}
-          <div class="step"><span>{label}</span>
-            <input class="amt" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4" placeholder="0" aria-label={label} use:mirror={() => c.n}
-              oninput={(e) => { const d = e.currentTarget.value.replace(/\D/g, '').slice(0, 4); if (d !== e.currentTarget.value) e.currentTarget.value = d; setCash(side as 'give' | 'ask', d ? +d : null); }} />
-          </div>
-          {#if c.n}<div class="step"><span></span><button class="chk" aria-pressed={c.each} onclick={() => (c.each = !c.each)}>{c.each ? t.perTurn : t.once}</button></div>{/if}
-        {/each}
+        <div class="step"><span>{t.cashTitle}</span>
+          <input class="amt" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4" placeholder="0" aria-label={t.cashTitle} use:mirror={() => cur.n}
+            oninput={(e) => { const d = e.currentTarget.value.replace(/\D/g, '').slice(0, 4); if (d !== e.currentTarget.value) e.currentTarget.value = d; setCash(dir, d ? +d : null); }} />
+        </div>
+        {#if cur.n}
+          <div class="step"><span></span>
+            <button class="chk" class:on={dir === 'give'} aria-pressed={dir === 'give'} onclick={() => payer('give')}>{t.iPay}</button>
+            <button class="chk" class:on={dir === 'ask'} aria-pressed={dir === 'ask'} onclick={() => payer('ask')}>{fill(t.theyPay, rn(to))}</button></div>
+          <div class="step"><span></span>
+            <button class="chk" class:on={!cur.each} aria-pressed={!cur.each} onclick={() => (cur.each = false)}>{t.once}</button>
+            <button class="chk" class:on={cur.each} aria-pressed={cur.each} onclick={() => (cur.each = true)}>{t.perTurn}</button></div>
+        {/if}
       {/if}
       {#if needThird}
         <div class="third"><span>{chosen(give).includes('off') || chosen(ask).includes('off') ? t.against : t.toward}</span>
