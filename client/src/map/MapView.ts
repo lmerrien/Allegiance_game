@@ -992,9 +992,10 @@ export class MapView {
     this.drawProvinceNames();
     this.drawReach();
     this.drawTrails();
-    this.drawOrders();
     this.drawClaims();
-    this.drawPieces();
+    this.drawPieces('castles');
+    this.drawOrders();                 // march arrows over the castles (a castle sprite is tall and used to hide them), under the armies
+    this.drawPieces('units');
     this.drawOrderMarks();
     this.drawDrops();
     this.drawRing();
@@ -1237,11 +1238,11 @@ export class MapView {
     }
   }
 
-  private drawPieces() {
+  private drawPieces(pass: 'castles' | 'units') {
     const ctx = this.ctx, s = this.view.s, sd = s * this.dpr, dpr = this.dpr;
     const items: { k: string; i: number; fi?: number; mx: number; my: number; o: number; g?: Stack }[] = [];
-    for (const b of this.S!.state.structures) items.push({ k: 'castle', i: this.keys.indexOf(b.owner), mx: b.x / D, my: b.y / D, o: 0 });
-    for (const g of this.stacks) items.push({ k: 'unit', i: g.i, fi: g.fi, mx: g.mx, my: g.my, o: 1, g });
+    if (pass === 'castles') for (const b of this.S!.state.structures) items.push({ k: 'castle', i: this.keys.indexOf(b.owner), mx: b.x / D, my: b.y / D, o: 0 });
+    if (pass === 'units') for (const g of this.stacks) items.push({ k: 'unit', i: g.i, fi: g.fi, mx: g.mx, my: g.my, o: 1, g });
     items.sort((a, b) => a.o - b.o || a.my - b.my);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     for (const it of items) {
@@ -1266,7 +1267,7 @@ export class MapView {
       }
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    for (const g of this.stacks) if (g.list.length > 1) {
+    if (pass === 'units') for (const g of this.stacks) if (g.list.length > 1) {
       const bx = g.x + g.r * 0.8, by = g.y - g.r * 0.8;
       ctx.beginPath(); ctx.arc(bx, by, 8, 0, 6.3); ctx.fillStyle = PANEL; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.stroke();
       ctx.fillStyle = INK; ctx.font = '600 11px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText(String(g.list.length), bx, by + 4);
