@@ -74,7 +74,7 @@
   }
   async function confirmAccept() {
     const l = accepting; if (!l || acceptBusy) return; const words = replyText.trim();
-    acceptBusy = true; navigator.vibrate?.(30); accepting = null;
+    acceptBusy = true; navigator.vibrate?.(30); accepting = null; lv = { mode: 'list', other: '', box: 'in' };   // back to the main message list, not to the letter just answered
     try { const r = await api.acceptOffer(seat, token, l.id, words); letters = r.letters; agreements = r.agreements; }
     catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : t.offer.acceptFailed + e.message; setTimeout(() => (status = ''), 5000); }
     finally { acceptBusy = false; }
