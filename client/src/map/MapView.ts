@@ -1294,7 +1294,7 @@ export class MapView {
     const items: { k: string; i: number; fi?: number; mx: number; my: number; o: number; g?: Stack }[] = [];
     for (const b of this.S!.state.structures) items.push({ k: 'castle', i: this.keys.indexOf(b.owner), mx: b.x / D, my: b.y / D, o: 0 });
     for (const g of this.stacks) items.push({ k: 'unit', i: g.i, fi: g.fi, mx: g.mx, my: g.my, o: 1, g });
-    items.sort((a, b) => a.o - b.o || a.my - b.my);
+    items.sort((a, b) => a.my - b.my || a.o - b.o);   // depth: whatever stands further north is drawn first, so a castle hides a unit behind it; a garrison shares its castle's depth and o puts it on top
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     for (const it of items) {
       let px = (it.mx - this.view.x) * s, py = (it.my - this.view.y - (it.g ? it.g.up : 0)) * s; const m = 2 * s + 40;
