@@ -1043,9 +1043,10 @@ export class MapView {
     this.drawProvinceNames();
     this.drawReach();
     this.drawTrails();
-    this.drawOrders();
+    this.drawOrders('under');
     this.drawClaims();
     this.drawPieces();
+    this.drawOrders('over');                         // arrow heads and destination crosses sit above the pieces, so a castle or a pile never hides them
     this.drawOrderMarks();
     this.drawRaiseMarks();
     this.drawDrops();
@@ -1233,7 +1234,7 @@ export class MapView {
     }
   }
 
-  private drawOrders() {
+  private drawOrders(pass: 'under' | 'over') {
     if (!this.S) return;
     const mine = this.S.state.discs.filter((a: any) => a.owner === this.opt.seat);
     for (const a of mine) {
@@ -1242,21 +1243,24 @@ export class MapView {
       if (!t) continue;
       const g = this.stacks.find((q) => q.list.indexOf(a) >= 0); if (!g) continue;
       if (isPrev && Math.hypot(this.X(t[0]) - g.x, this.Y(t[1]) - g.y) < Math.max(HIT, g.r + 6)) continue;   // dragged back home: no march
-      this.arrow(g.x, g.y, this.X(t[0]), this.Y(t[1]), this.keys.indexOf(a.owner), this.sel.has(a.name) || !!isPrev);
+      this.arrow(g.x, g.y, this.X(t[0]), this.Y(t[1]), this.keys.indexOf(a.owner), this.sel.has(a.name) || !!isPrev, pass);
     }
   }
 
   /** Flèche de marche, à la manière du Sandbox 2. */
-  private arrow(x0: number, y0: number, x1: number, y1: number, i: number, strong: boolean) {
+  private arrow(x0: number, y0: number, x1: number, y1: number, i: number, strong: boolean, pass: 'under' | 'over') {
     const ctx = this.ctx, L = Math.hypot(x1 - x0, y1 - y0); if (L < 2) return;
     const ux = (x1 - x0) / L, uy = (y1 - y0) / L, reach = TURN_D * this.view.s, w = strong ? 3 : 2;
     ctx.save(); ctx.globalAlpha = strong ? 0.95 : 0.42; ctx.strokeStyle = hue(i); ctx.fillStyle = hue(i); ctx.lineCap = 'round';
-    ctx.lineWidth = w - 0.4; ctx.setLineDash([4, 5]);
-    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]);
+    const e = Math.min(L, reach), ex = x0 + ux * e, ey = y0 + uy * e;
+    if (pass === 'under') {                          // the lines run under the pieces (they start inside the army's own puck)
+      ctx.lineWidth = w - 0.4; ctx.setLineDash([4, 5]);
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]);
+      ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.restore(); return;
+    }
     const k = 6; ctx.lineWidth = w;
     ctx.beginPath(); ctx.moveTo(x1 - k, y1 - k); ctx.lineTo(x1 + k, y1 + k); ctx.moveTo(x1 + k, y1 - k); ctx.lineTo(x1 - k, y1 + k); ctx.stroke();
-    const e = Math.min(L, reach), ex = x0 + ux * e, ey = y0 + uy * e;
-    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ex, ey); ctx.stroke();
     const an = Math.atan2(uy, ux), h = 11;
     ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex - h * Math.cos(an - 0.4), ey - h * Math.sin(an - 0.4));
     ctx.lineTo(ex - h * Math.cos(an + 0.4), ey - h * Math.sin(an + 0.4)); ctx.closePath(); ctx.fill();
