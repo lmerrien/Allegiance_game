@@ -68,6 +68,7 @@ Ordres: `move{army,x,y}` (d), `claim{army,at?}` (forme proposée par le moteur; 
 Un même code, deux déploiements. La variable `PROFILE` choisit le profil:
 - `PROFILE=demo` (ou l'ancien `DEMO=1`): ce qu'on montre à un tiers. Écran-titre, zoom d'ouverture, partie `main`, départ `data/demo-state.json`.
 - `PROFILE=test`: le banc d'essai. Écran-titre avec un tampon « Test », pas de zoom, tous les ordres ouverts, partie **`test`** (jamais celle de la démo: `GAME_ID` est ignoré, seul `TEST_GAME_ID` la change), départ `data/test-state.json` (sinon `demo-state.json`).
+- Branche git **`demo-next`**: son aperçu Vercel tourne en profil démo sur sa propre partie **`demo-next`** (`DEMO_NEXT_GAME_ID` la change), quels que soient `PROFILE` et `GAME_ID` des aperçus. On y prépare le scénario de la démo sans toucher à la démo en ligne.
 - Ni l'un ni l'autre: une vraie partie (tout ouvert, pas de routes `/api/demo/*`).
 
 Chaque profil dit quelles puces et quels actes sont ouverts (`features`: banner, claim, build, disband, lower, pledge) et ce que montre le tiroir (`props`: `on`, `grey` = pas encore construit, `hidden`). Fermer une fonction (`false`) cache sa puce **et** le serveur refuse l'ordre ou l'acte (403). Le client lit le profil via `GET /api/profile`.
