@@ -1187,12 +1187,15 @@ export class MapView {
       const sh = this.shownKey(a), k = (inb ? 'c|' + inb.id + '|' + a.owner : a.owner + '|' + Math.round(mx * 10) + '|' + Math.round(my * 10)) + '|' + sh;
       (g[k] ||= { list: [], owner: a.owner, inb, mx, my, x: 0, y: 0, r: 0, i: this.keys.indexOf(a.owner), fi: sh === a.owner ? -1 : this.keys.indexOf(sh), up: 0 }).list.push(a);
     }
-    return Object.values(g).map((q) => {
+    const centred = new Set<number>();               // castles whose middle is taken: the owner's garrison first, else the first foreign stack
+    const all = Object.values(g);
+    for (const q of all) if (q.inb && q.inb.owner === q.owner) centred.add(q.inb.id);
+    return all.map((q) => {
       let up = 0;
       if (q.inb) {
         const mine = q.inb.owner === q.owner;
-        if (mine) { q.mx = q.inb.x / D; q.my = q.inb.y / D; up = CASTLE_UP; }   // garnison: au centre exact du château, sur le plancher
-        else { q.mx = q.inb.x / D - 0.625; q.my = q.inb.y / D + 0.475; }
+        if (mine || !centred.has(q.inb.id)) { q.mx = q.inb.x / D; q.my = q.inb.y / D; up = CASTLE_UP; centred.add(q.inb.id); }   // at the exact centre of the castle, on the floor: the owner's garrison, or foreign armies when the middle is free
+        else { q.mx = q.inb.x / D - 0.625; q.my = q.inb.y / D + 0.475; }   // the middle is taken: beside it
       }
       q.up = up;
       const lift = ((Pieces.UNIT_LIFT || 0) + q.up) * s;
