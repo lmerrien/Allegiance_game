@@ -447,31 +447,31 @@ export class MapView {
     }
   }
 
-  /** The turns still to wait before a standing claim is complete: a small plaque perched above the striped land. */
+  /** Turns done out of turns needed (0/2, 1/2…): a small plaque perched above the striped land. */
   private drawClaimsLeft() {
     for (const cl of this.S?.state.claims || []) {
       const sh = this.standing.get(cl.id); if (!sh) continue;
       const n = cl.takes?.length ? 3 : cl.targetIdx > 0 ? 2 : 1;
-      this.drawClaimLeft(sh, this.keys.indexOf(cl.forColor), Math.max(1, n - (cl.turns || 0)));
+      this.drawClaimLeft(sh, this.keys.indexOf(cl.forColor), Math.min(n - 1, cl.turns || 0), n);
     }
     const me = this.keys.indexOf(this.opt.seat);
     for (const q of this.orders) {                                       // a claim ordered this turn: how long it will take once it starts
       if (q.op !== 'claim' || !q.army) continue;
       const c = this.claimShapes.get(this.claimKey(q.army, q.at)); if (!c?.need) continue;
       const a = this.disc(q.army), i = a ? this.keys.indexOf(this.shownKey(a)) : me;
-      this.drawClaimLeft(c.shape, i < 0 ? me : i, c.need);
+      this.drawClaimLeft(c.shape, i < 0 ? me : i, 0, c.need);
     }
   }
-  private drawClaimLeft(sh: Shape, i: number, left: number) {
+  private drawClaimLeft(sh: Shape, i: number, done: number, need: number) {
     const ctx = this.ctx, s = this.view.s, cx = this.X(sh.mid[0]), cy = this.Y(sh.box[1]) - 16;   // perched on the top edge of the land, clear of the army standing in it
     if (cx < -60 || cy < -30 || cx > this.cw + 60 || cy > this.ch + 30) return;
-    const txt = `${left}`, w = 38, h = 22;
+    const txt = `${done}/${need}`, w = 40, h = 20;
     ctx.save(); ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.shadowColor = 'rgba(20,12,4,.35)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.5;
     ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2); ctx.fillStyle = PANEL; ctx.fill();
     ctx.shadowColor = 'transparent'; ctx.lineWidth = 2; ctx.strokeStyle = hue(i); ctx.stroke();
     ctx.fillStyle = INK; ctx.font = '700 13px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('⏳ ' + txt, cx, cy + 0.5); ctx.restore();
+    ctx.fillText(txt, cx, cy + 0.5); ctx.restore();
   }
 
   private cancelOrder(id: ChipId, names: string[]) {
