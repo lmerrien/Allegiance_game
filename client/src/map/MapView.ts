@@ -429,8 +429,8 @@ export class MapView {
     const ctx = this.ctx, s = this.view.s, me = this.keys.indexOf(this.opt.seat), gw = this.WD * 8;
     for (const cl of this.S.state.claims || []) {
       let sh = this.standing.get(cl.id); if (!sh) { sh = cellShape(cl.cells, gw); this.standing.set(cl.id, sh); }
-      const i = this.keys.indexOf(cl.forColor), mineC = cl.forColor === this.opt.seat;
-      this.paintShape(sh, i, mineC ? 0.16 : 0.08, mineC ? 2.4 : 1.7, true, true);
+      const i = this.keys.indexOf(cl.forColor);
+      this.paintShape(sh, i, 0.16, 2.4, true, true);   // every realm's claim is drawn the same: all players must see who is claiming what
       const n = cl.takes?.length ? 3 : cl.targetIdx > 0 ? 2 : 1;
       const a = this.S.state.discs.find((d: any) => d.id === cl.armyId); if (!a) continue;
       const ax = this.X(a.x / D), ay = this.Y(a.y / D) - 0.62 * s - 7;
