@@ -67,18 +67,24 @@ function disband(ctx: CanvasRenderingContext2D) {
   ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-3.5, -5.5); ctx.lineTo(-6.5, -7.5); ctx.moveTo(-1, -7); ctx.lineTo(-1.5, -10.5); ctx.moveTo(-6, -3) ; ctx.lineTo(-9.5, -3.5); ctx.stroke(); // splinters
 }
 
-/** Raise an army: a spearman's heater shield before his spear, with a small gold plus. Glyph for a chip of radius 17 (also drawn smaller on the pending mark). */
+/** Raise an army: a spearman puck in flat dark grey (outlined as one piece, with its own shield on the left and spear on the right), and a small gold plus: one more. Glyph for a chip of radius 17 (also drawn smaller on the pending mark). */
 function raiseGlyph(ctx: CanvasRenderingContext2D) {
-  ink(ctx, 1.4); ctx.strokeStyle = '#6B4520'; ctx.lineWidth = 1.9;
-  ctx.beginPath(); ctx.moveTo(-5.5, 11); ctx.lineTo(-5.5, -9); ctx.stroke();                                   // spear shaft
-  ink(ctx, 1); ctx.fillStyle = '#B9BEC4';
-  ctx.beginPath(); ctx.moveTo(-5.5, -13.5); ctx.lineTo(-8, -8.5); ctx.lineTo(-3, -8.5); ctx.closePath(); ctx.fill(); ctx.stroke();   // spearhead
-  ctx.beginPath(); ctx.moveTo(-3, -4); ctx.lineTo(8.5, -4); ctx.lineTo(8.5, 2.5); ctx.quadraticCurveTo(8.5, 8.5, 2.75, 11.5); ctx.quadraticCurveTo(-3, 8.5, -3, 2.5); ctx.closePath();   // heater shield
-  ctx.fillStyle = PANEL; ctx.fill(); ink(ctx, 1.2); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(2.75, -2.6); ctx.lineTo(2.75, 8.6); ctx.moveTo(-1.6, 2); ctx.lineTo(7.1, 2); ctx.strokeStyle = '#A3322A'; ctx.lineWidth = 1.6; ctx.stroke();    // a cross on the shield
+  const COL = '#4A4D53';
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = INK;
+  const parts: (() => void)[] = [
+    () => { ctx.beginPath(); ctx.moveTo(-10.5, 5.6); ctx.lineTo(-10.5, 9); ctx.ellipse(0, 9, 10.5, 3.8, 0, Math.PI, 0, true); ctx.lineTo(10.5, 5.6); ctx.ellipse(0, 5.6, 10.5, 3.8, 0, 0, Math.PI, true); ctx.closePath(); },   // the puck
+    () => { ctx.beginPath(); ctx.moveTo(-5.5, 5.6); ctx.lineTo(-4.2, -1); ctx.quadraticCurveTo(0, -3, 4.2, -1); ctx.lineTo(5.5, 5.6); ctx.closePath(); },   // body
+    () => { ctx.beginPath(); ctx.arc(0, -5, 3.9, 0, 6.3); },                                                                                              // head
+  ];
+  ctx.lineWidth = 2.3; for (const p of parts) { p(); ctx.stroke(); }                                           // the outline of the whole piece: every part's stroke first,
+  ctx.fillStyle = COL; for (const p of parts) { p(); ctx.fill(); }                                             // then one flat fill over them, which hides the inner strokes
+  ctx.lineWidth = 1.1; ctx.beginPath(); ctx.ellipse(0, 5.6, 10.5, 3.8, 0, 0, 6.3); ctx.stroke();               // the puck's top
+  ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(6.8, 5.8); ctx.lineTo(6.8, -9); ctx.stroke();               // spear shaft, right
+  ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(6.8, -14.5); ctx.lineTo(4.2, -8.5); ctx.lineTo(9.4, -8.5); ctx.closePath(); ctx.fill(); ctx.stroke();   // spearhead
+  ctx.beginPath(); ctx.moveTo(-8.4, -1); ctx.lineTo(0.6, -1); ctx.lineTo(0.6, 3); ctx.quadraticCurveTo(0.6, 6.6, -3.9, 8.4); ctx.quadraticCurveTo(-8.4, 6.6, -8.4, 3); ctx.closePath(); ctx.fill(); ctx.lineWidth = 1.3; ctx.stroke();   // heater shield, left
   ctx.fillStyle = GOLD; ctx.strokeStyle = INK; ctx.lineWidth = 0.9;                                           // plus: one more
-  ctx.beginPath(); ctx.arc(9, -9, 4.6, 0, 6.3); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(9, -11.3); ctx.lineTo(9, -6.7); ctx.moveTo(6.7, -9); ctx.lineTo(11.3, -9); ctx.lineWidth = 1.3; ctx.stroke();
+  ctx.beginPath(); ctx.arc(-9.6, -10, 4.4, 0, 6.3); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-9.6, -12.2); ctx.lineTo(-9.6, -7.8); ctx.moveTo(-11.8, -10); ctx.lineTo(-7.4, -10); ctx.lineWidth = 1.3; ctx.stroke();
 }
 /** The Raise chip on one's own garrison or castle: round, so an order (carried out when the turn runs). */
 export function drawRaiseChip(ctx: CanvasRenderingContext2D, x: number, y: number, look: ChipLook) {
