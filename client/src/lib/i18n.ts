@@ -24,7 +24,7 @@ export const en = {
     play: 'Play',
     playLines: [
       'A demonstration game, without vassals or pledges: only land, armies and diplomacy.',
-      'You are Baron of Essex, at turn 12, among five computer lords who understand the diplomacy of the game: they read your letters and weigh your offers.',
+      'You are Baron of Essex, at turn 12, among four neighbouring lords, each with a character of his own. They understand the diplomacy of the game: they read your letters, weigh your offers and may sign them.',
       'Play at your own pace: a turn is played when you close it.',
       'Your goal: grow your territory by half.',
     ],
