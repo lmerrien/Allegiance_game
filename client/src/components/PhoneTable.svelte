@@ -387,6 +387,13 @@
 
 <div class="root">
   <canvas bind:this={canvas}></canvas>
+  <!-- Territory gained or lost since the first day, over the map: no z-index, so every sheet, card and tip drawn after it covers it. -->
+  {#if S?.goal && S.goal.base > 0}
+    {@const gain = Math.round(((S.goal.now - S.goal.base) / S.goal.base) * 100)}
+    <div class="gain" class:up={gain > 0} class:down={gain < 0} role="status" aria-label="{t.table.gainLabel} {gain > 0 ? '+' : gain < 0 ? '−' : ''}{Math.abs(gain)} %">
+      <b>{gain > 0 ? '+' : gain < 0 ? '−' : ''}{Math.abs(gain)} %</b><span>{t.table.gainLabel}</span>
+    </div>
+  {/if}
 
   {#if gcard && !ask && sheet !== 'pile'}<Guide card={gcard} onnext={guideNext} onshow={guideShow} lowered={endBtn} />{/if}
   {#if tip && !sheet}
@@ -506,6 +513,11 @@
 <style>
   .root { position: fixed; inset: 0; overflow: hidden; background: #2A1C10; color: #2E2112; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .gain { position: absolute; left: 10px; top: calc(10px + env(safe-area-inset-top)); display: flex; align-items: baseline; gap: 6px; padding: 5px 11px 6px; pointer-events: none;
+    color: #F6ECCB; background: #2A1C10b8; border: 1px solid #F6ECCB55; border-radius: 6px; box-shadow: 0 2px 8px #0005; font-family: var(--title); }
+  .gain b { font-size: 20px; font-weight: 600; letter-spacing: .5px; }
+  .gain span { font: italic 13px var(--text); opacity: .85; }
+  .gain.up b { color: #A9DB8A; } .gain.down b { color: #F29A86; }
   .wait { position: absolute; right: 10px; top: calc(8px + env(safe-area-inset-top)); z-index: 6; width: 54px; height: 54px; border-radius: 50%;
     display: grid; place-items: center; background: #F4EAD0ee; border: 1px solid #6B4A2088; box-shadow: 0 3px 10px #0006; }
   .endbtn { position: absolute; right: 10px; top: calc(10px + env(safe-area-inset-top)); z-index: 6; min-height: 44px; padding: 8px 16px; display: flex; align-items: center; gap: 8px;
