@@ -114,6 +114,7 @@ export class MapView {
   private preview: { armies: string[]; x: number; y: number } | null = null;   // march being dragged (destination in d)
   private edgeRaf = 0;                              // edge scrolling while a march is dragged
   // claim: formes proposées par le serveur pour les claims du tour, et formes des claims en cours
+  private others: { color: string; shape: Shape; need: number }[] = [];      // claims other realms have ordered this turn (shown to all)
   private claimShapes = new Map<string, { shape: Shape; target: number; cands: number[]; need?: number }>();      // clé: tour|armée|point
   private claimAsked = new Set<string>();
   private claimBusy = false;
@@ -439,6 +440,7 @@ export class MapView {
         ctx.fillStyle = k < (cl.turns || 0) ? hue(i) : 'rgba(250,244,226,.9)'; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = hue(i); ctx.stroke();
       }
     }
+    for (const o of this.others) this.paintShape(o.shape, this.keys.indexOf(o.color), 0.16, 2.4, true, true);
     for (const q of this.orders) {
       if (q.op !== 'claim' || !q.army) continue;
       const c = this.claimShapes.get(this.claimKey(q.army, q.at)); if (!c) continue;
@@ -454,6 +456,7 @@ export class MapView {
       const n = cl.takes?.length ? 3 : cl.targetIdx > 0 ? 2 : 1;
       this.drawClaimLeft(sh, this.keys.indexOf(cl.forColor), Math.min(n - 1, cl.turns || 0), n);
     }
+    for (const o of this.others) this.drawClaimLeft(o.shape, this.keys.indexOf(o.color), 0, o.need);
     const me = this.keys.indexOf(this.opt.seat);
     for (const q of this.orders) {                                       // a claim ordered this turn: how long it will take once it starts
       if (q.op !== 'claim' || !q.army) continue;
@@ -474,6 +477,9 @@ export class MapView {
     ctx.fillText(txt, cx, cy + 0.5); ctx.restore();
   }
 
+  setOtherClaims(list: { color: string; cells: number[]; gw: number; need: number }[]) {
+    this.others = list.map((c) => ({ color: c.color, shape: cellShape(c.cells, c.gw), need: c.need })); this.schedule();
+  }
   private cancelOrder(id: ChipId, names: string[]) {
     const op = id === 'banner' ? 'flag' : id;
     this.orders = this.orders.filter((q) => !(q.op === op && q.army && names.includes(q.army))); this.pop = null; this.changed();
