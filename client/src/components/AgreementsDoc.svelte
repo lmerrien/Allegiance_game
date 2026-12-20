@@ -129,11 +129,11 @@
   .cord { position: absolute; top: -1px; bottom: -1px; right: 54px; width: 6px; background: #6b4a2a; border-left: 1px solid #3a2a18; border-right: 1px solid #3a2a18; }
   .knot { position: absolute; right: 48px; top: 22px; width: 18px; height: 16px; border-radius: 50%; background: #7b5733; border: 1px solid #3a2a18; }
   .unroll { display: grid; grid-template-rows: 1fr; animation: unroll .55s cubic-bezier(.35,.7,.3,1); }
-  .clip { min-height: 0; overflow: hidden; padding: 0 8px 6px; }
-  .sheet { position: relative; margin: -10px 12px 0; padding: 24px 18px 44px; }
+  .clip { min-height: 0; overflow: hidden; padding: 0 8px 16px; }
+  .sheet { position: relative; margin: -10px 12px 0; padding: 24px 18px 34px; }
   .sheetbg { position: absolute; inset: 0; background: url(/img/map-paper.jpg); background-size: 520px 910px; border: 1.3px solid #4A3A24; box-shadow: inset 0 0 16px 4px rgba(138,106,52,.45); filter: url(#scroll-deckle); }
   .in { position: relative; display: flex; flex-direction: column; gap: 9px; }
-  .foot { position: relative; height: 24px; margin: -22px 8px 0; }
+  .foot { position: absolute; left: -4px; right: -4px; bottom: -12px; height: 24px; margin: 0; }   /* the bottom rod straddles the sheet's lower edge; it must never lie over the text */
   .rule { display: block; flex: none; height: 6px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='6' preserveAspectRatio='none' viewBox='0 0 400 6'%3E%3Cpath d='M1 3.4C60 2 110 4.4 170 3S290 1.8 399 3.2' fill='none' stroke='%234A3A24' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
   h3 { margin: 0; font: 600 19px var(--title); } .who h3 { font-size: 21px; }
   .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
