@@ -447,7 +447,7 @@ export class MapView {
     }
   }
 
-  /** Turns done out of turns needed (0/2, 1/2…): a small plaque perched above the striped land. */
+  /** Turns done out of turns needed (0/2, 1/2…): a small plaque on the striped land. */
   private drawClaimsLeft() {
     for (const cl of this.S?.state.claims || []) {
       const sh = this.standing.get(cl.id); if (!sh) continue;
@@ -463,7 +463,7 @@ export class MapView {
     }
   }
   private drawClaimLeft(sh: Shape, i: number, done: number, need: number) {
-    const ctx = this.ctx, s = this.view.s, cx = this.X(sh.mid[0]), cy = this.Y(sh.box[1]) - 16;   // perched on the top edge of the land, clear of the army standing in it
+    const ctx = this.ctx, s = this.view.s, cx = this.X(sh.mid[0]), cy = this.Y(sh.mid[1]) + 26;   // on the land itself, just below its middle where the army stands
     if (cx < -60 || cy < -30 || cx > this.cw + 60 || cy > this.ch + 30) return;
     const txt = `${done}/${need}`, w = 40, h = 20;
     ctx.save(); ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
