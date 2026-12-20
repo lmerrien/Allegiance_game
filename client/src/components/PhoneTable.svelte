@@ -169,6 +169,7 @@
     try {
       if (mail) api.letters(seat, token).then((m) => (letters = m.letters)).catch(() => { /* offline: next time */ });
       loadAgreements();
+      api.claimsOrdered(seat, token).then((r) => map?.setOtherClaims(r.claims)).catch(() => { /* offline: next time */ });
       const [r, pl] = await Promise.all([api.notices(seat, token), api.pledges(seat, token)]);
       if (!sending) keepPledges(pl.pledges);              // not while an act of mine is on its way (it would undo what the board shows)
       const fresh = r.notices.length !== notices.length;

@@ -79,6 +79,7 @@ export const api = {
   sendOrders: (seat: string, token: string, orders: Order[], turn?: number) =>
     post<{ ok: boolean; turn: number; count: number }>('orders', { seat, token, orders, turn }, true),   // remplace toute la liste: sans danger à répéter
   claimPreview: (seat: string, token: string, army: string, at?: [number, number]) => post<ClaimPreview>('claim-preview', { seat, token, army, at }),
+  claimsOrdered: (seat: string, token: string) => call<{ claims: { seat: string; army: string; color: string; cells: number[]; gw: number; need: number }[] }>('claims-ordered' + qs({ seat, token })),
   avail: (seat: string, token: string, army: string, orders: Order[]) => post<Avail>('avail', { seat, token, army, orders }),
   availRaise: (seat: string, token: string, building: number, orders: Order[]) => post<{ raise: RaiseState }>('avail', { seat, token, building, orders }, true),   // read only
   act: (seat: string, token: string, act: 'lower', army: string) => post<{ ok: boolean; army: string; was: string; shown: string }>('act', { seat, token, act, army }, false),   // an act is never retried blindly
