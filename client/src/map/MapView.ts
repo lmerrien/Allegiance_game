@@ -12,7 +12,7 @@
 // l'armée s'arrêtera ce tour; tirets au-delà jusqu'à la croix; un trait en travers des tirets à chaque tour supplémentaire.
 
 import { TileStore } from './tiles';
-import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
+import { unrle, landCounts, coastPath, realmWash, borderPaths, provinceLines } from './realms';
 import { layoutNames, drawNames, NAME_FONT, type Label } from './names';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail, Pledge, RaiseState } from '../lib/api';
@@ -89,6 +89,7 @@ export class MapView {
   private dpr = Math.min(2, window.devicePixelRatio || 1);
   private cw = 1; private ch = 1;
   private tiles: TileStore;
+  private provLn: Path2D | null = null;          // lines between provinces of one realm, built on demand
   private borders: Path2D[] = [];                 // contours lissés par royaume (rang 1..)
   private wash: HTMLCanvasElement | null = null;   // lavis des royaumes
   private coast: Path2D | null = null;             // côte lisse: tout le territoire est rogné à la terre
@@ -190,7 +191,7 @@ export class MapView {
     this.wash = realmWash(land, GW, rgb); this.borders = borderPaths(land, GW, keys.length);
     for (const n of [...this.sel]) if (!S.state.discs.some((d: any) => d.name === n)) this.sel.delete(n);
     this.ensureShapes();
-    this.provGrid = null; this.labels = null; this.lit.clear();
+    this.provGrid = null; this.provLn = null; this.labels = null; this.lit.clear();
     if (this.offering && this.titles()[this.offering]?.holder !== this.opt.seat) this.endPledge();
     this.schedule();
   }
@@ -1169,6 +1170,13 @@ export class MapView {
     if (this.coast) ctx.clip(this.coast);            // jamais de territoire en mer
     if (this.wash) { ctx.imageSmoothingEnabled = true; ctx.globalAlpha = s > 20 ? 0.62 : 1; ctx.drawImage(this.wash, 0, 0, this.WD, this.WD); ctx.globalAlpha = 1; }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const st = this.S!.state;
+    if (!this.provLn && st.prov && st.led?.provinces) {   // a clear white line between two provinces of the same realm
+      const own = new Int16Array(Math.max(0, ...Object.keys(st.led.provinces).map(Number)) + 1).fill(-1);
+      for (const [id, p] of Object.entries<any>(st.led.provinces)) own[+id] = this.keys.indexOf(p.owner);
+      this.provLn = provinceLines(this.grid(), own, this.WD * 8);
+    }
+    if (this.provLn) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5 / s; ctx.stroke(this.provLn); }
     for (let v = 1; v < this.borders.length; v++) {  // frontière à la couleur du royaume, avec un fin trait d'encre dedans (Sandbox 2)
       ctx.strokeStyle = hue(v - 1, .92); ctx.lineWidth = Math.max(1.8, 0.07 * s) / s; ctx.stroke(this.borders[v]);
       ctx.strokeStyle = 'rgba(46,33,18,.3)'; ctx.lineWidth = Math.max(0.6, 0.018 * s) / s; ctx.stroke(this.borders[v]);

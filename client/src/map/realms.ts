@@ -154,3 +154,55 @@ export function borderPaths(land: Int8Array, GW: number, nR: number): Path2D[] {
   }
   return out;
 }
+
+/** Lines between two provinces of the same realm: the edges of the province grid, chained and smoothed (Chaikin), in d. ownerOf[p] = realm index of province p, or -1. */
+export function provinceLines(prov: Int16Array, ownerOf: Int16Array, GW: number): Path2D {
+  const V = GW + 1, adj = new Map<number, number[]>();
+  const link = (a: number, b: number) => { (adj.get(a) || adj.set(a, []).get(a)!).push(b); (adj.get(b) || adj.set(b, []).get(b)!).push(a); };
+  for (let y = 0; y < GW; y++) for (let x = 0; x < GW; x++) {
+    const c = y * GW + x, p = prov[c]; if (p <= 0) continue;
+    const o = ownerOf[p]; if (o < 0) continue;
+    if (x + 1 < GW) { const q = prov[c + 1]; if (q > 0 && q !== p && ownerOf[q] === o) link(y * V + x + 1, (y + 1) * V + x + 1); }
+    if (y + 1 < GW) { const q = prov[c + GW]; if (q > 0 && q !== p && ownerOf[q] === o) link((y + 1) * V + x, (y + 1) * V + x + 1); }
+  }
+  const out = new Path2D(), used = new Set<number>(), K = 1 / 8;
+  const ek = (a: number, b: number) => (a < b ? a * V * V + b : b * V * V + a);
+  const pt = (v: number): [number, number] => [v % V, Math.floor(v / V)];
+  const chaikin = (pts: [number, number][], closed: boolean) => {
+    for (let it = 0; it < 2; it++) {
+      const n = pts.length, r: [number, number][] = closed ? [] : [pts[0]];
+      for (let i = 0; i < (closed ? n : n - 1); i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        r.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]);
+      }
+      if (!closed) r.push(pts[n - 1]);
+      pts = r;
+    }
+    return pts;
+  };
+  const walk = (start: number, first: number) => {
+    const chain = [start]; let prev = start, cur = first; used.add(ek(start, first));
+    for (;;) {
+      chain.push(cur);
+      const nb = adj.get(cur)!; if (nb.length !== 2) break;
+      const nx = nb[0] === prev ? nb[1] : nb[0]; if (used.has(ek(cur, nx))) break;
+      used.add(ek(cur, nx)); prev = cur; cur = nx;
+    }
+    const closed = chain.length > 3 && chain[0] === chain[chain.length - 1];
+    let raw = (closed ? chain.slice(0, -1) : chain).map(pt);
+    for (let it = 0; it < 8; it++) {                       // relax the staircase of the grid, ends held fixed
+      const n = raw.length, nx: [number, number][] = raw.map((q) => [q[0], q[1]]);
+      for (let i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) {
+        const a = raw[(i + n - 1) % n], c = raw[(i + 1) % n];
+        nx[i] = [(a[0] + 2 * raw[i][0] + c[0]) / 4, (a[1] + 2 * raw[i][1] + c[1]) / 4];
+      }
+      raw = nx;
+    }
+    const pts = chaikin(raw, closed);
+    pts.forEach((q, i) => (i ? out.lineTo(q[0] * K, q[1] * K) : out.moveTo(q[0] * K, q[1] * K)));
+    if (closed) out.closePath();
+  };
+  for (const [v, nb] of adj) if (nb.length !== 2) for (const w of nb) if (!used.has(ek(v, w))) walk(v, w);
+  for (const [v, nb] of adj) for (const w of nb) if (!used.has(ek(v, w))) walk(v, w);
+  return out;
+}
