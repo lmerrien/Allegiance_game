@@ -114,7 +114,7 @@ export class MapView {
   private preview: { armies: string[]; x: number; y: number } | null = null;   // march being dragged (destination in d)
   private edgeRaf = 0;                              // edge scrolling while a march is dragged
   // claim: formes proposées par le serveur pour les claims du tour, et formes des claims en cours
-  private claimShapes = new Map<string, { shape: Shape; target: number; cands: number[] }>();      // clé: tour|armée|point
+  private claimShapes = new Map<string, { shape: Shape; target: number; cands: number[]; need?: number }>();      // clé: tour|armée|point
   private claimAsked = new Set<string>();
   private claimBusy = false;
   private standing = new Map<string, Shape>();
@@ -386,7 +386,7 @@ export class MapView {
       const r = await api.claimPreview(this.opt.seat, this.opt.token, army, at);
       if (key !== this.claimKey(army, at) || !this.sel.has(army)) return;          // tour passé ou armée lâchée entre-temps
       if (!r.ok) { this.say(r.why || T().ring.claimRefused); return; }
-      this.claimShapes.set(key, { shape: cellShape(r.cells!, r.gw!), target: r.target!, cands: r.cands || [] });
+      this.claimShapes.set(key, { shape: cellShape(r.cells!, r.gw!), target: r.target!, cands: r.cands || [], need: r.need });
       const rest = this.orders.filter((q) => !(q.army === army && (q.op === 'move' || q.op === 'claim')));
       this.orders = [...rest, at ? { op: 'claim', army, at } : { op: 'claim', army }]; this.changed();
     } catch { this.say(T().ring.loading); } finally { this.claimBusy = false; }
@@ -407,7 +407,7 @@ export class MapView {
       if (q.op !== 'claim' || !q.army) continue;
       const key = this.claimKey(q.army, q.at); if (this.claimShapes.has(key) || this.claimAsked.has(key)) continue;
       this.claimAsked.add(key);
-      api.claimPreview(this.opt.seat, this.opt.token, q.army, q.at).then((r) => { if (r.ok && r.cells) { this.claimShapes.set(key, { shape: cellShape(r.cells, r.gw!), target: r.target!, cands: r.cands || [] }); this.schedule(); } }).catch(() => this.claimAsked.delete(key));
+      api.claimPreview(this.opt.seat, this.opt.token, q.army, q.at).then((r) => { if (r.ok && r.cells) { this.claimShapes.set(key, { shape: cellShape(r.cells, r.gw!), target: r.target!, cands: r.cands || [], need: r.need }); this.schedule(); } }).catch(() => this.claimAsked.delete(key));
     }
   }
   private paintShape(sh: Shape, i: number, fillA: number, lw: number, dash: boolean, stripes = false) {
@@ -453,6 +453,13 @@ export class MapView {
       const sh = this.standing.get(cl.id); if (!sh) continue;
       const n = cl.takes?.length ? 3 : cl.targetIdx > 0 ? 2 : 1;
       this.drawClaimLeft(sh, this.keys.indexOf(cl.forColor), Math.max(1, n - (cl.turns || 0)));
+    }
+    const me = this.keys.indexOf(this.opt.seat);
+    for (const q of this.orders) {                                       // a claim ordered this turn: how long it will take once it starts
+      if (q.op !== 'claim' || !q.army) continue;
+      const c = this.claimShapes.get(this.claimKey(q.army, q.at)); if (!c?.need) continue;
+      const a = this.disc(q.army), i = a ? this.keys.indexOf(this.shownKey(a)) : me;
+      this.drawClaimLeft(c.shape, i < 0 ? me : i, c.need);
     }
   }
   private drawClaimLeft(sh: Shape, i: number, left: number) {
