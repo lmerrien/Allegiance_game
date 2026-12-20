@@ -56,15 +56,43 @@ function build(ctx: CanvasRenderingContext2D) {
   ctx.beginPath(); ctx.moveTo(-5.5, -2.5); ctx.lineTo(-5.5, 0.5); ctx.moveTo(5.5, -2.5); ctx.lineTo(5.5, 0.5); ctx.lineWidth = 1.4; ctx.stroke();
 }
 
-/** Broken spear: shaft snapped in two, head fallen to one side. */
+/** The spearman puck shared by Raise and Disband: all black (outline and paint alike, one silhouette), its shield outlined in white. Glyph for a chip of radius 17. */
+function spearman(ctx: CanvasRenderingContext2D) {
+  const BLACK = '#141414';
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.fillStyle = BLACK; ctx.strokeStyle = BLACK;
+  ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(-10.5, 5.6); ctx.lineTo(-10.5, 9); ctx.ellipse(0, 9, 10.5, 3.8, 0, Math.PI, 0, true); ctx.lineTo(10.5, 5.6); ctx.ellipse(0, 5.6, 10.5, 3.8, 0, 0, Math.PI, true); ctx.closePath(); ctx.fill(); ctx.stroke();   // the puck
+  ctx.beginPath(); ctx.moveTo(-5.5, 5.6); ctx.lineTo(-4.2, -1); ctx.quadraticCurveTo(0, -3, 4.2, -1); ctx.lineTo(5.5, 5.6); ctx.closePath(); ctx.fill(); ctx.stroke();   // body
+  ctx.beginPath(); ctx.arc(0, -5, 3.9, 0, 6.3); ctx.fill(); ctx.stroke();                                                                                              // head
+  ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(6.8, 5.8); ctx.lineTo(6.8, -9); ctx.stroke();                                                                       // spear shaft
+  ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(6.8, -14.5); ctx.lineTo(4.2, -8.5); ctx.lineTo(9.4, -8.5); ctx.closePath(); ctx.fill(); ctx.stroke();                  // spearhead
+  ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(-8.4, -1); ctx.lineTo(0.6, -1); ctx.lineTo(0.6, 3); ctx.quadraticCurveTo(0.6, 6.6, -3.9, 8.4); ctx.quadraticCurveTo(-8.4, 6.6, -8.4, 3); ctx.closePath(); ctx.fill(); ctx.stroke();   // shield
+  ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 0.8; ctx.stroke();                                                                                                    // its white outline, the only light line
+}
+/** Disband: the spearman struck by a single red line from lower left to upper right. */
 function disband(ctx: CanvasRenderingContext2D) {
-  ink(ctx, 2); ctx.strokeStyle = '#7A5226';
-  ctx.beginPath(); ctx.moveTo(-9, 9); ctx.lineTo(-2.5, 1.5); ctx.lineTo(-3.8, 0); ctx.stroke();                 // lower half, jagged end
-  ctx.beginPath(); ctx.moveTo(1.2, -2.6); ctx.lineTo(1.8, -1); ctx.lineTo(4.4, -4.2); ctx.stroke();            // upper half
-  ctx.beginPath(); ctx.moveTo(4.4, -4.2); ctx.lineTo(7, -7); ctx.stroke();
-  ink(ctx, 1); ctx.fillStyle = '#B9BEC4';
-  ctx.beginPath(); ctx.moveTo(10.5, -11); ctx.lineTo(4.4, -9.4); ctx.lineTo(6.2, -7.2); ctx.closePath(); ctx.fill(); ctx.stroke();     // spearhead
-  ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-3.5, -5.5); ctx.lineTo(-6.5, -7.5); ctx.moveTo(-1, -7); ctx.lineTo(-1.5, -10.5); ctx.moveTo(-6, -3) ; ctx.lineTo(-9.5, -3.5); ctx.stroke(); // splinters
+  spearman(ctx);
+  ctx.beginPath(); ctx.moveTo(-13, 12); ctx.lineTo(13, -12);                                                                                                           // the red line: ink edge, then red
+  ctx.strokeStyle = INK; ctx.lineWidth = 5.2; ctx.stroke(); ctx.strokeStyle = '#B5392B'; ctx.lineWidth = 3; ctx.stroke();
+}
+
+/** Raise an army: the black spearman, and a small gold plus: one more. Glyph for a chip of radius 17 (also drawn smaller on the pending mark). */
+function raiseGlyph(ctx: CanvasRenderingContext2D) {
+  spearman(ctx);
+  ctx.fillStyle = GOLD; ctx.strokeStyle = INK; ctx.lineWidth = 0.9;                                           // plus: one more
+  ctx.beginPath(); ctx.arc(-9.6, -10, 4.4, 0, 6.3); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-9.6, -12.2); ctx.lineTo(-9.6, -7.8); ctx.moveTo(-11.8, -10); ctx.lineTo(-7.4, -10); ctx.lineWidth = 1.3; ctx.stroke();
+}
+/** The Raise chip on one's own garrison or castle: round, so an order (carried out when the turn runs). */
+export function drawRaiseChip(ctx: CanvasRenderingContext2D, x: number, y: number, look: ChipLook) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.beginPath(); ctx.arc(2, 3, CHIP_R, 0, 6.3); ctx.fill(); ctx.restore();
+  ctx.beginPath(); ctx.arc(0, 0, CHIP_R, 0, 6.3);
+  ctx.fillStyle = look === 'on' ? GOLD : look === 'grey' ? '#CFC6B0' : PANEL; ctx.fill();
+  ctx.lineWidth = look === 'on' ? 2.4 : 1.6; ctx.strokeStyle = look === 'grey' ? 'rgba(46,33,18,.45)' : INK; ctx.stroke();
+  ctx.globalAlpha = look === 'grey' ? 0.42 : 1;
+  raiseGlyph(ctx);
+  ctx.restore();
 }
 
 /** The lowering act, in the Banner chip's place: the same chip made square (an act, not an order), the hanging banner
@@ -102,6 +130,22 @@ export function drawWriteChip(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.fillStyle = '#A3322A'; ctx.fill(); ctx.strokeStyle = '#5E1410'; ctx.lineWidth = 0.9; ctx.stroke();      // wax
   ctx.beginPath(); ctx.moveTo(-2.4, -1.6); ctx.lineTo(2.4, -1.6); ctx.lineTo(2.4, 1.2); ctx.quadraticCurveTo(2.4, 3.2, 0, 4.2); ctx.quadraticCurveTo(-2.4, 3.2, -2.4, 1.2); ctx.closePath();
   ctx.fillStyle = '#C4554A'; ctx.fill(); ctx.lineWidth = 0.7; ctx.stroke();                                    // the shield pressed in it
+  ctx.restore();
+}
+
+/** The offer chip: a square chip with a tilted rolled paper and a red wax seal (an act, opens the sheet that writes an offer). */
+export function drawOfferChip(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  const r = CHIP_R - 1, rr = (c: CanvasRenderingContext2D) => { c.beginPath(); const f = (c as any).roundRect; if (f) f.call(c, -r, -r, 2 * r, 2 * r, 4); else c.rect(-r, -r, 2 * r, 2 * r); };
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.translate(2, 3); rr(ctx); ctx.fill(); ctx.restore();
+  rr(ctx); ctx.fillStyle = '#C9AE78'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
+  ctx.rotate(-0.5);                                                                                          // the roll lies tilted
+  ink(ctx, 1);
+  ctx.fillStyle = '#F8EFD0'; ctx.beginPath(); ctx.rect(-12, -5.5, 24, 11); ctx.fill(); ctx.stroke();           // the paper
+  for (const sx of [-12, 12]) { ctx.fillStyle = '#E4D2A0'; ctx.beginPath(); ctx.ellipse(sx, 0, 2.6, 5.5, 0, 0, 6.3); ctx.fill(); ctx.stroke(); }   // the rolled ends
+  ctx.beginPath(); ctx.moveTo(-5, -5.5); ctx.lineTo(-5, 5.5); ctx.moveTo(5, -5.5); ctx.lineTo(5, 5.5); ctx.strokeStyle = '#8A6A38'; ctx.lineWidth = 0.9; ctx.stroke();   // the tie
+  ctx.beginPath(); ctx.arc(0, 0.5, 4.6, 0, 6.3); ctx.fillStyle = '#A3322A'; ctx.fill(); ctx.strokeStyle = '#5E1410'; ctx.lineWidth = 0.9; ctx.stroke();   // wax
+  ctx.beginPath(); ctx.arc(0, 0.5, 2, 0, 6.3); ctx.fillStyle = '#C4554A'; ctx.fill(); ctx.lineWidth = 0.6; ctx.stroke();
   ctx.restore();
 }
 
@@ -155,7 +199,14 @@ export function drawBannerMark(ctx: CanvasRenderingContext2D, x: number, y: numb
   }
   ctx.restore();
 }
-/** Disband ordered: the chip's broken spear on a parchment round. */
+/** Raise ordered: the chip's spearman on a parchment round, beside the building until the turn runs. */
+export function drawRaiseMark(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+  ctx.beginPath(); ctx.arc(0, 0, 11.5, 0, 6.3); ctx.fillStyle = PANEL; ctx.fill(); pendingEdge(ctx);
+  ctx.scale(0.62, 0.62); raiseGlyph(ctx);
+  ctx.restore();
+}
+/** Disband ordered: the chip's struck-out black spearman on a parchment round. */
 export function drawDisbandMark(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
   ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
   ctx.beginPath(); ctx.arc(0, 0, 11.5, 0, 6.3); ctx.fillStyle = PANEL; ctx.fill(); pendingEdge(ctx);

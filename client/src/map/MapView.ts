@@ -12,12 +12,12 @@
 // l'armée s'arrêtera ce tour; tirets au-delà jusqu'à la croix; un trait en travers des tirets à chaque tour supplémentaire.
 
 import { TileStore } from './tiles';
-import { unrle, landCounts, coastPath, realmWash, borderPaths } from './realms';
+import { unrle, landCounts, coastPath, realmWash, borderPaths, provinceLines } from './realms';
 import { layoutNames, drawNames, NAME_FONT, type Label } from './names';
 import { api } from '../lib/api';
-import type { GameState, Order, Avail, Pledge } from '../lib/api';
+import type { GameState, Order, Avail, Pledge, RaiseState } from '../lib/api';
 import { can } from '../lib/profile';
-import { drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, drawOfferChip, drawRaiseChip, drawRaiseMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -40,10 +40,16 @@ export const hue = (i: number, a = 1) => `hsla(${hueDeg(i).toFixed(1)},58%,47%,$
 
 interface Stack { list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number; fi: number; up: number }
 type Mode = 'none' | 'pan' | 'pinch' | 'army' | 'cross' | 'chip';
-type Shape = { edge: Path2D; fill: Path2D };
+type Shape = { edge: Path2D; fill: Path2D; box: [number, number, number, number]; mid: [number, number] };   // box and mid (a cell near the middle) in d
 /** Contour (traits pointillés) et surface d'un ensemble de cellules de la grille (8 par d), dans le repère du monde en d. */
 function cellShape(cells: number[], gw: number): Shape {
   const set = new Set(cells), edge = new Path2D(), fill = new Path2D(), k = 1 / 8;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, mx = 0, my = 0;
+  for (const c of cells) { const gx = c % gw, gy = (c - gx) / gw; mx += gx; my += gy; x0 = Math.min(x0, gx); x1 = Math.max(x1, gx + 1); y0 = Math.min(y0, gy); y1 = Math.max(y1, gy + 1); }
+  mx /= cells.length || 1; my /= cells.length || 1;
+  let best = cells[0] ?? 0, bd = 1e18;                                   // the cell of the claim nearest its centre, so the label never lands outside an odd shape
+  for (const c of cells) { const gx = c % gw, gy = (c - gx) / gw, d = (gx - mx) ** 2 + (gy - my) ** 2; if (d < bd) { bd = d; best = c; } }
+  const mid: [number, number] = [((best % gw) + 0.5) * k, (Math.floor(best / gw) + 0.5) * k];
   for (const c of cells) {
     const gx = c % gw, gy = (c - gx) / gw, x = gx * k, y = gy * k;
     fill.rect(x, y, k + 0.004, k + 0.004);
@@ -52,7 +58,7 @@ function cellShape(cells: number[], gw: number): Shape {
     if (!set.has(c - gw)) { edge.moveTo(x, y); edge.lineTo(x + k, y); }
     if (!set.has(c + gw)) { edge.moveTo(x, y + k); edge.lineTo(x + k, y + k); }
   }
-  return { edge, fill };
+  return { edge, fill, box: [x0 * k, y0 * k, x1 * k, y1 * k], mid };
 }
 interface Hit { x: number; y: number; r: number; act: () => void }
 /** An act waiting for the player's written confirmation (shown by the page as a card). */
@@ -72,8 +78,9 @@ export interface MapOptions {
   onTip?: (ev: 'select' | 'move' | 'banner' | 'stack') => void;   // moments where a one-time tip may show
   onAsk?: (ask: Ask) => void;                       // an act awaits the written confirmation
   onTouchMap?: () => void;                          // premier geste sur la carte (pour ranger le tiroir)
-  onHint?: (hint: 'pickLiege' | 'pickTitle' | 'startOwn' | 'pickRecipient' | null) => void;
+  onHint?: (hint: 'pickLiege' | 'pickTitle' | 'startOwn' | 'pickRecipient' | 'pickThird' | null) => void;
   onWrite?: (realm: string, fromChip: boolean) => void;   // the envelope chip, or a castle picked for a new letter
+  onOffer?: (realm: string) => void;                       // the scroll chip: write an offer (a letter that carries terms) to this realm
 }
 
 export class MapView {
@@ -88,6 +95,7 @@ export class MapView {
   private dpr = Math.min(2, window.devicePixelRatio || 1);
   private cw = 1; private ch = 1;
   private tiles: TileStore;
+  private provLn: Path2D | null = null;          // lines between provinces of one realm, built on demand
   private borders: Path2D[] = [];                 // contours lissés par royaume (rang 1..)
   private wash: HTMLCanvasElement | null = null;   // lavis des royaumes
   private coast: Path2D | null = null;             // côte lisse: tout le territoire est rogné à la terre
@@ -106,7 +114,8 @@ export class MapView {
   private preview: { armies: string[]; x: number; y: number } | null = null;   // march being dragged (destination in d)
   private edgeRaf = 0;                              // edge scrolling while a march is dragged
   // claim: formes proposées par le serveur pour les claims du tour, et formes des claims en cours
-  private claimShapes = new Map<string, { shape: Shape; target: number; cands: number[] }>();      // clé: tour|armée|point
+  private others: { color: string; shape: Shape; need: number }[] = [];      // claims other realms have ordered this turn (shown to all)
+  private claimShapes = new Map<string, { shape: Shape; target: number; cands: number[]; need?: number }>();      // clé: tour|armée|point
   private claimAsked = new Set<string>();
   private claimBusy = false;
   private standing = new Map<string, Shape>();
@@ -116,6 +125,8 @@ export class MapView {
   private av = new Map<string, Avail>();            // réponse du serveur par armée choisie
   private avT = 0; private avSeq = 0;
   private hits: Hit[] = [];                          // zones tactiles de l'anneau (recalculées à chaque dessin)
+  private raiseAv: { key: string; st: RaiseState | null } = { key: '', st: null };   // the server's answer for the Raise chip of the selected building
+  private raiseAsked = '';
   private pop: { kind: 'banner' | 'build'; items: { label: string; color?: string; key: string }[] } | null = null;
   private toast: { text: string; until: number } | null = null;
   private recent: string[] = [];                  // the banners this player raised last (any army), most recent first; kept on this device
@@ -126,6 +137,7 @@ export class MapView {
   // pledge: title of mine being offered; castle whose titles are shown; received pledge being read
   private pledges: Pledge[] = [];
   private offering: string | null = null;
+  private thirdPick: { exclude: string[]; done: (realm: string | null) => void } | null = null;   // an offer names a third realm: waiting for its castle
   private addressing = false;                        // a new letter: waiting for the recipient's castle
   private bsel: number | null = null;
   private choosing: 'pledge' | 'withdraw' | null = null;   // a knight chip was tapped on a castle with several titles: pick one
@@ -186,7 +198,7 @@ export class MapView {
     this.wash = realmWash(land, GW, rgb); this.borders = borderPaths(land, GW, keys.length);
     for (const n of [...this.sel]) if (!S.state.discs.some((d: any) => d.name === n)) this.sel.delete(n);
     this.ensureShapes();
-    this.provGrid = null; this.labels = null; this.lit.clear();
+    this.provGrid = null; this.provLn = null; this.labels = null; this.lit.clear();
     if (this.offering && this.titles()[this.offering]?.holder !== this.opt.seat) this.endPledge();
     this.schedule();
   }
@@ -375,7 +387,7 @@ export class MapView {
       const r = await api.claimPreview(this.opt.seat, this.opt.token, army, at);
       if (key !== this.claimKey(army, at) || !this.sel.has(army)) return;          // tour passé ou armée lâchée entre-temps
       if (!r.ok) { this.say(r.why || T().ring.claimRefused); return; }
-      this.claimShapes.set(key, { shape: cellShape(r.cells!, r.gw!), target: r.target!, cands: r.cands || [] });
+      this.claimShapes.set(key, { shape: cellShape(r.cells!, r.gw!), target: r.target!, cands: r.cands || [], need: r.need });
       const rest = this.orders.filter((q) => !(q.army === army && (q.op === 'move' || q.op === 'claim')));
       this.orders = [...rest, at ? { op: 'claim', army, at } : { op: 'claim', army }]; this.changed();
     } catch { this.say(T().ring.loading); } finally { this.claimBusy = false; }
@@ -396,13 +408,19 @@ export class MapView {
       if (q.op !== 'claim' || !q.army) continue;
       const key = this.claimKey(q.army, q.at); if (this.claimShapes.has(key) || this.claimAsked.has(key)) continue;
       this.claimAsked.add(key);
-      api.claimPreview(this.opt.seat, this.opt.token, q.army, q.at).then((r) => { if (r.ok && r.cells) { this.claimShapes.set(key, { shape: cellShape(r.cells, r.gw!), target: r.target!, cands: r.cands || [] }); this.schedule(); } }).catch(() => this.claimAsked.delete(key));
+      api.claimPreview(this.opt.seat, this.opt.token, q.army, q.at).then((r) => { if (r.ok && r.cells) { this.claimShapes.set(key, { shape: cellShape(r.cells, r.gw!), target: r.target!, cands: r.cands || [], need: r.need }); this.schedule(); } }).catch(() => this.claimAsked.delete(key));
     }
   }
-  private paintShape(sh: Shape, i: number, fillA: number, lw: number, dash: boolean) {
+  private paintShape(sh: Shape, i: number, fillA: number, lw: number, dash: boolean, stripes = false) {
     const ctx = this.ctx, s = this.view.s;
     ctx.save(); ctx.translate(-this.view.x * s, -this.view.y * s); ctx.scale(s, s);
     ctx.globalAlpha = fillA; ctx.fillStyle = hue(i); ctx.fill(sh.fill);
+    if (stripes) {                                                       // diagonal stripes, 8 px apart on screen whatever the zoom: land that is being claimed, not yet held
+      ctx.save(); ctx.clip(sh.fill); ctx.globalAlpha = Math.min(0.8, fillA * 4.5); ctx.strokeStyle = hue(i); ctx.lineWidth = 2.6 / s; ctx.beginPath();
+      const [bx0, by0, bx1, by1] = sh.box, st = 9 / s, h = by1 - by0;
+      for (let x = bx0 - h; x < bx1 + st; x += st) { ctx.moveTo(x, by1); ctx.lineTo(x + h, by0); }
+      ctx.stroke(); ctx.restore();
+    }
     ctx.globalAlpha = 0.95; ctx.strokeStyle = hue(i); ctx.lineWidth = lw / s; ctx.lineJoin = 'round'; ctx.setLineDash(dash ? [6 / s, 4 / s] : []); ctx.stroke(sh.edge);
     ctx.restore();
   }
@@ -412,23 +430,56 @@ export class MapView {
     const ctx = this.ctx, s = this.view.s, me = this.keys.indexOf(this.opt.seat), gw = this.WD * 8;
     for (const cl of this.S.state.claims || []) {
       let sh = this.standing.get(cl.id); if (!sh) { sh = cellShape(cl.cells, gw); this.standing.set(cl.id, sh); }
-      const i = this.keys.indexOf(cl.forColor), mineC = cl.forColor === this.opt.seat;
-      this.paintShape(sh, i, mineC ? 0.16 : 0.08, mineC ? 2.4 : 1.7, true);
+      const i = this.keys.indexOf(cl.forColor);
+      this.paintShape(sh, i, 0.16, 2.4, true, true);   // every realm's claim is drawn the same: all players must see who is claiming what
+      const n = cl.takes?.length ? 3 : cl.targetIdx > 0 ? 2 : 1;
       const a = this.S.state.discs.find((d: any) => d.id === cl.armyId); if (!a) continue;
-      const n = cl.takes?.length ? 3 : cl.targetIdx > 0 ? 2 : 1, ax = this.X(a.x / D), ay = this.Y(a.y / D) - 0.62 * s - 7;
+      const ax = this.X(a.x / D), ay = this.Y(a.y / D) - 0.62 * s - 7;
       for (let k = 0; k < n; k++) {
         const x = ax + (k - (n - 1) / 2) * 10; ctx.beginPath(); ctx.arc(x, ay, 3.4, 0, 6.2832);
         ctx.fillStyle = k < (cl.turns || 0) ? hue(i) : 'rgba(250,244,226,.9)'; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = hue(i); ctx.stroke();
       }
     }
+    for (const o of this.others) this.paintShape(o.shape, this.keys.indexOf(o.color), 0.16, 2.4, true, true);
     for (const q of this.orders) {
       if (q.op !== 'claim' || !q.army) continue;
       const c = this.claimShapes.get(this.claimKey(q.army, q.at)); if (!c) continue;
       const a = this.disc(q.army), i = a ? this.keys.indexOf(this.shownKey(a)) : me;   // la couleur de la bannière portée, comme le moteur (forColor)
-      this.paintShape(c.shape, i < 0 ? me : i, 0.22, 2.6, true);
+      this.paintShape(c.shape, i < 0 ? me : i, 0.22, 2.6, true, true);
     }
   }
 
+  /** Turns done out of turns needed (0/2, 1/2…): a small plaque on the striped land. */
+  private drawClaimsLeft() {
+    for (const cl of this.S?.state.claims || []) {
+      const sh = this.standing.get(cl.id); if (!sh) continue;
+      const n = cl.takes?.length ? 3 : cl.targetIdx > 0 ? 2 : 1;
+      this.drawClaimLeft(sh, this.keys.indexOf(cl.forColor), Math.min(n - 1, cl.turns || 0), n);
+    }
+    for (const o of this.others) this.drawClaimLeft(o.shape, this.keys.indexOf(o.color), 0, o.need);
+    const me = this.keys.indexOf(this.opt.seat);
+    for (const q of this.orders) {                                       // a claim ordered this turn: how long it will take once it starts
+      if (q.op !== 'claim' || !q.army) continue;
+      const c = this.claimShapes.get(this.claimKey(q.army, q.at)); if (!c?.need) continue;
+      const a = this.disc(q.army), i = a ? this.keys.indexOf(this.shownKey(a)) : me;
+      this.drawClaimLeft(c.shape, i < 0 ? me : i, 0, c.need);
+    }
+  }
+  private drawClaimLeft(sh: Shape, i: number, done: number, need: number) {
+    const ctx = this.ctx, s = this.view.s, cx = this.X(sh.mid[0]), cy = this.Y(sh.mid[1]) + 26;   // on the land itself, just below its middle where the army stands
+    if (cx < -60 || cy < -30 || cx > this.cw + 60 || cy > this.ch + 30) return;
+    const txt = `${done}/${need}`, w = 40, h = 20;
+    ctx.save(); ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.shadowColor = 'rgba(20,12,4,.35)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.5;
+    ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2); ctx.fillStyle = PANEL; ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.lineWidth = 2; ctx.strokeStyle = hue(i); ctx.stroke();
+    ctx.fillStyle = INK; ctx.font = '700 13px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(txt, cx, cy + 0.5); ctx.restore();
+  }
+
+  setOtherClaims(list: { color: string; cells: number[]; gw: number; need: number }[]) {
+    this.others = list.map((c) => ({ color: c.color, shape: cellShape(c.cells, c.gw), need: c.need })); this.schedule();
+  }
   private cancelOrder(id: ChipId, names: string[]) {
     const op = id === 'banner' ? 'flag' : id;
     this.orders = this.orders.filter((q) => !(q.op === op && q.army && names.includes(q.army))); this.pop = null; this.changed();
@@ -609,10 +660,13 @@ export class MapView {
   }
   private endPledge() {
     if (this.offering || this.reading || this.addressing) this.opt.onHint?.(null);
+    if (this.thirdPick) { this.thirdPick = null; this.opt.onHint?.(null); }
     this.addressing = false; this.offering = null; this.reading = null; this.bsel = null; this.choosing = null; this.schedule();
   }
   /** New letter from the drawer: the next tap on another player's castle names the recipient. */
   pickRecipient() { this.endPledge(); this.select(null); this.addressing = true; this.opt.onHint?.('pickRecipient'); this.schedule(); }
+  /** An offer needs a third realm: the next tap on the castle of any realm not in `exclude` names it; a tap anywhere else gives up (null). */
+  pickRealm(exclude: string[], done: (realm: string | null) => void) { this.endPledge(); this.select(null); this.thirdPick = { exclude, done }; this.opt.onHint?.('pickThird'); this.schedule(); }
   /** Drop whatever pledge gesture is under way (after the card is answered). */
   clearPledge() { this.endPledge(); }
 
@@ -709,10 +763,24 @@ export class MapView {
     if (!bsel) return;
     const bx = this.X(bsel.x / D), by = this.Y(bsel.y / D), tids = this.titlesSeatedAt(bsel.id);
     const above = by - Math.max(22, 0.9 * s) - (this.sel.size ? 128 : 80);       // clear of the order ring when the garrison is selected too
+    if (bsel.owner === me && can('raise') && !this.offering && !this.reading) {      // my garrison or castle: the Raise chip (an order), at the lower right (upper left near the screen's left edge)
+      const R = Math.max(54, 0.75 * s + CHIP_R + 12), ang = (bx < 84 ? 112 : 22) * Math.PI / 180;
+      const x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, bx + R * Math.cos(ang))), y = Math.max(CHIP_R + 60, Math.min(this.ch - CHIP_R - 4, by + R * Math.sin(ang)));
+      drawRaiseChip(ctx, x, y, this.raiseLook(bsel).look);
+      this.hits.push({ x, y, r: CHIP_R + 7, act: () => this.tapRaise(bsel) });
+      if (this.toast && !this.sel.size) {                                           // the ring draws the toast when an army is selected; otherwise it is drawn here
+        if (performance.now() > this.toast.until) this.toast = null; else this.drawToast(this.toast.text, bx, Math.max(60, by - Math.max(22, 0.9 * s) - 60));
+      }
+    }
     if (bsel.owner !== me && !this.offering && !this.reading && !(this.sel.size && this.ringOpen) && can('letters')) {   // another player's castle: the envelope chip
       const side = bx + 46 > this.cw - CHIP_R - 4 ? -46 : 46, wx = bx + side, wy = by - 4, to = bsel.owner;   // beside the castle, under the title shields
       drawWriteChip(ctx, wx, wy);
       this.hits.push({ x: wx, y: wy, r: CHIP_R + 7, act: () => { this.select(null); this.bsel = null; this.schedule(); this.opt.onWrite?.(to, true); } });
+      if (can('agreements')) {                         // the scroll chip, just below the envelope: an offer to sign
+        const oy = wy + 2 * CHIP_R + 8 > this.ch - 70 ? wy - 2 * CHIP_R - 8 : wy + 2 * CHIP_R + 8;   // above it when the drawer's handle would hide it
+        drawOfferChip(ctx, wx, oy);
+        this.hits.push({ x: wx, y: oy, r: CHIP_R + 7, act: () => { this.select(null); this.bsel = null; this.schedule(); this.opt.onOffer?.(to); } });
+      }
     }
     if (!can('pledge')) { if (tids.length) this.drawTitles(tids, bx, above); return; }   // pledging closed in this profile: the titles, nothing to tap
     if (bsel.owner === me) {                            // my castle: the knight chip (an act); once a title here is pledged, the barred knight withdraws it
@@ -734,6 +802,42 @@ export class MapView {
       if (list.length > 1) this.drawTitles(list, bx, above, (tid) => { const how = this.choosing; this.choosing = null; how === 'withdraw' ? this.tapLetter(open(tid)!) : this.offer(tid); });
     } else if (tids.length) this.drawTitles(tids, bx, above, this.offering ? () => this.askPledge(bsel.owner) : () => this.opt.onHint?.('startOwn'));
   }
+  // ---------- raise an army (order over one's own garrison or castle) ----------
+  private raiseOrder(id: number) { return this.orders.find((q) => q.op === 'raise' && Number(q.building) === id); }
+  /** The Raise chip's look: gold when an army is ordered here, parchment when it may be, grey (with the reason) when not or while the server is asked. */
+  private raiseLook(b: any): { look: ChipLook; why: string | null } {
+    if (this.raiseOrder(b.id)) return { look: 'on', why: null };
+    const key = b.id + '|' + (this.S?.turn ?? 0);
+    if (this.raiseAv.key === key && this.raiseAv.st) { const st = this.raiseAv.st; return st.ok ? { look: 'ok', why: null } : { look: 'grey', why: st.why }; }
+    if (this.opt.token && this.raiseAsked !== key) {
+      this.raiseAsked = key;
+      api.availRaise(this.opt.seat, this.opt.token, b.id, this.orders)
+        .then((r) => { this.raiseAv = { key, st: r.raise }; this.schedule(); })
+        .catch(() => setTimeout(() => { if (this.raiseAsked === key) { this.raiseAsked = ''; this.schedule(); } }, 4000));   // offline: ask again a little later
+    }
+    return { look: 'grey', why: T().ring.loading };
+  }
+  /** Tap on the Raise chip: order an army here; tap again (gold) to cancel. Several buildings may each raise one. */
+  private tapRaise(b: any) {
+    const o = this.raiseOrder(b.id);
+    if (o) { this.orders = this.orders.filter((q) => q !== o); this.toast = null; this.changed(); return; }
+    const rl = this.raiseLook(b);
+    if (rl.look !== 'ok') { if (rl.why) this.say(rl.why); return; }
+    this.orders = [...this.orders, { op: 'raise', building: b.id }];
+    this.raiseAv = { key: '', st: null };
+    this.say(T().ring.raiseOrdered.replace('{0}', T().ring.kinds[b.kind] ? T().ring.kinds[b.kind].toLowerCase() : 'castle'));
+    this.changed();
+  }
+  /** Pending raises: the chip's spearman on a parchment round, beside every building of mine that is to raise an army when the turn ends. */
+  private drawRaiseMarks() {
+    if (!this.S || !can('raise')) return;
+    const marks = this.orders.filter((q) => q.op === 'raise').map((q) => this.building(Number(q.building))).filter((b) => b && b.owner === this.opt.seat);
+    if (!marks.length) return;
+    const ctx = this.ctx, s = this.view.s, k = Math.max(0.8, Math.min(1.5, s / 30));
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    for (const b of marks) drawRaiseMark(ctx, this.X(b.x / D) - Math.max(18, 0.85 * s + 8), this.Y(b.y / D) - Math.max(14, 0.7 * s), k);
+  }
+
   /** A knight chip: pledge one of the free titles seated at this castle, or (barred knight) withdraw one under way. */
   private tapKnight(tids: string[], how: 'pledge' | 'withdraw') {
     if (!tids.length) { this.say(T().pledge.noTitle); return; }
@@ -787,21 +891,24 @@ export class MapView {
     if (this.pts.size > 2) return;
     clearTimeout(this.lp); this.lp = window.setTimeout(this.longPress, 480);
     const grab = this.grabAt(p);
-    if (grab) { this.mode = grab.kind; this.g0 = { p, moved: false, long: false, kind: grab.kind, names: grab.names, touch: e.pointerType === 'touch' }; return; }
+    if (grab) { this.mode = grab.kind; this.g0 = { p, moved: false, long: false, kind: grab.kind, names: grab.names, touch: e.pointerType === 'touch', fromFan: !!grab.fromFan }; return; }
     this.mode = 'pan'; this.g0 = { p, vx: this.view.x, vy: this.view.y, moved: false, long: false };
   };
   /** What a press can drag: the cross of a selected army's march (its destination moves), or one of my armies (a new march).
    *  None while another gesture is under way (banner pick, pledge, a pile's fan, a pop-up). */
-  private grabAt(p: { x: number; y: number }): { kind: 'army' | 'cross'; names: string[] } | null {
-    if (this.picking || this.offering || this.reading || this.fan || this.pop) return null;
+  private grabAt(p: { x: number; y: number }): { kind: 'army' | 'cross'; names: string[]; fromFan?: boolean } | null {
+    if (this.picking || this.offering || this.reading || this.pop) return null;
+    if (this.fan) {                                              // the pile's fan is open: an army pulled out of it marches alone (a tap on it still selects it)
+      const it = this.fan.items.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < 30);
+      return it ? { kind: 'army', names: [it.name], fromFan: true } : null;
+    }
     const st = this.ownStackAt(p), cross = this.crossAt(p);
     if (cross.length) {
       const t = this.destination(cross[0])!;
       if (!st || Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y) <= Math.hypot(st.x - p.x, st.y - p.y)) return { kind: 'cross', names: cross };
     }
     if (!st) return null;
-    const chosen = st.list.filter((a: any) => this.sel.has(a.name)).map((a: any) => a.name);   // one army picked from the pile's fan stays alone
-    return { kind: 'army', names: chosen.length ? chosen : st.list.map((a: any) => a.name) };
+    return { kind: 'army', names: st.list.map((a: any) => a.name) };   // a drag on the pile moves the whole pile, whatever is selected; one army leaves it only through the fan
   }
   /** Destination under the finger, in d. On a touch screen it floats above the finger so the finger does not hide it. */
   private dragPoint(p: { x: number; y: number }, touch: boolean): [number, number] {
@@ -844,6 +951,7 @@ export class MapView {
         clearTimeout(this.lp);
         if (g.kind !== 'cross' && this.refuseMarch(g.names)) { g.long = true; return; }   // another order stands: no arrow, the rest of the gesture is ignored
         g.moved = true; this.toast = null; navigator.vibrate?.(8);
+        if (g.fromFan) this.fan = null;                                           // the army is out of the fan: the fan folds, the arrow shows
       }
       g.last = p;
       const w = this.dragPoint(p, g.touch); this.preview = { armies: g.names, x: w[0], y: w[1] }; this.schedule();
@@ -881,7 +989,7 @@ export class MapView {
   }
   /** Appui long (le doigt reste immobile): sur une pile = éventail pour en choisir une armée; ailleurs = tout lâcher (équivalent du clic droit). */
   private longPress = () => {
-    const g = this.g0; if (!g || g.moved || (this.mode !== 'pan' && this.mode !== 'army' && this.mode !== 'cross')) return;
+    const g = this.g0; if (!g || g.moved || g.fromFan || (this.mode !== 'pan' && this.mode !== 'army' && this.mode !== 'cross')) return;   // holding an army of the open fan does nothing
     g.long = true;
     const st = this.ownStackAt(g.p);
     if (!this.fan && st && st.list.length >= 2) { this.openFan(st); navigator.vibrate?.(15); return; }
@@ -912,6 +1020,11 @@ export class MapView {
     if (this.fan) {                                            // éventail ouvert: toucher une armée la choisit, ailleurs le referme
       const hit = this.fan.items.find((it) => Math.hypot(it.x - p.x, it.y - p.y) < 30);
       this.fan = null; if (hit) this.select([hit.name]); else this.schedule();
+      return;
+    }
+    if (this.thirdPick) {                            // looking for the third realm of an offer
+      const t = this.thirdPick, b = this.buildingAt(p); this.thirdPick = null; this.opt.onHint?.(null); this.schedule();
+      t.done(b && !t.exclude.includes(b.owner) ? b.owner : null);
       return;
     }
     if (this.addressing) {                           // looking for the recipient: a castle of another realm; anything else gives up
@@ -977,14 +1090,39 @@ export class MapView {
     this.drawProvinceNames();
     this.drawReach();
     this.drawTrails();
-    this.drawOrders();
+    this.drawOrders('under');
     this.drawClaims();
     this.drawPieces();
+    this.drawSiege();
+    this.drawClaimsLeft();                           // above the pieces, so an army standing in the claim never hides its countdown
+    this.drawOrders('over');                         // arrow heads and destination crosses sit above the pieces, so a castle or a pile never hides them
     this.drawOrderMarks();
+    this.drawRaiseMarks();
     this.drawDrops();
     this.drawRing();
     this.drawAllegiance();
     this.drawFan();
+  }
+
+  /** A castle under siege wears a small plaque under its walls: three pips, one lit for each point of strength left (the permanent point included). Seen by everyone. */
+  private drawSiege() {
+    const ctx = this.ctx, s = this.view.s, CAP = 3;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    for (const b of this.S!.state.structures) {
+      if (!b.sieged) continue;
+      const left = Math.max(0, Math.min(CAP, (b.str ?? 2) + 1));
+      const cx = this.X(b.x / D), cy = this.Y(b.y / D) + 0.42 * s + 6, w = 40, h = 16;
+      if (cx < -w || cy < -h || cx > this.cw + w || cy > this.ch + h) continue;
+      ctx.save();
+      ctx.shadowColor = 'rgba(20,12,4,.35)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.5;
+      ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2); ctx.fillStyle = PANEL; ctx.fill();
+      ctx.shadowColor = 'transparent'; ctx.lineWidth = 1.6; ctx.strokeStyle = left === 0 ? INK : '#a3281c'; ctx.stroke();
+      for (let k = 0; k < CAP; k++) {
+        const px = cx + (k - 1) * 11; ctx.beginPath(); ctx.arc(px, cy, 3.6, 0, 6.2832);
+        if (k < left) { ctx.fillStyle = '#a3281c'; ctx.fill(); } ctx.lineWidth = 1.2; ctx.strokeStyle = INK; ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   /** Pending banner and disband orders: one mark per distinct order beside the army, upper right, with a count when only part of a pile shares it. Claim and march have their own drawing. */
@@ -1101,6 +1239,13 @@ export class MapView {
     if (this.coast) ctx.clip(this.coast);            // jamais de territoire en mer
     if (this.wash) { ctx.imageSmoothingEnabled = true; ctx.globalAlpha = s > 20 ? 0.62 : 1; ctx.drawImage(this.wash, 0, 0, this.WD, this.WD); ctx.globalAlpha = 1; }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const st = this.S!.state;
+    if (!this.provLn && st.prov && st.led?.provinces) {   // a clear white line between two provinces of the same realm
+      const own = new Int16Array(Math.max(0, ...Object.keys(st.led.provinces).map(Number)) + 1).fill(-1);
+      for (const [id, p] of Object.entries<any>(st.led.provinces)) own[+id] = this.keys.indexOf(p.owner);
+      this.provLn = provinceLines(this.grid(), own, this.WD * 8);
+    }
+    if (this.provLn) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5 / s; ctx.stroke(this.provLn); }
     for (let v = 1; v < this.borders.length; v++) {  // frontière à la couleur du royaume, avec un fin trait d'encre dedans (Sandbox 2)
       ctx.strokeStyle = hue(v - 1, .92); ctx.lineWidth = Math.max(1.8, 0.07 * s) / s; ctx.stroke(this.borders[v]);
       ctx.strokeStyle = 'rgba(46,33,18,.3)'; ctx.lineWidth = Math.max(0.6, 0.018 * s) / s; ctx.stroke(this.borders[v]);
@@ -1119,12 +1264,15 @@ export class MapView {
       const sh = this.shownKey(a), k = (inb ? 'c|' + inb.id + '|' + a.owner : a.owner + '|' + Math.round(mx * 10) + '|' + Math.round(my * 10)) + '|' + sh;
       (g[k] ||= { list: [], owner: a.owner, inb, mx, my, x: 0, y: 0, r: 0, i: this.keys.indexOf(a.owner), fi: sh === a.owner ? -1 : this.keys.indexOf(sh), up: 0 }).list.push(a);
     }
-    return Object.values(g).map((q) => {
+    const centred = new Set<number>();               // castles whose middle is taken: the owner's garrison first, else the first foreign stack
+    const all = Object.values(g);
+    for (const q of all) if (q.inb && q.inb.owner === q.owner) centred.add(q.inb.id);
+    return all.map((q) => {
       let up = 0;
       if (q.inb) {
         const mine = q.inb.owner === q.owner;
-        if (mine) { q.mx = q.inb.x / D; q.my = q.inb.y / D; up = CASTLE_UP; }   // garnison: au centre exact du château, sur le plancher
-        else { q.mx = q.inb.x / D - 0.625; q.my = q.inb.y / D + 0.475; }
+        if (mine || !centred.has(q.inb.id)) { q.mx = q.inb.x / D; q.my = q.inb.y / D; up = CASTLE_UP; centred.add(q.inb.id); }   // at the exact centre of the castle, on the floor: the owner's garrison, or foreign armies when the middle is free
+        else { q.mx = q.inb.x / D - 0.625; q.my = q.inb.y / D + 0.475; }   // the middle is taken: beside it
       }
       q.up = up;
       const lift = ((Pieces.UNIT_LIFT || 0) + q.up) * s;
@@ -1166,7 +1314,7 @@ export class MapView {
     }
   }
 
-  private drawOrders() {
+  private drawOrders(pass: 'under' | 'over') {
     if (!this.S) return;
     const mine = this.S.state.discs.filter((a: any) => a.owner === this.opt.seat);
     for (const a of mine) {
@@ -1175,21 +1323,24 @@ export class MapView {
       if (!t) continue;
       const g = this.stacks.find((q) => q.list.indexOf(a) >= 0); if (!g) continue;
       if (isPrev && Math.hypot(this.X(t[0]) - g.x, this.Y(t[1]) - g.y) < Math.max(HIT, g.r + 6)) continue;   // dragged back home: no march
-      this.arrow(g.x, g.y, this.X(t[0]), this.Y(t[1]), this.keys.indexOf(a.owner), this.sel.has(a.name) || !!isPrev);
+      this.arrow(g.x, g.y, this.X(t[0]), this.Y(t[1]), this.keys.indexOf(a.owner), this.sel.has(a.name) || !!isPrev, pass);
     }
   }
 
   /** Flèche de marche, à la manière du Sandbox 2. */
-  private arrow(x0: number, y0: number, x1: number, y1: number, i: number, strong: boolean) {
+  private arrow(x0: number, y0: number, x1: number, y1: number, i: number, strong: boolean, pass: 'under' | 'over') {
     const ctx = this.ctx, L = Math.hypot(x1 - x0, y1 - y0); if (L < 2) return;
     const ux = (x1 - x0) / L, uy = (y1 - y0) / L, reach = TURN_D * this.view.s, w = strong ? 3 : 2;
     ctx.save(); ctx.globalAlpha = strong ? 0.95 : 0.42; ctx.strokeStyle = hue(i); ctx.fillStyle = hue(i); ctx.lineCap = 'round';
-    ctx.lineWidth = w - 0.4; ctx.setLineDash([4, 5]);
-    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]);
+    const e = Math.min(L, reach), ex = x0 + ux * e, ey = y0 + uy * e;
+    if (pass === 'under') {                          // the lines run under the pieces (they start inside the army's own puck)
+      ctx.lineWidth = w - 0.4; ctx.setLineDash([4, 5]);
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]);
+      ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.restore(); return;
+    }
     const k = 6; ctx.lineWidth = w;
     ctx.beginPath(); ctx.moveTo(x1 - k, y1 - k); ctx.lineTo(x1 + k, y1 + k); ctx.moveTo(x1 + k, y1 - k); ctx.lineTo(x1 - k, y1 + k); ctx.stroke();
-    const e = Math.min(L, reach), ex = x0 + ux * e, ey = y0 + uy * e;
-    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ex, ey); ctx.stroke();
     const an = Math.atan2(uy, ux), h = 11;
     ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex - h * Math.cos(an - 0.4), ey - h * Math.sin(an - 0.4));
     ctx.lineTo(ex - h * Math.cos(an + 0.4), ey - h * Math.sin(an + 0.4)); ctx.closePath(); ctx.fill();
@@ -1227,7 +1378,7 @@ export class MapView {
     const items: { k: string; i: number; fi?: number; mx: number; my: number; o: number; g?: Stack }[] = [];
     for (const b of this.S!.state.structures) items.push({ k: 'castle', i: this.keys.indexOf(b.owner), mx: b.x / D, my: b.y / D, o: 0 });
     for (const g of this.stacks) items.push({ k: 'unit', i: g.i, fi: g.fi, mx: g.mx, my: g.my, o: 1, g });
-    items.sort((a, b) => a.o - b.o || a.my - b.my);
+    items.sort((a, b) => a.my - b.my || a.o - b.o);   // depth: whatever stands further north is drawn first, so a castle hides a unit behind it; a garrison shares its castle's depth and o puts it on top
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     for (const it of items) {
       let px = (it.mx - this.view.x) * s, py = (it.my - this.view.y - (it.g ? it.g.up : 0)) * s; const m = 2 * s + 40;

@@ -55,10 +55,10 @@
 <style>
   .veil { position: absolute; inset: 0; background: #140c0466; display: grid; place-items: center; padding: 20px; z-index: 10; }
   .card { position: relative; width: 100%; max-width: 340px; color: #2E2112;
-    filter: drop-shadow(0 10px 9px rgba(0,0,0,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.35));
+    
     animation: lay .2s cubic-bezier(.3,.7,.3,1) both; }
   .card:focus { outline: none; }
-  .card > svg { position: absolute; left: 0; top: 0; }
+  .card > svg { position: absolute; left: 0; top: 0; filter: drop-shadow(0 10px 9px rgba(0,0,0,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.35)); pointer-events: none; }
   .body { position: relative; padding: 26px 26px 24px; font: 16px/1.35 var(--text); }
   h3 { margin: 0; font: 600 19px var(--title); line-height: 1.3; letter-spacing: .3px; }
   /* The same hand-drawn rule as under the Treasury's title. */

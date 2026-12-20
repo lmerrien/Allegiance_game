@@ -8,7 +8,11 @@
   import Guide from './Guide.svelte';
   import { guideCard, guideLocks, type GuideIn } from '../lib/guide';
   import LettersDoc, { type LetterView } from './LettersDoc.svelte';
-  import { api, game, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter } from '../lib/api';
+  import OfferDoc from './OfferDoc.svelte';
+  import AgreementsDoc from './AgreementsDoc.svelte';
+  import { acceptLines } from '../lib/offer';
+  import { formalize } from '../lib/formal';
+  import { api, game, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter, type Agreement, type Offer } from '../lib/api';
   import { MapView, hue, hueDeg, type Ask } from '../map/MapView';
   import { t as T, domain } from '../lib/i18n';
   import { realmName, nameReportLine } from '../lib/names';
@@ -24,7 +28,7 @@
   const prof = profile();
   const PROPS: { id: Prop; img: string; label: string }[] = (['book', 'scroll', 'pile', 'clock', 'chest'] as Prop[])
     .filter((id) => prof.props?.[id] !== 'hidden')
-    .map((id) => ({ id, img: id === 'pile' && can('letters') ? 'letters' : id, label: id === 'pile' && can('letters') ? t.letters.title : t.table.props[id] }));
+    .map((id) => ({ id, img: id === 'pile' && can('letters') ? 'letters' : id, label: id === 'pile' && can('letters') ? t.letters.title : id === 'scroll' && can('agreements') ? t.agree.title : t.table.props[id] }));
   const GREY = PROPS.map((p) => p.id).filter((id) => prof.props?.[id] === 'grey');
   // Dispatches (profile feature `letters`): what is open in the sheet is kept when the sheet is lowered to look at the map.
   const mail = can('letters') && !GREY.includes('pile');
@@ -32,6 +36,51 @@
   let lv = $state<LetterView>({ mode: 'list', other: '' });
   const unread = $derived(letters.filter((l) => l.to === seat && !l.read));
   function writeTo(realm: string, fromChip: boolean) { lv = { mode: 'write', other: realm, fromChip }; sheet = 'pile'; open = false; showHint(null); }
+  // Offers (profile feature `agreements`): the scroll chip on a castle opens the sheet that writes one; an offer letter is accepted from Messages.
+  let agreements = $state<Agreement[]>([]);                                   // the agreements this player is a party to (the scrolls)
+  // A chip on the Agreements prop for each agreement not yet looked at (the other player accepted one of my offers); opening the menu clears it.
+  const agrSeenKey = `allegiance.agreements.seen.${seat}`;
+  let agrSeen = $state<number[]>((() => { try { return JSON.parse(localStorage.getItem(agrSeenKey) || '[]'); } catch { return []; } })());
+  const newAgr = $derived(can('agreements') ? agreements.filter((a) => !agrSeen.includes(a.id)) : []);
+  function markAgreementsSeen() {
+    if (!agreements.some((a) => !agrSeen.includes(a.id))) return;
+    agrSeen = agreements.map((a) => a.id);
+    try { localStorage.setItem(agrSeenKey, JSON.stringify(agrSeen)); } catch { /* storage unavailable */ }
+  }
+  $effect(() => { if (sheet === 'scroll' && can('agreements')) markAgreementsSeen(); });
+  const loadAgreements = () => { if (can('agreements')) api.agreements(seat, token).then((r) => (agreements = r.agreements)).catch(() => { /* offline: next time */ }); };
+  onMount(loadAgreements);
+  let offerTo = $state<string | null>(null), offerBase = $state<Offer | undefined>(undefined), offerRe = $state(0);
+  function offerTo_(realm: string, base?: Offer, re = 0) { offerTo = realm; offerBase = base; offerRe = re; sheet = null; open = false; showHint(null); }
+  // Answering an offer with terms of one's own: the sheet starts from the terms received, mirrored, and sends a new offer.
+  function propose(l: Letter) { lv = { mode: 'list', other: '', box: 'in' }; offerTo_(l.from, undefined, l.id); }   // answer an ordinary letter with a fresh proposal
+  function counter(l: Letter) { if (l.offer) { lv = { mode: 'list', other: '' }; offerTo_(l.from, l.offer, l.id); } }
+  function pickThird(exclude: string[], done: (realm: string | null) => void) { map?.pickRealm(exclude, done); }
+  function offerClosed() { offerTo = null; offerBase = undefined; offerRe = 0; }
+  let accepting = $state<Letter | null>(null), acceptBusy = $state(false);
+  const acceptCard = $derived.by(() => {
+    const l = accepting, o = l?.offer; if (!l || !o) return null;
+    const x = t.offer;
+    return { title: x.askTitle, yes: x.doAccept, no: x.notNow, lines: acceptLines(o, rn(l.from), o.third ? rn(o.third) : '') };
+  });
+  // A few words may go with the acceptance (optional): they travel as a letter to the sender; "Help me write" embellishes them.
+  let replyText = $state(''), replyBefore = $state<string | null>(null), replyScribing = $state(false);
+  $effect(() => { if (!accepting) { replyText = ''; replyBefore = null; } });
+  async function polishReply() {
+    const l = accepting; if (!l || replyScribing || !replyText.trim()) return; const was = replyText; replyScribing = true;
+    let out: string;
+    try { out = (await api.improveLetter(seat, token, was, rn(l.from), rn(seat), l.id)).text; }
+    catch { out = formalize(was, { to: rn(l.from), from: rn(seat) }); }
+    replyScribing = false; if (accepting !== l || replyText !== was) return;
+    replyBefore = was; replyText = out;
+  }
+  async function confirmAccept() {
+    const l = accepting; if (!l || acceptBusy) return; const words = replyText.trim();
+    acceptBusy = true; navigator.vibrate?.(30); accepting = null; lv = { mode: 'list', other: '', box: 'in' };   // back to the main message list, not to the letter just answered
+    try { const r = await api.acceptOffer(seat, token, l.id, words); letters = r.letters; agreements = r.agreements; }
+    catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : t.offer.acceptFailed + e.message; setTimeout(() => (status = ''), 5000); }
+    finally { acceptBusy = false; }
+  }
   function pickRecipient() { sheet = null; open = false; lv = { mode: 'list', other: '' }; map?.pickRecipient(); }
   const sealArms = (k: string) => { const i = Math.max(0, keys.indexOf(k)); return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent((window as any).Pieces.armsSVG(i, hueDeg(i), 64)); };
   let zooming = $state(intro && (prof.zoom !== false || !!hold));   // the opening zoom: the drawer, handle included, stays out of sight until it is over
@@ -74,7 +123,7 @@
 
   // Acts (lowering a banner, pledging): a hint while a gesture is under way, then a written confirmation before anything is sent.
   let ask = $state<Ask | null>(null);
-  let hint = $state<'pickLiege' | 'pickTitle' | 'startOwn' | 'pickRecipient' | null>(null);
+  let hint = $state<'pickLiege' | 'pickTitle' | 'startOwn' | 'pickRecipient' | 'pickThird' | null>(null);
   let hintT = 0;
   function showHint(h: typeof hint) { clearTimeout(hintT); hint = h; if (h === 'startOwn') hintT = window.setTimeout(() => (hint = null), 4500); }
   let sending = $state(false);
@@ -115,11 +164,13 @@
   }
   // Acts done by the other party (e.g. a banner lowered) are polled every few seconds; a new one refreshes the board so the colour change shows.
   // A new turn on the server (closed by another player, by the deadline, or by us while the page was in the background) also reloads the board, with the march.
-  let polling = false;
+  let polling = false, mailTimer = 0;
   async function pollNotices() {
     if (polling) return; polling = true;
     try {
       if (mail) api.letters(seat, token).then((m) => (letters = m.letters)).catch(() => { /* offline: next time */ });
+      loadAgreements();
+      api.claimsOrdered(seat, token).then((r) => map?.setOtherClaims(r.claims)).catch(() => { /* offline: next time */ });
       const [r, pl] = await Promise.all([api.notices(seat, token), api.pledges(seat, token)]);
       if (!sending) keepPledges(pl.pledges);              // not while an act of mine is on its way (it would undo what the board shows)
       const fresh = r.notices.length !== notices.length;
@@ -129,8 +180,14 @@
     } catch { /* hors ligne: on réessaie au prochain passage */ }
     finally { polling = false; }
   }
+  // Mail is checked more often than the rest (every 3 s while the page is in view), so a letter just sent shows its chip at once.
+  let mailBusy = false;
+  async function pollMail() {
+    if (!mail || mailBusy || document.visibilityState !== 'visible') return; mailBusy = true;
+    try { const m = await api.letters(seat, token); letters = m.letters; } catch { /* offline: next time */ } finally { mailBusy = false; }
+  }
   // Back from another app or a locked screen: the phone paused the page, so check at once instead of waiting for the next poll.
-  function onVisible() { if (document.visibilityState === 'visible' && map) void pollNotices(); }
+  function onVisible() { if (document.visibilityState === 'visible' && map) { void pollNotices(); void pollMail(); } }
 
   const left = $derived.by(() => {
     if (!S?.deadline) return '';
@@ -220,7 +277,7 @@
     if (f && map) { open = false; sheet = null; map.flyTo(f.x / 34, f.y / 34, 34); }
   }
 
-  function badge(p: Prop): number { return p === 'scroll' ? orders.length : p === 'pile' && mail ? unread.length : 0; }
+  function badge(p: Prop): number { return p === 'scroll' ? (can('agreements') ? newAgr.length : orders.length) : p === 'pile' && mail ? unread.length : 0; }
 
   function persist(list: Order[]) {
     orders = list;
@@ -250,6 +307,7 @@
       onAsk: (a) => (ask = a),
       onHint: showHint,
       onWrite: writeTo,
+      onOffer: offerTo_,
       onSelect: (a) => (selCount = a.filter((n) => S?.state.discs.some((d: any) => d.name === n && d.owner === seat)).length),
     });
     if (new URLSearchParams(location.search).has('debug')) (window as any).__mv = map;   // test hook (?debug)
@@ -265,12 +323,12 @@
     setTimeout(() => { zooming = false; open = false; }, zoomIn ? 3700 : 0);   // zoom over: the handle slides up, drawer closed
     setTimeout(() => (guideReady = true), zoomIn ? 3800 : 400);
     timer = window.setInterval(() => (now = Date.now()), 15000);
-    await pollNotices(); noteTimer = window.setInterval(pollNotices, 6000);
+    await pollNotices(); noteTimer = window.setInterval(pollNotices, 6000); mailTimer = window.setInterval(pollMail, 3000);
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('pageshow', onVisible);
   });
   onDestroy(() => {
-    clearInterval(timer); clearInterval(noteTimer); clearTimeout(saveT); map?.destroy();
+    clearInterval(timer); clearInterval(noteTimer); clearInterval(mailTimer); clearTimeout(saveT); map?.destroy();
     document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('pageshow', onVisible);
   });
 
@@ -334,7 +392,20 @@
   {#if tip && !sheet}
     <div class="tip" role="status"><span>{tip === 'goal' ? goalTip : (t.tips as Record<string, string>)[tip]}</span><button onclick={() => (tip = null)}>{t.tips.dismiss}</button></div>
   {/if}
-  {#if hint && !ask}<div class="hint" role="status">{hint === 'pickRecipient' ? t.letters.pickRecipient : t.pledge[hint]}</div>{/if}
+  {#if hint && !ask}<div class="hint" role="status">{hint === 'pickRecipient' ? t.letters.pickRecipient : hint === 'pickThird' ? t.offer.pickThirdHint : t.pledge[hint]}</div>{/if}
+  {#if acceptCard}
+    <PaperCard title={acceptCard.title} lines={acceptCard.lines} yes={acceptCard.yes} no={acceptCard.no} onyes={confirmAccept} onno={() => (accepting = null)}>
+      <div class="reply">
+        <div class="replyhead"><label for="reply-words">{t.offer.replyWords}</label>
+          {#if replyBefore !== null}<button onclick={() => { replyText = replyBefore ?? ''; replyBefore = null; }}>{t.letters.formalized}</button>
+          {:else if replyText.trim()}<button disabled={replyScribing} onclick={polishReply}>{replyScribing ? t.letters.writing : t.letters.formalize}</button>{/if}</div>
+        <textarea id="reply-words" rows="3" maxlength="600" placeholder={t.offer.replyPlaceholder} bind:value={replyText} oninput={() => (replyBefore = null)}></textarea>
+      </div>
+    </PaperCard>
+  {/if}
+  {#if offerTo && !sheet}
+    <OfferDoc {seat} {token} state={S?.state} {keys} to={offerTo} turn={S?.turn ?? 1} base={offerBase} re={offerRe} onletters={(l) => (letters = l)} onpickthird={pickThird} onclose={offerClosed} />
+  {/if}
   {#if card}
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
   {/if}
@@ -366,10 +437,12 @@
   {#if sheet === 'chest'}
     <Parchment initial={t.treasury.title[0]} title={t.treasury.title.slice(1)} subtitle={t.treasury.subtitle}
       colour="#8B5E34" closeLabel={t.table.closeSheet} onclose={() => (sheet = null)} ready={chestReady}>
-      <TreasuryDoc {seat} {token} {orders} turn={S?.turn} onready={() => (chestReady = true)} />
+      <TreasuryDoc {seat} {token} {orders} turn={S?.turn} game={S?.state} onready={() => (chestReady = true)} />
     </Parchment>
   {:else if sheet === 'pile' && mail}
-    <LettersDoc {seat} {token} state={S?.state} {keys} {letters} bind:view={lv} onletters={(l) => { letters = l; if (script) void load(false); }} onpick={pickRecipient} onclose={() => (sheet = null)} />
+    <LettersDoc {seat} {token} state={S?.state} {keys} {letters} turn={S?.turn ?? 1} onaccept={(l) => (accepting = l)} oncounter={counter} onpropose={can('agreements') ? propose : undefined} onresumeoffer={(to, re) => { const l = letters.find((x) => x.id === re); lv = { mode: 'list', other: '' }; offerTo_(to, l?.offer, re); }} bind:view={lv} onletters={(l) => { letters = l; if (script) void load(false); }} onpick={pickRecipient} onclose={() => (sheet = null)} />
+  {:else if sheet === 'scroll' && can('agreements')}
+    <AgreementsDoc {seat} state={S?.state} {keys} {agreements} turn={S?.turn ?? 1} onclose={() => (sheet = null)} />
   {:else if sheet}
     <div class="sheet" role="dialog">
       <button class="x" aria-label={t.table.closeSheet} onclick={() => (sheet = null)}>×</button>
@@ -380,7 +453,7 @@
         {:else}
           <ul>
             {#each orders as o}
-              <li><span>{o.op === 'flag' ? t.orders.banner : (t.orders as Record<string, string>)[o.op] ?? o.op} · {o.army}{#if o.op === 'flag'} · {o.color === 'none' ? t.ring.ownColours : o.color}{/if}</span>
+              <li><span>{o.op === 'flag' ? t.orders.banner : (t.orders as Record<string, string>)[o.op] ?? o.op} · {o.op === 'raise' ? S?.state.structures.find((b: any) => b.id === o.building)?.name ?? '' : o.army}{#if o.op === 'flag'} · {o.color === 'none' ? t.ring.ownColours : o.color}{/if}</span>
                 {#if o.op === 'move'}<button onclick={() => cancelOrder(o)}>{t.table.cancel}</button>{/if}</li>
             {/each}
           </ul>
@@ -412,7 +485,7 @@
   <div class="drawer" class:open class:away={zooming}>
     <button class="lip" aria-label={open ? t.table.closeDrawer : t.table.openDrawer} onclick={() => (open = !open)}>
       <span class="knob"></span>
-      {#if !open && orders.length}<span class="cnt">{orders.length}</span>{/if}
+      {#if !open && can('agreements') && newAgr.length}<span class="cnt">{newAgr.length}</span>{/if}
       {#if !open && mail && unread.length}<span class="cnt mailcnt">✉{unread.length}</span>{/if}
     </button>
     <div class="shelf">
@@ -492,4 +565,9 @@
   .big[disabled] { opacity: .7; } .small { margin-top: 12px; }
   .again { width: 100%; margin-top: 10px; padding: 11px; font: 600 17px var(--title); color: #4d0f07; background: #F4EAD0aa; border: 1.5px solid #8E1A0E; border-radius: 4px; }
   .again[disabled] { opacity: .55; border-color: #6B4A20; }
+  .reply { margin-top: 10px; }
+  .replyhead { display: flex; align-items: center; gap: 8px; } .replyhead label { flex: 1; font: italic 15px var(--text); color: #6A5532; }
+  .replyhead button { min-height: 36px; background: none; border: 0; font: 14px var(--text); text-decoration: underline; color: #8E2A1C; }
+  .reply textarea { width: 100%; box-sizing: border-box; resize: none; padding: 8px 10px; border: 1.4px solid #4A3A24; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; background: rgba(255,250,232,.45); color: #2E2112; font: 16px/1.35 var(--text); }
+  .reply textarea:focus { outline: none; background: rgba(255,250,232,.7); }
 </style>

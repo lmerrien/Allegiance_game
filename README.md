@@ -38,6 +38,8 @@ Notes: la résolution (~20 s) tient dans les 300 s du plan Hobby (Fluid compute)
 | `GET /api/state` | état public complet (phase 1: pas d'information cachée) |
 | `GET /api/orders?seat&token` / `POST /api/orders` | lire / remplacer les ordres du siège pour le tour courant |
 | `GET /api/letters?seat&token`, `POST /api/letters {to,title,text}`, `POST /api/letters/read {id}` | private messages between players (profile feature `letters`) |
+| `POST /api/letters {to,title,text,offer}` | with `offer` ({give:{pacts},ask:{pacts},third,turns,valid}) the letter carries terms (profile feature `agreements`; écus need `agreementMoney`, closed for now) |
+| `POST /api/offers/accept {id}`, `GET /api/agreements?seat&token` | accept an offer as it stands (makes the agreement, signs the letter for both sides); the agreements of a seat |
 | `POST /api/admin/token {seat}` | nouveau jeton pour un siège (l'ancien cesse de marcher) |
 | `POST /api/admin/new`, `/api/admin/resolve` | création de partie, clôture du tour (en-tête `X-Admin-Key`) |
 

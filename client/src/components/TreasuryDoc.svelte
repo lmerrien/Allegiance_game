@@ -2,9 +2,11 @@
   // The accounts written on the treasury parchment. All figures come from the server (engine); nothing is computed here but the final sum.
   import { api, type Order, type Treasury } from '../lib/api';
   import { t as T } from '../lib/i18n';
+  import { realmName } from '../lib/names';
   const t = T().treasury;
 
-  let { seat, token, orders, turn, onready }: { seat: string; token: string; orders: Order[]; turn?: number; onready?: () => void } = $props();
+  let { seat, token, orders, turn, game, onready }: { seat: string; token: string; orders: Order[]; turn?: number; game?: any; onready?: () => void } = $props();
+  const rn = (k: string) => realmName(game, k);                       // a realm by its name, never its letter
 
   let a = $state<Treasury | null>(null);
   let failed = $state(false);
@@ -19,7 +21,7 @@
 
   const num = (v: number) => String(Math.round(v * 10) / 10);
   const fill = (s: string, v: string | number) => s.replace('{0}', String(v));
-  const due = $derived(a ? a.chest + a.income + a.joining.reduce((s, p) => s + p.income, 0) - a.upkeep : 0);   // all settled at the end of the turn
+  const due = $derived(a ? a.chest + a.income + a.joining.reduce((s, p) => s + p.income, 0) - a.upkeep + (a.deals ?? []).reduce((s, d) => s + (d.out ? -d.amount : d.amount), 0) : 0);   // all settled at the end of the turn
   const after = $derived(Math.max(0, due));
   const short = $derived(due < 0);
   const net = $derived(a ? after - a.held : 0);
@@ -43,6 +45,15 @@
     <b>{num(a.held)}</b><span>{t.crowns}</span>
   </div>
 
+  {#if a.last}
+    <h2>{t.lastTurn}</h2>
+    <div class="line"><span>{t.lastIncome}</span><b class="plus">+{num(a.last.income)}</b></div>
+    {#each a.last.paid as d}
+      <div class="line"><span>{d.out ? fill(t.paidTo, rn(d.other)) : fill(t.paidBy, rn(d.other))}{#if d.paid < d.due} <small>{fill(t.unpaid, num(d.due))}</small>{/if}</span><b class={d.out ? 'minus' : 'plus'}>{d.out ? '−' : '+'}{num(d.paid)}</b></div>
+    {/each}
+    <div class="line"><span>{t.lastUpkeep}</span><b class="minus">−{num(a.last.upkeep)}</b></div>
+  {/if}
+
   {#if a.spent.length}
     <h3>{t.spent}</h3>
     {#each a.spent as s}
@@ -62,6 +73,13 @@
   {#each a.joining as p}
     <div class="line"><span>{p.name} <small>+{Math.round(p.land)} d² {t.joining}</small></span><b class="plus">+{num(p.income)}</b></div>
   {/each}
+
+  {#if a.deals?.length}
+    <h3>{t.agreed}</h3>
+    {#each a.deals as d}
+      <div class="line"><span>{d.out ? fill(t.paidTo, rn(d.other)) : fill(t.paidBy, rn(d.other))}</span><b class={d.out ? 'minus' : 'plus'}>{d.out ? '−' : '+'}{num(d.amount)}</b></div>
+    {/each}
+  {/if}
 
   <h3>{t.upkeep}</h3>
   <div class="line">
