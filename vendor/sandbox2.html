@@ -723,7 +723,7 @@ function issueClaim(d,shape,dry){      // dry: only judge (no state change); ret
   if(blocked) return refuse('The claim touches a '+blocked.kind+' the army is not inside. Move into it, or claim further away.');
   var intruder=claimAreaOccupied(cells, shown(d));
   if(intruder) return refuse('A '+pname(shown(intruder))+' army is standing in that ground. A claim cannot be started over it \u2014 drive it off, or claim elsewhere.');
-  if(dry) return {ok:true, why:null, cells:cells, target:tgt, cands:able.cands};
+  if(dry) return {ok:true, why:null, cells:cells, target:tgt, cands:able.cands, need:standing?3:(tgt>0?2:1)};
   claims=claims.filter(function(cl){ return cl.armyId!==d.id; });
   d.ax=0; d.ay=0; d.ord=0;            // a claim takes the army's order for the turn
   claims.push({id:claimSeq++, armyId:d.id, forColor:shown(d), targetIdx:tgt,
