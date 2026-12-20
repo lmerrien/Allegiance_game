@@ -1047,6 +1047,7 @@ export class MapView {
     this.drawOrders('under');
     this.drawClaims();
     this.drawPieces();
+    this.drawSiege();
     this.drawOrders('over');                         // arrow heads and destination crosses sit above the pieces, so a castle or a pile never hides them
     this.drawOrderMarks();
     this.drawRaiseMarks();
@@ -1054,6 +1055,27 @@ export class MapView {
     this.drawRing();
     this.drawAllegiance();
     this.drawFan();
+  }
+
+  /** A castle under siege wears a small plaque under its walls: three pips, one lit for each point of strength left (the permanent point included). Seen by everyone. */
+  private drawSiege() {
+    const ctx = this.ctx, s = this.view.s, CAP = 3;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    for (const b of this.S!.state.structures) {
+      if (!b.sieged) continue;
+      const left = Math.max(0, Math.min(CAP, (b.str ?? 2) + 1));
+      const cx = this.X(b.x / D), cy = this.Y(b.y / D) + 0.42 * s + 6, w = 40, h = 16;
+      if (cx < -w || cy < -h || cx > this.cw + w || cy > this.ch + h) continue;
+      ctx.save();
+      ctx.shadowColor = 'rgba(20,12,4,.35)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.5;
+      ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2); ctx.fillStyle = PANEL; ctx.fill();
+      ctx.shadowColor = 'transparent'; ctx.lineWidth = 1.6; ctx.strokeStyle = left === 0 ? INK : '#a3281c'; ctx.stroke();
+      for (let k = 0; k < CAP; k++) {
+        const px = cx + (k - 1) * 11; ctx.beginPath(); ctx.arc(px, cy, 3.6, 0, 6.2832);
+        if (k < left) { ctx.fillStyle = '#a3281c'; ctx.fill(); } ctx.lineWidth = 1.2; ctx.strokeStyle = INK; ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   /** Pending banner and disband orders: one mark per distinct order beside the army, upper right, with a count when only part of a pile shares it. Claim and march have their own drawing. */
