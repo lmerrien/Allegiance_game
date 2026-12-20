@@ -40,10 +40,16 @@ export const hue = (i: number, a = 1) => `hsla(${hueDeg(i).toFixed(1)},58%,47%,$
 
 interface Stack { list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number; fi: number; up: number }
 type Mode = 'none' | 'pan' | 'pinch' | 'army' | 'cross' | 'chip';
-type Shape = { edge: Path2D; fill: Path2D };
+type Shape = { edge: Path2D; fill: Path2D; box: [number, number, number, number]; mid: [number, number] };   // box and mid (a cell near the middle) in d
 /** Contour (traits pointillés) et surface d'un ensemble de cellules de la grille (8 par d), dans le repère du monde en d. */
 function cellShape(cells: number[], gw: number): Shape {
   const set = new Set(cells), edge = new Path2D(), fill = new Path2D(), k = 1 / 8;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, mx = 0, my = 0;
+  for (const c of cells) { const gx = c % gw, gy = (c - gx) / gw; mx += gx; my += gy; x0 = Math.min(x0, gx); x1 = Math.max(x1, gx + 1); y0 = Math.min(y0, gy); y1 = Math.max(y1, gy + 1); }
+  mx /= cells.length || 1; my /= cells.length || 1;
+  let best = cells[0] ?? 0, bd = 1e18;                                   // the cell of the claim nearest its centre, so the label never lands outside an odd shape
+  for (const c of cells) { const gx = c % gw, gy = (c - gx) / gw, d = (gx - mx) ** 2 + (gy - my) ** 2; if (d < bd) { bd = d; best = c; } }
+  const mid: [number, number] = [((best % gw) + 0.5) * k, (Math.floor(best / gw) + 0.5) * k];
   for (const c of cells) {
     const gx = c % gw, gy = (c - gx) / gw, x = gx * k, y = gy * k;
     fill.rect(x, y, k + 0.004, k + 0.004);
@@ -52,7 +58,7 @@ function cellShape(cells: number[], gw: number): Shape {
     if (!set.has(c - gw)) { edge.moveTo(x, y); edge.lineTo(x + k, y); }
     if (!set.has(c + gw)) { edge.moveTo(x, y + k); edge.lineTo(x + k, y + k); }
   }
-  return { edge, fill };
+  return { edge, fill, box: [x0 * k, y0 * k, x1 * k, y1 * k], mid };
 }
 interface Hit { x: number; y: number; r: number; act: () => void }
 /** An act waiting for the player's written confirmation (shown by the page as a card). */
@@ -404,10 +410,16 @@ export class MapView {
       api.claimPreview(this.opt.seat, this.opt.token, q.army, q.at).then((r) => { if (r.ok && r.cells) { this.claimShapes.set(key, { shape: cellShape(r.cells, r.gw!), target: r.target!, cands: r.cands || [] }); this.schedule(); } }).catch(() => this.claimAsked.delete(key));
     }
   }
-  private paintShape(sh: Shape, i: number, fillA: number, lw: number, dash: boolean) {
+  private paintShape(sh: Shape, i: number, fillA: number, lw: number, dash: boolean, stripes = false) {
     const ctx = this.ctx, s = this.view.s;
     ctx.save(); ctx.translate(-this.view.x * s, -this.view.y * s); ctx.scale(s, s);
     ctx.globalAlpha = fillA; ctx.fillStyle = hue(i); ctx.fill(sh.fill);
+    if (stripes) {                                                       // diagonal stripes, 8 px apart on screen whatever the zoom: land that is being claimed, not yet held
+      ctx.save(); ctx.clip(sh.fill); ctx.globalAlpha = Math.min(0.8, fillA * 4.5); ctx.strokeStyle = hue(i); ctx.lineWidth = 2.6 / s; ctx.beginPath();
+      const [bx0, by0, bx1, by1] = sh.box, st = 9 / s, h = by1 - by0;
+      for (let x = bx0 - h; x < bx1 + st; x += st) { ctx.moveTo(x, by1); ctx.lineTo(x + h, by0); }
+      ctx.stroke(); ctx.restore();
+    }
     ctx.globalAlpha = 0.95; ctx.strokeStyle = hue(i); ctx.lineWidth = lw / s; ctx.lineJoin = 'round'; ctx.setLineDash(dash ? [6 / s, 4 / s] : []); ctx.stroke(sh.edge);
     ctx.restore();
   }
@@ -418,9 +430,10 @@ export class MapView {
     for (const cl of this.S.state.claims || []) {
       let sh = this.standing.get(cl.id); if (!sh) { sh = cellShape(cl.cells, gw); this.standing.set(cl.id, sh); }
       const i = this.keys.indexOf(cl.forColor), mineC = cl.forColor === this.opt.seat;
-      this.paintShape(sh, i, mineC ? 0.16 : 0.08, mineC ? 2.4 : 1.7, true);
+      this.paintShape(sh, i, mineC ? 0.16 : 0.08, mineC ? 2.4 : 1.7, true, true);
+      const n = cl.takes?.length ? 3 : cl.targetIdx > 0 ? 2 : 1;
       const a = this.S.state.discs.find((d: any) => d.id === cl.armyId); if (!a) continue;
-      const n = cl.takes?.length ? 3 : cl.targetIdx > 0 ? 2 : 1, ax = this.X(a.x / D), ay = this.Y(a.y / D) - 0.62 * s - 7;
+      const ax = this.X(a.x / D), ay = this.Y(a.y / D) - 0.62 * s - 7;
       for (let k = 0; k < n; k++) {
         const x = ax + (k - (n - 1) / 2) * 10; ctx.beginPath(); ctx.arc(x, ay, 3.4, 0, 6.2832);
         ctx.fillStyle = k < (cl.turns || 0) ? hue(i) : 'rgba(250,244,226,.9)'; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = hue(i); ctx.stroke();
@@ -430,8 +443,28 @@ export class MapView {
       if (q.op !== 'claim' || !q.army) continue;
       const c = this.claimShapes.get(this.claimKey(q.army, q.at)); if (!c) continue;
       const a = this.disc(q.army), i = a ? this.keys.indexOf(this.shownKey(a)) : me;   // la couleur de la bannière portée, comme le moteur (forColor)
-      this.paintShape(c.shape, i < 0 ? me : i, 0.22, 2.6, true);
+      this.paintShape(c.shape, i < 0 ? me : i, 0.22, 2.6, true, true);
     }
+  }
+
+  /** The turns still to wait before a standing claim is complete: a small plaque perched above the striped land. */
+  private drawClaimsLeft() {
+    for (const cl of this.S?.state.claims || []) {
+      const sh = this.standing.get(cl.id); if (!sh) continue;
+      const n = cl.takes?.length ? 3 : cl.targetIdx > 0 ? 2 : 1;
+      this.drawClaimLeft(sh, this.keys.indexOf(cl.forColor), Math.max(1, n - (cl.turns || 0)));
+    }
+  }
+  private drawClaimLeft(sh: Shape, i: number, left: number) {
+    const ctx = this.ctx, s = this.view.s, cx = this.X(sh.mid[0]), cy = this.Y(sh.box[1]) - 16;   // perched on the top edge of the land, clear of the army standing in it
+    if (cx < -60 || cy < -30 || cx > this.cw + 60 || cy > this.ch + 30) return;
+    const txt = `${left}`, w = 38, h = 22;
+    ctx.save(); ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.shadowColor = 'rgba(20,12,4,.35)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.5;
+    ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2); ctx.fillStyle = PANEL; ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.lineWidth = 2; ctx.strokeStyle = hue(i); ctx.stroke();
+    ctx.fillStyle = INK; ctx.font = '700 13px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('⏳ ' + txt, cx, cy + 0.5); ctx.restore();
   }
 
   private cancelOrder(id: ChipId, names: string[]) {
@@ -1048,6 +1081,7 @@ export class MapView {
     this.drawClaims();
     this.drawPieces();
     this.drawSiege();
+    this.drawClaimsLeft();                           // above the pieces, so an army standing in the claim never hides its countdown
     this.drawOrders('over');                         // arrow heads and destination crosses sit above the pieces, so a castle or a pile never hides them
     this.drawOrderMarks();
     this.drawRaiseMarks();
