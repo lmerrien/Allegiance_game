@@ -432,13 +432,6 @@ export class MapView {
       let sh = this.standing.get(cl.id); if (!sh) { sh = cellShape(cl.cells, gw); this.standing.set(cl.id, sh); }
       const i = this.keys.indexOf(cl.forColor);
       this.paintShape(sh, i, 0.16, 2.4, true, true);   // every realm's claim is drawn the same: all players must see who is claiming what
-      const n = cl.takes?.length ? 3 : cl.targetIdx > 0 ? 2 : 1;
-      const a = this.S.state.discs.find((d: any) => d.id === cl.armyId); if (!a) continue;
-      const ax = this.X(a.x / D), ay = this.Y(a.y / D) - 0.62 * s - 7;
-      for (let k = 0; k < n; k++) {
-        const x = ax + (k - (n - 1) / 2) * 10; ctx.beginPath(); ctx.arc(x, ay, 3.4, 0, 6.2832);
-        ctx.fillStyle = k < (cl.turns || 0) ? hue(i) : 'rgba(250,244,226,.9)'; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = hue(i); ctx.stroke();
-      }
     }
     for (const o of this.others) this.paintShape(o.shape, this.keys.indexOf(o.color), 0.16, 2.4, true, true);
     for (const q of this.orders) {
