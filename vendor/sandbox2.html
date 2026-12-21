@@ -394,7 +394,7 @@ function garrisonSnap(){
 // same-coloured army that has already taken its place moves onto it, so "stacked" is never a matter of pixels.
 // Armies are taken in id order and each joins the lowest-id army it is near. The snap is declined if another colour
 // overlaps the spot (it never shoves anyone), and an army that is claiming or building stays where it is.
-var STACK_SNAP=0.2*D;
+var STACK_SNAP=0.3*D;
 function stackSnap(){
   var order=discs.filter(function(d){ return d.alive; }).sort(function(a,b){ return a.id-b.id; }), placed=[];
   order.forEach(function(d){
