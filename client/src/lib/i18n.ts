@@ -181,7 +181,7 @@ export const en = {
     deselect: 'To deselect, tap empty ground, or press and hold anywhere on the map.',
     banner: 'Choose a banner to support another realm.',
     goal: 'Your goal: grow your territory by half, from {0} to {1} square leagues. Claim open ground, and ground your neighbours leave undefended.',
->>>>>>> 3a1d439 (Piles: whole-pile fan with ids (a1, b1, c1), total count badge, tap picks the top army, no drag out of the fan)
+    stack: 'The number on a stack is every army standing there, yours and others\u2019. Tap it to pick the army on top (a1); press and hold to see them all (yours a1, a2\u2026, the others b1, c1\u2026) and tap one of yours to pick it. Dragging a picked army moves it alone; dragging an unpicked stack moves all of yours.',
     dismiss: 'Got it',
   },
   pledge: {
