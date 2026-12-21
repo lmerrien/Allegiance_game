@@ -38,7 +38,7 @@ function hslRgb(h: number, sat: number, l: number): number[] {
 }
 export const hue = (i: number, a = 1) => `hsla(${hueDeg(i).toFixed(1)},58%,47%,${a})`;
 
-interface Stack { list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number; fi: number; up: number }
+interface Stack { pk: string; list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number; fi: number; up: number }
 type Mode = 'none' | 'pan' | 'pinch' | 'army' | 'cross' | 'chip';
 type Shape = { edge: Path2D; fill: Path2D; box: [number, number, number, number]; mid: [number, number] };   // box and mid (a cell near the middle) in d
 /** Contour (traits pointillés) et surface d'un ensemble de cellules de la grille (8 par d), dans le repère du monde en d. */
@@ -110,7 +110,7 @@ export class MapView {
   private mode: Mode = 'none';
   private g0: any = null;
   private lp = 0;                                   // minuterie de l'appui long
-  private fan: { x: number; y: number; items: { name: string; x: number; y: number; i: number; fi?: number }[] } | null = null;   // éventail de choix d'une pile
+  private fan: { x: number; y: number; items: { name: string; label: string; mine: boolean; x: number; y: number; i: number; fi?: number }[] } | null = null;   // éventail de choix d'une pile
   private preview: { armies: string[]; x: number; y: number } | null = null;   // march being dragged (destination in d)
   private edgeRaf = 0;                              // edge scrolling while a march is dragged
   // claim: formes proposées par le serveur pour les claims du tour, et formes des claims en cours
@@ -851,6 +851,19 @@ export class MapView {
   }
 
   // ---------- gestes ----------
+  /** A pile: everything that stands on one spot or in one castle, whoever it belongs to (each realm's armies are a stack of their own). */
+  private pileOf(g: Stack): Stack[] { return this.stacks.filter((q) => q.pk === g.pk); }
+  private pileSize(g: Stack): number { return this.pileOf(g).reduce((t, q) => t + q.list.length, 0); }
+  /** The name of every army of a pile: mine a1, a2…, the next realm's b1, b2…, a third realm's c1, c2… (by army number). The army on top of my stack is a1. */
+  private pileIds(pile: Stack[]): Map<string, { id: string; owner: string }> {
+    const seat = this.opt.seat, realms = [...new Set(pile.map((q) => q.owner))].sort((x, y) => (x === seat ? -1 : y === seat ? 1 : this.keys.indexOf(x) - this.keys.indexOf(y)));
+    const out = new Map<string, { id: string; owner: string }>(), first = realms.includes(seat) ? 0 : 1;
+    realms.forEach((r, k) => pile.filter((q) => q.owner === r).flatMap((q) => q.list.map((a: any) => a.name as string)).sort((x, y) => x.localeCompare(y, undefined, { numeric: true }))
+      .forEach((n, j) => out.set(n, { id: 'abcdefgh'[first + k] + (j + 1), owner: r })));
+    return out;
+  }
+  /** The army on top of one of my stacks: the first of them, a1. */
+  private topArmy(g: Stack): string { return g.list.map((a: any) => a.name as string).sort((x, y) => x.localeCompare(y, undefined, { numeric: true }))[0]; }
   private ownStackAt(p: { x: number; y: number }): Stack | null {
     let best: Stack | null = null, bd = 1e9;
     for (const g of this.stacks) {
@@ -898,17 +911,15 @@ export class MapView {
    *  None while another gesture is under way (banner pick, pledge, a pile's fan, a pop-up). */
   private grabAt(p: { x: number; y: number }): { kind: 'army' | 'cross'; names: string[]; fromFan?: boolean } | null {
     if (this.picking || this.offering || this.reading || this.pop) return null;
-    if (this.fan) {                                              // the pile's fan is open: an army pulled out of it marches alone (a tap on it still selects it)
-      const it = this.fan.items.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < 30);
-      return it ? { kind: 'army', names: [it.name], fromFan: true } : null;
-    }
+    if (this.fan) return null;                                   // the pile's fan only shows the pile and picks an army: nothing is dragged out of it
     const st = this.ownStackAt(p), cross = this.crossAt(p);
     if (cross.length) {
       const t = this.destination(cross[0])!;
       if (!st || Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y) <= Math.hypot(st.x - p.x, st.y - p.y)) return { kind: 'cross', names: cross };
     }
     if (!st) return null;
-    return { kind: 'army', names: st.list.map((a: any) => a.name) };   // a drag on the pile moves the whole pile, whatever is selected; one army leaves it only through the fan
+    const picked = st.list.filter((a: any) => this.sel.has(a.name)).map((a: any) => a.name);
+    return { kind: 'army', names: picked.length ? picked : st.list.map((a: any) => a.name) };   // a drag moves the army picked in this pile; none picked: the whole stack
   }
   /** Destination under the finger, in d. On a touch screen it floats above the finger so the finger does not hide it. */
   private dragPoint(p: { x: number; y: number }, touch: boolean): [number, number] {
@@ -992,19 +1003,24 @@ export class MapView {
     const g = this.g0; if (!g || g.moved || g.fromFan || (this.mode !== 'pan' && this.mode !== 'army' && this.mode !== 'cross')) return;   // holding an army of the open fan does nothing
     g.long = true;
     const st = this.ownStackAt(g.p);
-    if (!this.fan && st && st.list.length >= 2) { this.openFan(st); navigator.vibrate?.(15); return; }
+    if (!this.fan && st && this.pileSize(st) >= 2) { this.openFan(st); navigator.vibrate?.(15); return; }
     if (this.sel.size || this.fan || this.preview) { this.fan = null; this.preview = null; this.select(null); navigator.vibrate?.([10, 30, 10]); }
     this.schedule();
   };
   /** Clic droit (ordinateur) et menu contextuel du long appui: tout lâcher. */
   private ctxMenu = (e: Event) => { e.preventDefault(); this.fan = null; this.preview = null; this.select(null); };
   private openFan(st: Stack) {
-    const n = st.list.length, step = Math.min(46, 160 / (n - 1)) * Math.PI / 180, R = 58 + 6 * n;
+    const n = this.pileSize(st), step = Math.min(46, 160 / (n - 1)) * Math.PI / 180, R = 58 + 6 * n;
     const dir = st.y - R - 40 < 60 ? 1 : -1;                  // près du haut de l'écran, l'éventail s'ouvre vers le bas
-    this.fan = { x: st.x, y: st.y, items: st.list.map((a: any, k: number) => {
-      const ang = dir * Math.PI / 2 + (k - (n - 1) / 2) * step;
-      return { name: a.name, x: st.x + R * Math.cos(ang), y: st.y + R * Math.sin(ang), i: st.i, fi: st.fi };
+    const pile = this.pileOf(st), ids = this.pileIds(pile);       // the whole pile, other realms' armies too, each with its name
+    const all = pile.flatMap((q) => q.list.map((a: any) => ({ a, q }))).sort((x, y) => ids.get(x.a.name)!.id.localeCompare(ids.get(y.a.name)!.id, undefined, { numeric: true }));
+    this.fan = { x: st.x, y: st.y, items: all.map(({ a, q }, k) => {
+      const ang = dir * Math.PI / 2 + (k - (all.length - 1) / 2) * step;
+      return { name: a.name, label: ids.get(a.name)!.id, mine: q.owner === this.opt.seat, x: st.x + R * Math.cos(ang), y: st.y + R * Math.sin(ang), i: q.i, fi: q.fi };
     }) };
+    const xs = this.fan.items.map((q) => q.x), ys = this.fan.items.map((q) => q.y);       // near an edge the whole fan slides in, so no piece is squeezed over another
+    const dx = Math.max(0, 34 - Math.min(...xs)) - Math.max(0, Math.max(...xs) - (this.cw - 34)), dy = Math.max(0, 70 - Math.min(...ys)) - Math.max(0, Math.max(...ys) - (this.ch - 60));
+    for (const q of this.fan.items) { q.x += dx; q.y += dy; }
     this.schedule();
   }
 
@@ -1019,7 +1035,7 @@ export class MapView {
     if (this.pop) { this.pop = null; this.schedule(); return; }
     if (this.fan) {                                            // éventail ouvert: toucher une armée la choisit, ailleurs le referme
       const hit = this.fan.items.find((it) => Math.hypot(it.x - p.x, it.y - p.y) < 30);
-      this.fan = null; if (hit) this.select([hit.name]); else this.schedule();
+      this.fan = null; if (hit && hit.mine) this.select([hit.name]); else this.schedule();
       return;
     }
     if (this.thirdPick) {                            // looking for the third realm of an offer
@@ -1049,7 +1065,7 @@ export class MapView {
     if (b && !(b.owner !== this.opt.seat && can('lower') && this.wearerAt(p))) {
       if (st && st.inb === b) {
         if (mine(st)) { this.select(null); return; }
-        this.select(st.list.map((a: any) => a.name)); this.bsel = b.id; if (st.list.length >= 2) this.opt.onTip?.('stack'); this.schedule(); return;
+        this.select([this.topArmy(st)]); this.bsel = b.id; if (this.pileSize(st) >= 2) this.opt.onTip?.('stack'); this.schedule(); return;
       }
       if (!st) { const was = this.bsel === b.id; if (this.sel.size) this.select(null); this.bsel = was ? null : b.id; this.choosing = null; this.lowerNames = null; this.schedule(); return; }
     }
@@ -1059,7 +1075,7 @@ export class MapView {
     if (this.lowerNames) { this.lowerNames = null; this.schedule(); }
     if (st) {
       if (mine(st)) { this.select(null); return; }               // tap the selected pile again: deselect it
-      this.select(st.list.map((a: any) => a.name)); if (st.list.length >= 2) this.opt.onTip?.('stack'); return;   // another pile: it becomes the selection
+      this.select([this.topArmy(st)]); if (this.pileSize(st) >= 2) this.opt.onTip?.('stack'); return;   // another pile: it becomes the selection
     }
     if (this.sel.size) {                                         // open ground: a claim astride two grounds may switch ground; otherwise deselect
       const w = this.toWorld(p.x, p.y); if (this.switchClaim(w[0], w[1])) return;
@@ -1268,7 +1284,7 @@ export class MapView {
       const mx = (a.px != null ? a.px + (a.x - a.px) * e : a.x) / D, my = (a.py != null ? a.py + (a.y - a.py) * e : a.y) / D;
       let inb = null; for (const b of st) if (Math.hypot(b.x / D - mx, b.y / D - my) < 0.7) { inb = b; break; }
       const sh = this.shownKey(a), k = (inb ? 'c|' + inb.id + '|' + a.owner : a.owner + '|' + Math.round(mx * 10) + '|' + Math.round(my * 10)) + '|' + sh;
-      (g[k] ||= { list: [], owner: a.owner, inb, mx, my, x: 0, y: 0, r: 0, i: this.keys.indexOf(a.owner), fi: sh === a.owner ? -1 : this.keys.indexOf(sh), up: 0 }).list.push(a);
+      (g[k] ||= { pk: inb ? 'c|' + inb.id : Math.round(mx * 10) + '|' + Math.round(my * 10), list: [], owner: a.owner, inb, mx, my, x: 0, y: 0, r: 0, i: this.keys.indexOf(a.owner), fi: sh === a.owner ? -1 : this.keys.indexOf(sh), up: 0 }).list.push(a);
     }
     const centred = new Set<number>();               // castles whose middle is taken: the owner's garrison first, else the first foreign stack
     const all = Object.values(g);
@@ -1375,7 +1391,7 @@ export class MapView {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const w = 34, h = 17, tx = it.x, ty = it.y + 20;
       ctx.fillStyle = PANEL; ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.rect(tx - w / 2, ty, w, h); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = INK; ctx.font = '600 12px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText(it.name, tx, ty + 12.5);
+      ctx.fillStyle = INK; ctx.font = '600 12px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText(it.label, tx, ty + 12.5);
     }
   }
 
@@ -1408,10 +1424,14 @@ export class MapView {
       }
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    for (const g of this.stacks) if (g.list.length > 1) {
-      const bx = g.x + g.r * 0.8, by = g.y - g.r * 0.8;
-      ctx.beginPath(); ctx.arc(bx, by, 8, 0, 6.3); ctx.fillStyle = PANEL; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = INK; ctx.font = '600 11px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText(String(g.list.length), bx, by + 4);
+    const seen = new Set<string>();                      // one badge a pile: how many armies it holds, whoever they belong to; the name of the army picked on top when one is
+    for (const g of this.stacks) {
+      if (seen.has(g.pk)) continue; seen.add(g.pk);
+      const pile = this.pileOf(g), total = pile.reduce((t, q) => t + q.list.length, 0); if (total < 2) continue;
+      const a = pile.find((q) => q.owner === this.opt.seat) ?? pile[0], picked = a.owner === this.opt.seat && this.sel.size === 1 ? this.pileIds(pile).get([...this.sel][0]) : undefined;
+      const label = picked ? picked.id : String(total), bx = a.x + a.r * 0.8, by = a.y - a.r * 0.8, w = label.length > 1 ? 11 : 8;
+      ctx.beginPath(); ctx.ellipse(bx, by, w, 8, 0, 0, 6.3); ctx.fillStyle = picked ? '#E8C25A' : PANEL; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = INK; ctx.font = '600 11px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText(label, bx, by + 4);
     }
   }
 }

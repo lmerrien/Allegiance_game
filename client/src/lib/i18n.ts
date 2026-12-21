@@ -162,7 +162,7 @@ export const en = {
     levy: 'A levied army keeps its lord\u2019s banner.',
     names: { banner: 'a banner', claim: 'a claim', build: 'a build', disband: 'disbanding' } as Record<string, string>,
     claimRefused: 'That ground cannot be claimed from here.',
-    oneArmy: 'Choose a single army for this order (long-press the stack).',
+    oneArmy: 'Pick a single army for this order (tap the stack, or press and hold it to choose).',
     pick: 'pick a castle',
     pickHint: 'Tap a castle to take its banner.',
     pickNone: 'No castle there. Banner not chosen.',
@@ -181,7 +181,7 @@ export const en = {
     deselect: 'To deselect, tap empty ground, or press and hold anywhere on the map.',
     banner: 'Choose a banner to support another realm.',
     goal: 'Your goal: grow your territory by half, from {0} to {1} square leagues. Claim open ground, and ground your neighbours leave undefended.',
-    stack: 'Dragging a stack moves all of it. To send one unit alone, press and hold the stack, then drag that unit out of the ring.',
+>>>>>>> 3a1d439 (Piles: whole-pile fan with ids (a1, b1, c1), total count badge, tap picks the top army, no drag out of the fan)
     dismiss: 'Got it',
   },
   pledge: {
