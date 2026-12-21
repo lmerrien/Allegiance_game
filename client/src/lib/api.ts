@@ -89,7 +89,7 @@ export const api = {
   claimsOrdered: (seat: string, token: string) => call<{ claims: { seat: string; army: string; color: string; cells: number[]; gw: number; need: number }[] }>('claims-ordered' + qs({ seat, token })),
   avail: (seat: string, token: string, army: string, orders: Order[]) => post<Avail>('avail', { seat, token, army, orders }),
   availRaise: (seat: string, token: string, building: number, orders: Order[]) => post<{ raise: RaiseState }>('avail', { seat, token, building, orders }, true),   // read only
-  act: (seat: string, token: string, act: 'lower', army: string) => post<{ ok: boolean; army: string; was: string; shown: string }>('act', { seat, token, act, army }, false),   // an act is never retried blindly
+  act: (seat: string, token: string, act: 'lower' | 'unclaim', army: string) => post<{ ok: boolean; army: string; was: string; shown: string }>('act', { seat, token, act, army }, false),   // an act is never retried blindly
   pledges: (seat: string, token: string) => call<{ turn: number; pledges: Pledge[] }>('pledges' + qs({ seat, token })),
   pledgeAct: (seat: string, token: string, data: { act: 'pledge'; title: string; to: string } | { act: 'withdraw'; id: number } | { act: 'accept'; id: number; target: string }) =>
     post<{ ok: boolean; pledges: Pledge[] }>('act', { seat, token, ...data }, false),

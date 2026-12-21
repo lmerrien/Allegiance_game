@@ -129,6 +129,7 @@
   let sending = $state(false);
   const card = $derived.by(() => {
     if (!ask) return null;
+    if (ask.kind === 'unclaim') { const U = t.unclaim; return { title: fill(U.ask, ask.names[0]), lines: [fill(U.now, ask.turns, ask.need)], yes: U.doIt, no: U.cancel }; }
     if (ask.kind === 'lower') {
       const L = t.lower, who = fill(ask.names.length > 1 ? L.armies : L.army, ask.names.join(', '));
       return ask.mine
@@ -145,7 +146,8 @@
   function dropAsk() { ask = null; map?.clearPledge(); }
   function confirmAsk() {
     if (!ask || sending) return;
-    if (ask.kind === 'lower') { const a = ask; ask = null; map?.lower(a.names); return; }   // closes at once; the act is shown before the server answers
+    if (ask.kind === 'lower') { const a = ask; ask = null; map?.lower(a.names); return; }
+    if (ask.kind === 'unclaim') { const a = ask; ask = null; void map?.unclaim(a.names); return; }   // closes at once; the act is shown before the server answers
     void sendPledgeAct(ask);
   }
   /** The card closes at once and the board shows the act straight away (chip, letter, cord); the server's answer then replaces
