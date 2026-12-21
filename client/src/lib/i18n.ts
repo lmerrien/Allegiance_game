@@ -177,7 +177,7 @@ export const en = {
   tips: {
     pick: 'Tap an army to select it. Drag it to order its march.',
     order: 'Drag the army to where it should march.',
-    cancel: 'To cancel the march, tap its cross or drag it back onto the army. Drag the cross to change the destination.',
+    cancel: 'To cancel the march, tap the chip with the red cross, tap the march's own cross, or drag it back onto the army. Drag the cross to change the destination.',
     deselect: 'To deselect, tap empty ground, or press and hold anywhere on the map.',
     banner: 'Choose a banner to support another realm.',
     goal: 'Your goal: grow your territory by half, from {0} to {1} square leagues. Claim open ground, and ground your neighbours leave undefended.',

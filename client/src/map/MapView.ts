@@ -17,7 +17,7 @@ import { layoutNames, drawNames, NAME_FONT, type Label } from './names';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail, Pledge, RaiseState } from '../lib/api';
 import { can } from '../lib/profile';
-import { drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, drawOfferChip, drawRaiseChip, drawRaiseMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawCancelChip, drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, drawOfferChip, drawRaiseChip, drawRaiseMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -1185,6 +1185,12 @@ export class MapView {
       drawChip(ctx, x, y, id, cs.look, crest);
       this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.tapChip(id, names) });
     });
+    const marching = foreign ? [] : focus.filter((n) => { const a = this.disc(n); return a && this.orders.some((q) => q.op === 'move' && q.army === n && Math.hypot(q.x - a.x / D, q.y - a.y / D) > 0.3); });
+    if (marching.length) {                              // a march is ordered this turn: a chip to take it back (the order's own cross does the same)
+      const ang = (edge ? 115 : -35) * Math.PI / 180, x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, cx + R * Math.cos(ang))), y = Math.max(CHIP_R + 60, cy + R * Math.sin(ang));
+      drawCancelChip(ctx, x, y);
+      this.hits.push({ x, y, r: CHIP_R + 5, act: () => { for (const n of marching) this.cancelMove(n); this.pop = null; this.schedule(); } });
+    }
     if (this.pop) this.drawPop(cx, cy - R - CHIP_R - 22);
     if (this.toast) {
       if (performance.now() > this.toast.until) this.toast = null;
