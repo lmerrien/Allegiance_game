@@ -17,7 +17,7 @@ import { layoutNames, drawNames, NAME_FONT, type Label } from './names';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail, Pledge, RaiseState } from '../lib/api';
 import { can } from '../lib/profile';
-import { drawCancelChip, drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, drawOfferChip, drawRaiseChip, drawRaiseMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawCancelChip, drawUnclaimChip, drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, drawOfferChip, drawRaiseChip, drawRaiseMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -64,6 +64,7 @@ interface Hit { x: number; y: number; r: number; act: () => void }
 /** An act waiting for the player's written confirmation (shown by the page as a card). */
 export type Ask =
   | { kind: 'lower'; names: string[]; banner: string; owner: string; mine: boolean }
+  | { kind: 'unclaim'; names: string[]; turns: number; need: number }
   | { kind: 'pledge'; title: string; name: string; to: string; provinces: number; leaves: string | null; ownLiege: string | null }
   | { kind: 'accept'; id: number; target: string; targetName: string; from: string; name: string; provinces: number; leaves: string | null }
   | { kind: 'withdraw'; id: number; name: string; to: string };
@@ -577,6 +578,29 @@ export class MapView {
     const a = this.disc(names[0]); if (!a) return;
     this.pop = null; this.toast = null; this.endPick();
     this.opt.onAsk?.({ kind: 'lower', names, banner: a.flag, owner: a.owner, mine: a.owner === this.opt.seat });
+  }
+  /** The claims of these armies that began in an earlier turn (the state holds them; an order of this turn is not one). */
+  private standingClaims(names: string[]): any[] {
+    const mine = (this.S?.state.claims || []).filter((c: any) => names.some((n) => this.disc(n)?.id === c.armyId && this.disc(n)?.owner === this.opt.seat));
+    return mine;
+  }
+  /** The Withdraw-claim chip was tapped: the page shows a confirmation card, then calls unclaim(). */
+  private askUnclaim(names: string[]) {
+    const cl = this.standingClaims(names)[0]; if (!cl) return;
+    this.pop = null; this.toast = null; this.endPick();
+    this.opt.onAsk?.({ kind: 'unclaim', names, turns: cl.turns || 0, need: cl.takes?.length ? 3 : cl.targetIdx > 0 ? 2 : 1 });
+  }
+  /** Withdraw the claim now (after the written confirmation): the stripes go at once; the server is told, and if it refuses the claim comes back. */
+  async unclaim(names: string[]) {
+    const was = this.S?.state.claims; if (!this.S) return;
+    const gone = this.standingClaims(names), ids = new Set(gone.map((c: any) => c.id));
+    if (!gone.length) return;
+    this.S.state.claims = (was || []).filter((c: any) => !ids.has(c.id)); this.standing.clear();
+    navigator.vibrate?.(30); this.pop = null; this.toast = null; this.schedule();
+    const res = await Promise.allSettled(names.filter((n) => gone.some((c: any) => c.armyId === this.disc(n)?.id)).map((n) => api.act(this.opt.seat, this.opt.token!, 'unclaim', n)));
+    const bad = res.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
+    if (bad) { if (this.S) this.S.state.claims = was; this.standing.clear(); this.say((bad.reason as any)?.message || String(bad.reason)); }
+    this.refreshAvail(); this.schedule();
   }
   /** Lower the banner now (after the written confirmation). */
   lower(names: string[]) { return this.fireLower(names); }
@@ -1188,11 +1212,17 @@ export class MapView {
     const edge = g.x < R + CHIP_R + 6, flip = 1, base = edge ? [-80, -30, 20, 70] : [-125, 180, 125, 70];
     const cx = g.x - 2, cy = g.y - 5;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const uc = can('claim') && focus.length === 1 && this.standingClaims(focus).length ? focus : [];
     const lw = can('lower') ? focus.filter((n) => this.lowerable(this.disc(n))) : [];
     CHIP_ORDER.forEach((id, k) => {
       if (foreign && id !== 'banner') return;           // another realm's army flying my banner: only the Lower chip
       if (!can(id) && !(id === 'banner' && lw.length)) return;   // not open in this deployment's profile: no chip (the others keep their places)
       const ang = base[k] * Math.PI / 180, x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, cx + flip * R * Math.cos(ang))), y = Math.max(CHIP_R + 60, cy + R * Math.sin(ang));
+      if (id === 'claim' && !foreign && uc.length) {     // a claim already under way: the Claim chip turns square (an act), tap = confirmation card
+        drawUnclaimChip(ctx, x, y);
+        this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.askUnclaim(uc) });
+        return;
+      }
       if (id === 'banner' && lw.length) {               // the army flies a banner it may lower: the Banner chip turns square (an act), tap = confirmation card
         drawLowerChip(ctx, x, y, this.keyColor(this.disc(lw[0]).flag));
         this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.askLower(lw) });

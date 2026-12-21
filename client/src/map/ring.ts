@@ -107,13 +107,27 @@ export function drawLowerChip(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.restore();
 }
 
-/** Cancel the march ordered this turn: a dashed path ending in a red cross (the cross the order carries on the map). */
+const sq = (ctx: CanvasRenderingContext2D, o = 0) => { const r = CHIP_R - 1; ctx.beginPath(); const f = (ctx as any).roundRect; if (f) f.call(ctx, -r + o, -r + o, 2 * r, 2 * r, 4); else ctx.rect(-r + o, -r + o, 2 * r, 2 * r); };
+/** Cancel the march: a square chip (it acts at once: the order is taken back), a dashed path ending in a red cross (the cross the order carries on the map). */
 export function drawCancelChip(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.save(); ctx.translate(x, y);
-  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.beginPath(); ctx.arc(2, 3, CHIP_R, 0, 6.3); ctx.fill(); ctx.restore();
-  ctx.beginPath(); ctx.arc(0, 0, CHIP_R, 0, 6.3); ctx.fillStyle = PANEL; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.translate(2, 3); sq(ctx); ctx.fill(); ctx.restore();
+  sq(ctx); ctx.fillStyle = PANEL; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
   ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 2.6; ctx.setLineDash([3.2, 3.6]); ctx.beginPath(); ctx.moveTo(-12, 10); ctx.lineTo(2, -3); ctx.stroke(); ctx.setLineDash([]);
   for (const [w, c] of [[5.2, INK], [3, '#B5392B']] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(3, -12); ctx.lineTo(12, -3); ctx.moveTo(3, -3); ctx.lineTo(12, -12); ctx.stroke(); }   // the cross
+  ctx.restore();
+}
+
+/** Withdraw a claim already under way (an act, done at once after a written confirmation): a square chip, the claim's dashed ground with its flag, struck through in red. */
+export function drawUnclaimChip(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.translate(2, 3); sq(ctx); ctx.fill(); ctx.restore();
+  sq(ctx); ctx.fillStyle = PANEL; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.ellipse(0, 7, 12, 5.5, 0, 0, 6.3); ctx.fillStyle = 'rgba(120,150,70,.55)'; ctx.fill(); ctx.setLineDash([3, 2.4]); ctx.lineWidth = 1.5; ctx.strokeStyle = INK; ctx.stroke(); ctx.setLineDash([]);
+  ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-3, 7); ctx.lineTo(-3, -11); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-3, -11); ctx.lineTo(9, -7); ctx.lineTo(-3, -3); ctx.closePath(); ctx.fillStyle = '#B5392B'; ctx.fill(); ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.strokeStyle = '#B8321F'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(-10, 10); ctx.lineTo(10, -10); ctx.stroke();                 // struck through
   ctx.restore();
 }
 
