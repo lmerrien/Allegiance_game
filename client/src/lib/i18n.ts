@@ -138,7 +138,7 @@ export const en = {
     levy: 'A levied army keeps its lord\u2019s banner.',
     names: { banner: 'a banner', claim: 'a claim', build: 'a build', disband: 'disbanding' } as Record<string, string>,
     claimRefused: 'That ground cannot be claimed from here.',
-    oneArmy: 'Choose a single army for this order (long-press the stack).',
+    oneArmy: 'Pick a single army for this order (tap the stack, or press and hold it to choose).',
     pick: 'pick a castle',
     pickHint: 'Tap a castle to take its banner.',
     pickNone: 'No castle there. Banner not chosen.',
@@ -156,7 +156,7 @@ export const en = {
     cancel: 'To cancel the march, tap its cross or drag it back onto the army. Drag the cross to change the destination.',
     deselect: 'To deselect, tap empty ground, or press and hold anywhere on the map.',
     banner: 'Choose a banner to support another realm.',
-    stack: 'Dragging a stack moves all of it. To send one unit alone, press and hold the stack, then drag that unit out of the ring.',
+    stack: 'The number on a stack is every army standing there, yours and others\u2019. Tap it to pick the army on top (a1); press and hold to see them all (yours a1, a2\u2026, the others b1, c1\u2026) and tap one of yours to pick it. Dragging a picked army moves it alone; dragging an unpicked stack moves all of yours.',
     dismiss: 'Got it',
   },
   pledge: {
