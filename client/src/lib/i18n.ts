@@ -175,6 +175,11 @@ export const en = {
     withdrawNow: 'It is withdrawn at once: {0} can no longer accept it. You may pledge it again later.',
     doPledge: 'Pledge', doAccept: 'Accept', doWithdraw: 'Withdraw', cancel: 'Cancel', notNow: 'Not now', keep: 'Keep it',
   },
+  unclaim: {
+    ask: 'Withdraw the claim of {0}?',
+    now: 'It ends now: {0} of {1} turns are lost, the ground stays as it is, and the army is free to march or to claim again.',
+    doIt: 'Withdraw', cancel: 'Cancel',
+  },
   lower: {
     askMine: 'Lower the banner of {0} on your {1}?',
     askTheirs: 'Lower your banner on the {1} of {0}?',
