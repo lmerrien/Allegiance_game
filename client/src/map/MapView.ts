@@ -424,12 +424,20 @@ export class MapView {
     ctx.globalAlpha = 0.95; ctx.strokeStyle = hue(i); ctx.lineWidth = lw / s; ctx.lineJoin = 'round'; ctx.setLineDash(dash ? [6 / s, 4 / s] : []); ctx.stroke(sh.edge);
     ctx.restore();
   }
+  /** The shape of a claim under way. Its cells were fixed when it began: ground the claimer has won since (another army's claim finished) is left out, so the stripes cover only what is still to be won. */
+  private standingShape(cl: any, gw: number): Shape | null {
+    if (this.standing.has(cl.id)) return this.standing.get(cl.id) || null;
+    const mine = this.keys.indexOf(cl.forColor) + 1, land = this.land;
+    const cells: number[] = land && mine > 0 ? (cl.cells as number[]).filter((c) => land[c] !== mine) : cl.cells;
+    const sh = cells.length ? cellShape(cells, gw) : null;
+    this.standing.set(cl.id, sh as Shape); return sh;
+  }
   /** Zones réclamées: claims en cours (traits pointillés + pastilles de durée), claim ordonné ce tour. */
   private drawClaims() {
     if (!this.S) return;
     const ctx = this.ctx, s = this.view.s, me = this.keys.indexOf(this.opt.seat), gw = this.WD * 8;
     for (const cl of this.S.state.claims || []) {
-      let sh = this.standing.get(cl.id); if (!sh) { sh = cellShape(cl.cells, gw); this.standing.set(cl.id, sh); }
+      const sh = this.standingShape(cl, gw); if (!sh) continue;
       const i = this.keys.indexOf(cl.forColor);
       this.paintShape(sh, i, 0.16, 2.4, true, true);   // every realm's claim is drawn the same: all players must see who is claiming what
     }
@@ -445,7 +453,7 @@ export class MapView {
   /** Turns done out of turns needed (0/2, 1/2…): a small plaque on the striped land. */
   private drawClaimsLeft() {
     for (const cl of this.S?.state.claims || []) {
-      const sh = this.standing.get(cl.id); if (!sh) continue;
+      const sh = this.standingShape(cl, this.WD * 8); if (!sh) continue;
       const n = cl.takes?.length ? 3 : cl.targetIdx > 0 ? 2 : 1;
       this.drawClaimLeft(sh, this.keys.indexOf(cl.forColor), Math.min(n - 1, cl.turns || 0), n);
     }
