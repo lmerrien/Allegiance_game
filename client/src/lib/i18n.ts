@@ -153,7 +153,7 @@ export const en = {
   tips: {
     pick: 'Tap an army to select it. Drag it to order its march.',
     order: 'Drag the army to where it should march.',
-    cancel: 'To cancel the march, tap its cross or drag it back onto the army. Drag the cross to change the destination.',
+    cancel: 'To cancel the march, tap the chip with the red cross, tap the march's own cross, or drag it back onto the army. Drag the cross to change the destination.',
     deselect: 'To deselect, tap empty ground, or press and hold anywhere on the map.',
     banner: 'Choose a banner to support another realm.',
     stack: 'The number on a stack is every army standing there, yours and others\u2019. Tap it to pick the army on top (a1); press and hold to see them all (yours a1, a2\u2026, the others b1, c1\u2026) and tap one of yours to pick it. Dragging a picked army moves it alone; dragging an unpicked stack moves all of yours.',

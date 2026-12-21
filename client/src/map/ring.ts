@@ -107,6 +107,16 @@ export function drawLowerChip(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.restore();
 }
 
+/** Cancel the march ordered this turn: a dashed path ending in a red cross (the cross the order carries on the map). */
+export function drawCancelChip(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.beginPath(); ctx.arc(2, 3, CHIP_R, 0, 6.3); ctx.fill(); ctx.restore();
+  ctx.beginPath(); ctx.arc(0, 0, CHIP_R, 0, 6.3); ctx.fillStyle = PANEL; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
+  ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 2.6; ctx.setLineDash([3.2, 3.6]); ctx.beginPath(); ctx.moveTo(-12, 10); ctx.lineTo(2, -3); ctx.stroke(); ctx.setLineDash([]);
+  for (const [w, c] of [[5.2, INK], [3, '#B5392B']] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(3, -12); ctx.lineTo(12, -3); ctx.moveTo(3, -3); ctx.lineTo(12, -12); ctx.stroke(); }   // the cross
+  ctx.restore();
+}
+
 /** A folded letter closed by a red wax seal: a pledge in waiting. Drawn centred on (0,0), about 30 × 22. */
 export function drawLetter(ctx: CanvasRenderingContext2D, x: number, y: number, strong: boolean) {
   ctx.save(); ctx.translate(x, y);
