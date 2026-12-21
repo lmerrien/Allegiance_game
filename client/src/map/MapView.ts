@@ -1194,8 +1194,8 @@ export class MapView {
       drawChip(ctx, x, y, id, cs.look, crest);
       this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.tapChip(id, names) });
     });
-    const marching = foreign ? [] : focus.filter((n) => { const a = this.disc(n); return a && this.orders.some((q) => q.op === 'move' && q.army === n && Math.hypot(q.x - a.x / D, q.y - a.y / D) > 0.3); });
-    if (marching.length) {                              // a march is ordered this turn: a chip to take it back (the order's own cross does the same)
+    const marching = foreign ? [] : focus.filter((n) => { const a = this.disc(n), t = a && this.destination(n); return !!t && Math.hypot(t[0] - a.x / D, t[1] - a.y / D) > 0.3; });   // this turn's order or a march carried on from earlier turns
+    if (marching.length) {                              // a march stands (ordered now or carried on): a chip to take it back (the order's own cross does the same)
       const ang = (edge ? 115 : -35) * Math.PI / 180, x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, cx + R * Math.cos(ang))), y = Math.max(CHIP_R + 60, cy + R * Math.sin(ang));
       drawCancelChip(ctx, x, y);
       this.hits.push({ x, y, r: CHIP_R + 5, act: () => { for (const n of marching) this.cancelMove(n); this.pop = null; this.schedule(); } });
