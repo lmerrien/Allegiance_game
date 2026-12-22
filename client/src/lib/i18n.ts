@@ -109,8 +109,8 @@ export const en = {
     send: 'Seal and send', sending: 'Sealing…', needThird: 'Choose the realm', cancel: 'Cancel', failed: 'The offer did not leave: ',
     // the letter written for the player
     prop: 'I propose', pactText: { nap: 'a non-aggression pact', def: 'a defensive alliance', off: 'an offensive alliance against {0}' } as Record<string, string>,
-    passGive: 'right of passage through my land', passAsk: 'right of passage through your land',
-    neuGive: 'my neutrality toward {0}', neuAsk: 'your neutrality toward {0}',
+    giveText: { pass: 'right of passage through my land', neu: 'my neutrality toward {0}' } as Record<string, string>,
+    askText: { pass: 'right of passage through your land', neu: 'your neutrality toward {0}' } as Record<string, string>,
     offerIs: 'I offer {0}.', inReturn: 'In return I ask {0}.', iAsk: 'I ask {0}.', stands: 'This would stand until one of us ends it.', lastsText: 'This would last {0} turns.',
     holdsTurn: 'This offer holds only until the end of this turn.', holdsTill: 'This offer holds until the end of turn {0}.', lord: 'My lord of {0}, ',
     // reading one

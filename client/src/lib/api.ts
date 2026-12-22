@@ -15,7 +15,7 @@ export interface RaiseState { on: boolean; ok: boolean; why: string | null }
 export interface Notice { kind: 'lower' | 'pledge' | 'withdraw' | 'accept' | 'left'; turn: number; to: string; by: string; at: string; army?: string; banner?: string; owner?: string; title?: string }
 /** A private letter. `read` is only told to its recipient. */
 export interface Letter { id: number; from: string; to: string; title?: string; text: string; turn: number; at: string; read?: boolean; offer?: Offer }
-export type Pact = 'nap' | 'def' | 'off' | 'pass' | 'neu';
+export type Pact = keyof typeof import('../../../lib/pacts.json');   // the kinds of pact, shared with the server
 /** One side of an offer: the pacts it grants and, when money is open in the profile, écus once (ecu) or every turn (ept). */
 export interface Side { pacts: Pact[]; ecu?: number; ept?: number }
 /** The terms an offer letter carries. till = the last turn it can be accepted in; signed = set once accepted (the one event the game tracks). */

@@ -15,6 +15,7 @@ export default defineConfig({
   build: { outDir: here('../dist'), emptyOutDir: true, target: 'es2020' },
   server: {
     port: 5173,
+    fs: { allow: [here('..')] },           // lib/pacts.json is shared with the server
     proxy: { '/api': 'http://localhost:' + (process.env.API_PORT || 8080) },
   },
 });
