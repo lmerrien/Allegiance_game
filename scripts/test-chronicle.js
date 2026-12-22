@@ -45,6 +45,12 @@ assert(table.Hwicce['quiet turns before he lets it rest'] > table.Sussex['quiet 
   assert.deepEqual(step(minds, board('A', 5, home('A')), board('A', 6, out), [nap('A', 1)]), [{ id: 1, by: 'A' }]);
   step(minds, board('A', 6, out), board('A', 7, out, { claims: [claim(3, 2, 'A', 'U')] })); assert(!minds.A.wronged && /in answer to your own march/.test(minds.A.chronicle.at(-1).text));
 }
+{ // a pact holds through the turn the scroll shows as its last, and not one more; per-turn écus are still paid once for each turn agreed
+  const until = (end, turn) => { const minds = { A: {} }, raid = [army(1, 'U', 22, 20), ...home('A').slice(1)]; return step(minds, board('A', turn, raid), board('A', turn + 1, raid, { claims: [claim(7, 1, 'A', 'U')] }), [nap('A', 1, end)]).length; };
+  assert.deepEqual([until(6, 5), until(6, 6), until(6, 7)], [1, 1, 0]);
+  const kept = { A: {} }; step(kept, board('A', 5, home('A')), board('A', 6, home('A')), [nap('A', 1, 6)]); assert(!kept.A.chronicle.some((e) => /full term/.test(e.text)));
+  step(kept, board('A', 6, home('A')), board('A', 7, home('A')), [nap('A', 1, 6)]); assert(kept.A.chronicle.some((e) => /full term/.test(e.text)));
+}
 { // help, land that changes hands, a claim of his that fails
   const minds = { A: {} }, foe = [army(1, 'U', 25, 20), ...home('A').slice(1), army(5, 'B', 26, 20)];
   step(minds, board('A', 1, foe), board('A', 2, foe, { claims: [claim(4, 5, 'A', 'B')] }), [{ id: 9, a: 'U', b: 'A', give: { pacts: ['def'] }, ask: { pacts: ['def'] }, start: 0, end: null, broken: null }]);
