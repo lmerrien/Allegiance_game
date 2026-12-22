@@ -1,0 +1,64 @@
+// What the computer lords remember, and what it allows them (run: node scripts/test-chronicle.js). Small boards, no engine, no model.
+'use strict';
+const assert = require('assert'), chronicle = require('../lib/chronicle'), bots = require('../lib/bots');
+const D = 34, BW = 40, GW = BW * 8, keys = 'UABCE', NAMES = { U: 'Essex', A: 'Sussex', B: 'Wiltshire', C: 'Hwicce', E: 'Surrey' };
+const titles = {}; Object.keys(NAMES).forEach((k, i) => { titles[i + 1] = { rank: 0, holder: k, name: 'Baron of ' + NAMES[k] }; });
+// the left half is Essex (U), the right half the lord under test
+function land(lord, owner = (x, y) => (x < 20 ? 'U' : lord)) { const o = []; let cur = null, n = 0; for (let y = 0; y < GW; y++) for (let x = 0; x < GW; x++) { const v = keys.indexOf(owner(x / 8, y / 8)) + 1; if (v === cur) n++; else { if (n) o.push(cur, n); cur = v; n = 1; } } o.push(cur, n); return o; }
+const army = (id, o, x, y, flag) => ({ id, name: o + id, owner: o, flag: flag || null, x: x * D, y: y * D });
+const board = (lord, turnNo, discs, more = {}) => Object.assign({ turnNo, land: land(lord), claims: [], structures: [{ id: 1, kind: 'castle', owner: 'U', x: 8 * D, y: 20 * D }, { id: 2, kind: 'castle', owner: lord, x: 32 * D, y: 20 * D }], discs, led: { titles } }, more);
+const nap = (lord, start, end = null) => ({ id: start, a: 'U', b: lord, give: { pacts: ['nap'] }, ask: { pacts: ['nap'] }, start, end, broken: null });
+const step = (minds, before, after, agreements = []) => chronicle.record({ before, after, minds, guest: 'U', keys, BW, agreements });
+const claim = (id, armyId, on, by) => ({ id, armyId, targetIdx: keys.indexOf(on) + 1, forColor: by });
+const say = (minds, k, turn, ag = []) => chronicle.words(minds[k], NAMES[k], 'Essex', ag, k, 'U', turn);
+const home = (lord) => [army(1, 'U', 8, 20), army(2, 'U', 9, 21), army(3, lord, 32, 21), army(4, lord, 33, 20)];
+
+const table = {};
+for (const lord of ['A', 'B', 'C', 'E']) {
+  const minds = { [lord]: { plan: { stance: 'hold', target: '', friends: ['U'] } } }, m = minds[lord], ag = [nap(lord, 1)];
+  assert.deepEqual(step(minds, board(lord, 1, home(lord)), board(lord, 2, home(lord)), ag), []);
+  assert(m.trust > chronicle.NATURE[NAMES[lord]].base && !m.wronged, 'a pact builds trust');
+  // betrayal: an army on his land claims it, in spite of the pact
+  const raid = [army(1, 'U', 22, 20), army(2, 'U', 9, 21), ...home(lord).slice(2)];
+  const b = step(minds, board(lord, 2, raid), board(lord, 3, raid, { claims: [claim(7, 1, lord, 'U')] }), ag);
+  assert.deepEqual(b, [{ id: 1, by: 'U' }]); assert(m.wronged && m.wary && !m.plan.friends.includes('U'));
+  assert(/began to claim your land, in spite of your pact/.test(m.chronicle.at(-1).text)); ag[0].broken = 2;
+  const low = m.trust; assert(low < chronicle.FORGIVEN, NAMES[lord] + ' trusts at ' + low);
+  assert(/just cause against him since turn 2/.test(say(minds, lord, 3, ag))); if (lord === 'C') console.log('--- what Hwicce reads ---\n' + say(minds, lord, 3, ag) + '\n');
+  // then peace: how long he holds the grudge
+  let t = 3; while (m.wronged && t < 80) { step(minds, board(lord, t, home(lord)), board(lord, t + 1, home(lord)), ag); t++; }
+  assert(!m.wronged && m.chronicle.some((e) => /in spite of your pact/.test(e.text)), 'forgiven, not forgotten'); table[NAMES[lord]] = { 'trust after betrayal': low, 'quiet turns before he lets it rest': t - 3 };
+}
+console.table(table);
+assert(table.Hwicce['quiet turns before he lets it rest'] > table.Sussex['quiet turns before he lets it rest'] && table.Sussex['quiet turns before he lets it rest'] > table.Surrey['quiet turns before he lets it rest']);
+
+{ // an honest neighbour is never "wronged"; one army that only crosses earns a warning, two at the castle are an attack
+  const minds = { A: {} }, cross = [army(1, 'U', 24, 20), ...home('A').slice(1)];
+  step(minds, board('A', 1, home('A')), board('A', 2, cross)); assert(!minds.A.wronged && /on your land without your leave/.test(minds.A.chronicle[0].text));
+  const pass = { A: {} }; step(pass, board('A', 1, home('A')), board('A', 2, cross), [{ id: 9, a: 'U', b: 'A', give: { pacts: [] }, ask: { pacts: ['pass'] }, start: 0, end: null, broken: null }]); assert.equal(pass.A.chronicle.length, 0);
+  const near = [army(1, 'U', 29, 20), ...home('A').slice(1)]; step(minds, board('A', 2, cross), board('A', 3, near)); assert(!minds.A.wronged);
+  step(minds, board('A', 3, near), board('A', 4, near)); assert(minds.A.wronged && minds.A.wary, 'a second turn at the castle is a threat');
+  const p = { ...nap('A', 4) }; step(minds, board('A', 4, home('A')), board('A', 5, home('A')), [p]); assert(!minds.A.wronged && !minds.A.wary, 'a new pact ends the quarrel');
+}
+{ // he marched first: the answer is not a wrong; and breaking his own word is written down
+  const minds = { A: { plan: { stance: 'attack', target: 'U', friends: [] } } }, out = [army(1, 'U', 8, 20), army(2, 'U', 22, 21), army(3, 'A', 17, 20), army(4, 'A', 33, 20)];
+  assert.deepEqual(step(minds, board('A', 5, home('A')), board('A', 6, out), [nap('A', 1)]), [{ id: 1, by: 'A' }]);
+  step(minds, board('A', 6, out), board('A', 7, out, { claims: [claim(3, 2, 'A', 'U')] })); assert(!minds.A.wronged && /in answer to your own march/.test(minds.A.chronicle.at(-1).text));
+}
+{ // help, land that changes hands, a claim of his that fails
+  const minds = { A: {} }, foe = [army(1, 'U', 25, 20), ...home('A').slice(1), army(5, 'B', 26, 20)];
+  step(minds, board('A', 1, foe), board('A', 2, foe, { claims: [claim(4, 5, 'A', 'B')] }), [{ id: 9, a: 'U', b: 'A', give: { pacts: ['def'] }, ask: { pacts: ['def'] }, start: 0, end: null, broken: null }]);
+  assert(minds.A.chronicle.some((e) => /Wiltshire began to claim/.test(e.text)) && minds.A.chronicle.some((e) => /stood against your enemies/.test(e.text)) && minds.A.trust > 55);
+  const next = board('A', 3, foe); next.land = land('A', (x, y) => (x < 20 ? 'U' : x > 24 && x < 28 && y > 18 && y < 22 ? 'B' : 'A'));
+  step(minds, board('A', 2, foe, { claims: [claim(4, 5, 'A', 'B')] }), next); assert(minds.A.chronicle.some((e) => /Wiltshire gained 1\d square units/.test(e.text)), JSON.stringify(minds.A.chronicle));
+}
+{ // the armies: a pact no longer blinds a besieged lord, and he claims the guest's ground only with just cause
+  const go = (s, plan, mind) => bots.orders(s, { humans: ['U'], keys, BW, seed: 's', reserved: ['A'], plans: { A: plan }, minds: { A: mind }, random: () => 0.9 }).A || [];
+  const siege = board('A', 5, [army(1, 'U', 31, 20), army(2, 'U', 32, 21), army(3, 'A', 34, 20), army(4, 'A', 34, 22)]), friend = { stance: 'hold', target: '', friends: ['U'] };
+  assert.equal(go(siege, friend, {}).length, 0); assert.equal(go(siege, friend, { wary: true }).length, 2);
+  const inland = board('A', 5, [army(1, 'U', 5, 5), army(3, 'A', 17, 20), army(4, 'A', 32, 22)]), war = { stance: 'attack', target: 'U', friends: [] };
+  assert(!go(inland, war, {}).some((o) => o.op === 'claim')); assert(go(inland, war, { wronged: true }).some((o) => o.op === 'claim' && o.army === 'A3'));
+  const held = Object.assign({}, inland, { claims: [claim(8, 3, 'U', 'A')] }), opt = { humans: ['U'], keys, plans: { A: war } };
+  assert.deepEqual(bots.staleClaims(held, Object.assign({ minds: { A: { wronged: true } } }, opt)), []); assert.deepEqual(bots.staleClaims(held, Object.assign({ minds: { A: {} } }, opt)), [8]);
+}
+console.log('chronicle: all checks passed');
