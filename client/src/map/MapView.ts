@@ -845,7 +845,7 @@ export class MapView {
   /** Tap on the Raise chip: order an army here; tap again (gold) to cancel. Several buildings may each raise one. */
   private tapRaise(b: any) {
     const o = this.raiseOrder(b.id);
-    if (o) { this.orders = this.orders.filter((q) => q !== o); this.toast = null; this.changed(); return; }
+    if (o) { this.orders = this.orders.filter((q) => q !== o); this.toast = null; this.raiseAv = { key: '', st: null }; this.raiseAsked = ''; this.changed(); return; }   // ask the server afresh: the chip must be usable again
     const rl = this.raiseLook(b);
     if (rl.look !== 'ok') { if (rl.why) this.say(rl.why); return; }
     this.orders = [...this.orders, { op: 'raise', building: b.id }];
