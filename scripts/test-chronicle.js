@@ -24,7 +24,7 @@ for (const lord of ['A', 'B', 'C', 'E']) {
   assert.deepEqual(b, [{ id: 1, by: 'U' }]); assert(m.wronged && m.wary && !m.plan.friends.includes('U'));
   assert(/began to claim your land, in spite of your pact/.test(m.chronicle.at(-1).text)); ag[0].broken = 2;
   const low = m.trust; assert(low < chronicle.FORGIVEN, NAMES[lord] + ' trusts at ' + low);
-  assert(/just cause against him since turn 2/.test(say(minds, lord, 3, ag))); if (lord === 'C') console.log('--- what Hwicce reads ---\n' + say(minds, lord, 3, ag) + '\n');
+  assert(/just cause against him, for what he did yesterday/.test(say(minds, lord, 3, ag))); if (lord === 'C') console.log('--- what Hwicce reads ---\n' + say(minds, lord, 3, ag) + '\n');
   // then peace: how long he holds the grudge
   let t = 3; while (m.wronged && t < 80) { step(minds, board(lord, t, home(lord)), board(lord, t + 1, home(lord)), ag); t++; }
   assert(!m.wronged && m.chronicle.some((e) => /in spite of your pact/.test(e.text)), 'forgiven, not forgotten'); table[NAMES[lord]] = { 'trust after betrayal': low, 'quiet turns before he lets it rest': t - 3 };
@@ -56,15 +56,25 @@ assert(table.Hwicce['quiet turns before he lets it rest'] > table.Sussex['quiet 
   step(minds, board('A', 1, foe), board('A', 2, foe, { claims: [claim(4, 5, 'A', 'B')] }), [{ id: 9, a: 'U', b: 'A', give: { pacts: ['def'] }, ask: { pacts: ['def'] }, start: 0, end: null, broken: null }]);
   assert(minds.A.chronicle.some((e) => /Wiltshire began to claim/.test(e.text)) && minds.A.chronicle.some((e) => /stood against your enemies/.test(e.text)) && minds.A.trust > 55);
   const next = board('A', 3, foe); next.land = land('A', (x, y) => (x < 20 ? 'U' : x > 24 && x < 28 && y > 18 && y < 22 ? 'B' : 'A'));
-  step(minds, board('A', 2, foe, { claims: [claim(4, 5, 'A', 'B')] }), next); assert(minds.A.chronicle.some((e) => /Wiltshire gained 1\d square units/.test(e.text)), JSON.stringify(minds.A.chronicle));
+  step(minds, board('A', 2, foe, { claims: [claim(4, 5, 'A', 'B')] }), next); assert(minds.A.chronicle.some((e) => /Wiltshire gained a large part of your land|Wiltshire gained a good piece of your land/.test(e.text)), JSON.stringify(minds.A.chronicle));
 }
 { // the armies: a pact no longer blinds a besieged lord, and he claims the guest's ground only with just cause
   const go = (s, plan, mind) => bots.orders(s, { humans: ['U'], keys, BW, seed: 's', reserved: ['A'], plans: { A: plan }, minds: { A: mind }, random: () => 0.9 }).A || [];
   const siege = board('A', 5, [army(1, 'U', 31, 20), army(2, 'U', 32, 21), army(3, 'A', 34, 20), army(4, 'A', 34, 22)]), friend = { stance: 'hold', target: '', friends: ['U'] };
   assert.equal(go(siege, friend, {}).length, 0); assert.equal(go(siege, friend, { wary: true }).length, 2);
+  // a claim ordered this turn on his land: an army that can arrive meets it; one too far away does not; under a pact too
+  const claimer = (x) => board('A', 5, [army(1, 'U', x, 20), army(3, 'A', 26, 20), army(4, 'A', 33, 22)]), seen = (s, ordered) => (bots.orders(s, { humans: ['U'], keys, BW, seed: 's', reserved: ['A'], plans: { A: friend }, ordered, random: () => 0.9 }).A || []).filter((o) => o.op === 'move' && Math.abs(o.x - s.discs[0].x / D) < 0.1);
+  assert.equal(seen(claimer(23), []).length, 0); assert.deepEqual(seen(claimer(23), [{ army: 'U1', target: 2 }]).map((o) => o.army), ['A3']); assert.equal(seen(claimer(21), [{ army: 'U1', target: 2 }]).length, 0);
   const inland = board('A', 5, [army(1, 'U', 5, 5), army(3, 'A', 17, 20), army(4, 'A', 32, 22)]), war = { stance: 'attack', target: 'U', friends: [] };
   assert(!go(inland, war, {}).some((o) => o.op === 'claim')); assert(go(inland, war, { wronged: true }).some((o) => o.op === 'claim' && o.army === 'A3'));
   const held = Object.assign({}, inland, { claims: [claim(8, 3, 'U', 'A')] }), opt = { humans: ['U'], keys, plans: { A: war } };
   assert.deepEqual(bots.staleClaims(held, Object.assign({ minds: { A: { wronged: true } } }, opt)), []); assert.deepEqual(bots.staleClaims(held, Object.assign({ minds: { A: {} } }, opt)), [8]);
+}
+{ // the form of a letter: greeting and signature off (the game adds its own), the rest untouched
+  const { tidy, subject } = require('../lib/ai');
+  assert.equal(tidy('To the Baron of Essex, greetings from the Lord of Hwicce. You broke our pact. I will defend my castle. The Lord of Hwicce', 'Hwicce', 'Essex'), 'You broke our pact. I will defend my castle.');
+  assert.equal(tidy('Baron of Essex,\n\nYour men stand on my fields.\n\nThe Baron of Hwicce', 'Hwicce', 'Essex'), 'Your men stand on my fields.');
+  assert.equal(tidy('Leave my land, or answer to the Baron of Hwicce.', 'Hwicce', 'Essex'), 'Leave my land, or answer to the Baron of Hwicce.');
+  assert.equal(subject('To the Baron of Essex'), ''); assert.equal(subject('Your men on my fields'), 'Your men on my fields');
 }
 console.log('chronicle: all checks passed');
