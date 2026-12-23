@@ -65,6 +65,11 @@ assert(table.Hwicce['quiet turns before he lets it rest'] > table.Sussex['quiet 
   // a claim ordered this turn on his land: an army that can arrive meets it; one too far away does not; under a pact too
   const claimer = (x) => board('A', 5, [army(1, 'U', x, 20), army(3, 'A', 26, 20), army(4, 'A', 33, 22)]), seen = (s, ordered) => (bots.orders(s, { humans: ['U'], keys, BW, seed: 's', reserved: ['A'], plans: { A: friend }, ordered, random: () => 0.9 }).A || []).filter((o) => o.op === 'move' && Math.abs(o.x - s.discs[0].x / D) < 0.1);
   assert.equal(seen(claimer(23), []).length, 0); assert.deepEqual(seen(claimer(23), [{ army: 'U1', target: 2 }]).map((o) => o.army), ['A3']); assert.equal(seen(claimer(21), [{ army: 'U1', target: 2 }]).length, 0);
+  // intruders on his land, out of reach: enough armies close on the claim, too few stand together before the castle; nobody wanders off
+  const invaded = (n) => board('A', 5, [...Array(n)].map((_, i) => army(i + 1, 'U', 22 + i * 0.6, 20 + i)).concat([army(8, 'A', 32, 22), army(9, 'A', 34, 18)]), { claims: [claim(7, 1, 'A', 'U')] });
+  const few = go(invaded(4), { stance: 'hold', target: '', friends: [] }, { wary: true }), many = go(invaded(1), { stance: 'hold', target: '', friends: [] }, { wary: true });
+  assert(few.length === 2 && few.every((o) => o.op === 'move' && Math.hypot(o.x - 32, o.y - 20) < 2 && o.x < 32), JSON.stringify(few)); assert(many.length === 2 && many.every((o) => Math.abs(o.x - 22) < 0.5), JSON.stringify(many));
+  const crossing = Object.assign(invaded(1), { claims: [] }); assert(go(crossing, friend, { watch: true }).every((o) => o.x < 32 && o.x > 27), 'under a pact he keeps an eye on men who cross without leave');
   const inland = board('A', 5, [army(1, 'U', 5, 5), army(3, 'A', 17, 20), army(4, 'A', 32, 22)]), war = { stance: 'attack', target: 'U', friends: [] };
   assert(!go(inland, war, {}).some((o) => o.op === 'claim')); assert(go(inland, war, { wronged: true }).some((o) => o.op === 'claim' && o.army === 'A3'));
   const held = Object.assign({}, inland, { claims: [claim(8, 3, 'U', 'A')] }), opt = { humans: ['U'], keys, plans: { A: war } };
@@ -75,6 +80,7 @@ assert(table.Hwicce['quiet turns before he lets it rest'] > table.Sussex['quiet 
   assert.equal(tidy('To the Baron of Essex, greetings from the Lord of Hwicce. You broke our pact. I will defend my castle. The Lord of Hwicce', 'Hwicce', 'Essex'), 'You broke our pact. I will defend my castle.');
   assert.equal(tidy('Baron of Essex,\n\nYour men stand on my fields.\n\nThe Baron of Hwicce', 'Hwicce', 'Essex'), 'Your men stand on my fields.');
   assert.equal(tidy('Leave my land, or answer to the Baron of Hwicce.', 'Hwicce', 'Essex'), 'Leave my land, or answer to the Baron of Hwicce.');
+  assert.equal(tidy('My lord of Essex, your armies stand on my land.', 'Hwicce', 'Essex'), 'Your armies stand on my land.');
   assert.equal(subject('To the Baron of Essex'), ''); assert.equal(subject('Your men on my fields'), 'Your men on my fields');
 }
 console.log('chronicle: all checks passed');
