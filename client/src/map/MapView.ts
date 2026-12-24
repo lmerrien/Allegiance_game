@@ -17,7 +17,7 @@ import { layoutNames, drawNames, NAME_FONT, type Label } from './names';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail, Pledge, RaiseState } from '../lib/api';
 import { can } from '../lib/profile';
-import { drawCancelChip, drawUnclaimChip, drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, drawOfferChip, drawRaiseChip, drawRaiseMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawCancelChip, drawCancelRaiseChip, drawUnclaimChip, drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, drawOfferChip, drawRaiseChip, drawRaiseMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -791,7 +791,7 @@ export class MapView {
     if (bsel.owner === me && can('raise') && !this.offering && !this.reading) {      // my garrison or castle: the Raise chip (an order), at the lower right (upper left near the screen's left edge)
       const R = Math.max(54, 0.75 * s + CHIP_R + 12), ang = (bx < 84 ? 112 : 22) * Math.PI / 180;
       const x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, bx + R * Math.cos(ang))), y = Math.max(CHIP_R + 60, Math.min(this.ch - CHIP_R - 4, by + R * Math.sin(ang)));
-      drawRaiseChip(ctx, x, y, this.raiseLook(bsel).look);
+      if (this.raiseOrder(bsel.id)) drawCancelRaiseChip(ctx, x, y); else drawRaiseChip(ctx, x, y, this.raiseLook(bsel).look);   // an army is ordered here: the chip turns square and takes the order back
       this.hits.push({ x, y, r: CHIP_R + 7, act: () => this.tapRaise(bsel) });
       if (this.toast && !this.sel.size) {                                           // the ring draws the toast when an army is selected; otherwise it is drawn here
         if (performance.now() > this.toast.until) this.toast = null; else this.drawToast(this.toast.text, bx, Math.max(60, by - Math.max(22, 0.9 * s) - 60));
@@ -845,7 +845,7 @@ export class MapView {
   /** Tap on the Raise chip: order an army here; tap again (gold) to cancel. Several buildings may each raise one. */
   private tapRaise(b: any) {
     const o = this.raiseOrder(b.id);
-    if (o) { this.orders = this.orders.filter((q) => q !== o); this.toast = null; this.changed(); return; }
+    if (o) { this.orders = this.orders.filter((q) => q !== o); this.toast = null; this.raiseAv = { key: '', st: null }; this.raiseAsked = ''; this.changed(); return; }   // ask the server afresh: the chip must be usable again
     const rl = this.raiseLook(b);
     if (rl.look !== 'ok') { if (rl.why) this.say(rl.why); return; }
     this.orders = [...this.orders, { op: 'raise', building: b.id }];

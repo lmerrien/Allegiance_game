@@ -11,6 +11,7 @@
   import { currentLayout, saveLayout, type Layout } from '../lib/device';
   import { profile } from '../lib/profile';
   import { saveFree } from '../lib/free';
+  import { resetTips } from '../lib/tips';
   const test = profile().splash === 'test';
 
   let { onEnter }: { onEnter: (seat: string, token: string, layout: Layout, g?: string, resume?: boolean) => void } = $props();
@@ -46,7 +47,7 @@
     if (busy) return;
     busy = true; error = '';
     try {
-      const s = await api.free.create(); saveFree(s);
+      const s = await api.free.create(); saveFree(s); resetTips();     // a new game shows the first tips again (goal, then selecting and marching)
       leaving = true;
       setTimeout(() => onEnter(s.seat, s.token, 'phone', s.g), 650);
     } catch (e: any) { error = t.splash.demoDown + (e?.message || e); busy = false; }

@@ -95,6 +95,16 @@ export function drawRaiseChip(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.restore();
 }
 
+/** Cancel the army to be raised, in the Raise chip's place: the same chip made square (it takes the order back at once), the Raise glyph struck through by one red line. */
+export function drawCancelRaiseChip(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.translate(2, 3); sq(ctx); ctx.fill(); ctx.restore();
+  sq(ctx); ctx.fillStyle = PANEL; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
+  raiseGlyph(ctx);
+  ctx.lineCap = 'round'; ctx.strokeStyle = '#B8321F'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(-11, 11); ctx.lineTo(11, -11); ctx.stroke();
+  ctx.restore();
+}
+
 /** The lowering act, in the Banner chip's place: the same chip made square (an act, not an order), the hanging banner
  *  with the crest of the banner the army flies now, struck through in red. Tapping it asks for a written confirmation. */
 export function drawLowerChip(ctx: CanvasRenderingContext2D, x: number, y: number, crest: string) {
