@@ -34,7 +34,7 @@ assert(table.Hwicce['quiet turns before he lets it rest'] > table.Sussex['quiet 
 
 { // an honest neighbour is never "wronged"; one army that only crosses earns a warning, two at the castle are an attack
   const minds = { A: {} }, cross = [army(1, 'U', 24, 20), ...home('A').slice(1)];
-  step(minds, board('A', 1, home('A')), board('A', 2, cross)); assert(!minds.A.wronged && /on your land without your leave/.test(minds.A.chronicle[0].text));
+  step(minds, board('A', 1, home('A')), board('A', 2, cross)); assert(!minds.A.wronged && /sent an army onto your land without your leave/.test(minds.A.chronicle[0].text));
   const pass = { A: {} }; step(pass, board('A', 1, home('A')), board('A', 2, cross), [{ id: 9, a: 'U', b: 'A', give: { pacts: [] }, ask: { pacts: ['pass'] }, start: 0, end: null, broken: null }]); assert.equal(pass.A.chronicle.length, 0);
   const near = [army(1, 'U', 29, 20), ...home('A').slice(1)]; step(minds, board('A', 2, cross), board('A', 3, near)); assert(!minds.A.wronged);
   step(minds, board('A', 3, near), board('A', 4, near)); assert(minds.A.wronged && minds.A.wary, 'a second turn at the castle is a threat');
@@ -74,6 +74,20 @@ assert(table.Hwicce['quiet turns before he lets it rest'] > table.Sussex['quiet 
   assert(!go(inland, war, {}).some((o) => o.op === 'claim')); assert(go(inland, war, { wronged: true }).some((o) => o.op === 'claim' && o.army === 'A3'));
   const held = Object.assign({}, inland, { claims: [claim(8, 3, 'U', 'A')] }), opt = { humans: ['U'], keys, plans: { A: war } };
   assert.deepEqual(bots.staleClaims(held, Object.assign({ minds: { A: { wronged: true } } }, opt)), []); assert.deepEqual(bots.staleClaims(held, Object.assign({ minds: { A: {} } }, opt)), [8]);
+}
+{ // now and before: the report follows the board, the memory stays; and he notes when the men have left
+  const { report } = require('../lib/situation'), now = (st, realm = 'A', ally = null) => report(st, { realm, guest: 'U', keys, ally }).join('\n');
+  const minds = { A: {} }, quiet = board('A', 5, home('A')), close = board('A', 6, [army(1, 'U', 29, 20), ...home('A').slice(1)]), left = board('A', 7, home('A'));
+  step(minds, quiet, close); assert(/one army close to your castle/.test(now(close))); assert(/came close to your castle/.test(minds.A.chronicle.at(-1).text));
+  step(minds, close, left); assert(/withdrew his men/.test(minds.A.chronicle.at(-1).text)); assert(/No army of the Baron of Essex is on your land or close to your castle/.test(now(left)) && !/close to your castle\./.test(now(left).split('\n').slice(1).join('\n')));
+  assert(minds.A.chronicle.every((e) => !/\b(stands|has|threatens|waits)\b/.test(e.text)), 'memories are in the past tense');
+  // he takes the ground he stands on: that is no withdrawal
+  const on = [army(1, 'U', 22, 20), ...home('A').slice(1)], m2 = { A: {} }, won = board('A', 7, on); won.land = land('A', (x) => (x < 24 ? 'U' : 'A'));
+  step(m2, board('A', 5, on), board('A', 6, on, { claims: [claim(7, 1, 'A', 'U')] })); assert(/claiming a piece of your land/.test(now(board('A', 6, on, { claims: [claim(7, 1, 'A', 'U')] })))); step(m2, board('A', 6, on, { claims: [claim(7, 1, 'A', 'U')] }), won); assert(!m2.A.chronicle.some((e) => /withdrew/.test(e.text)));
+  // lent armies are counted by the banner they fly, and named
+  const mixed = board('A', 8, [army(1, 'U', 8, 20), army(5, 'B', 24, 20, 'U'), army(6, 'C', 26, 22, 'A'), army(3, 'A', 32, 21), army(4, 'A', 12, 20)]), t = now(mixed, 'A', 'C');
+  assert(/one army on your land/.test(t) && /two armies in all, one of them lent/i.test(t) && /One army of Hwicce fights under your banner/.test(t) && /one army near your castle, one army on the land of the Baron of Essex/.test(t), t); const parts = now(board('A', 8, [army(1, 'U', 8, 20), army(2, 'A', 32, 21), army(3, 'A', 22, 38), army(4, 'A', 19, 20), army(5, 'A', 33, 20, 'U')]), 'A');
+  assert(/You have four armies: one army near your castle, one army further out on your side of the border, one army on the land of the Baron of Essex, one army under the banner of the Baron of Essex\./.test(parts), parts); console.log('--- how things stand ---\n' + t + '\n');
 }
 { // the form of a letter: greeting and signature off (the game adds its own), the rest untouched
   const { tidy, subject } = require('../lib/ai');
