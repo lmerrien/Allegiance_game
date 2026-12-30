@@ -12,7 +12,7 @@ export interface OrderState { on: boolean; ok: boolean; why: string | null }
 export interface Avail { banner: OrderState; claim: OrderState; build: OrderState; disband: OrderState; buildKinds?: string[]; moving: boolean; flag: string | null }
 /** May this building raise an army now (engine `availRaise`)? on = one is ordered here this turn; ok = may be ordered (or cancelled, when on); why = reason when not. */
 export interface RaiseState { on: boolean; ok: boolean; why: string | null }
-export interface Notice { kind: 'lower' | 'pledge' | 'withdraw' | 'accept' | 'left'; turn: number; to: string; by: string; at: string; army?: string; banner?: string; owner?: string; title?: string }
+export interface Notice { kind: 'terms' | 'revoke' | 'levy' | 'unlevy' | 'release' | 'renounce' | 'detach' | 'lower' | 'pledge' | 'withdraw' | 'accept' | 'left'; turn: number; to: string; by: string; at: string; army?: string; banner?: string; owner?: string; title?: string }
 /** A private letter. `read` is only told to its recipient. */
 export interface Letter { id: number; from: string; to: string; title?: string; text: string; turn: number; at: string; read?: boolean; offer?: Offer }
 export type Pact = 'nap' | 'def' | 'off' | 'pass' | 'neu';
@@ -21,9 +21,14 @@ export interface Side { pacts: Pact[]; ecu?: number; ept?: number }
 /** The terms an offer letter carries. till = the last turn it can be accepted in; signed = set once accepted (the one event the game tracks). */
 export interface Offer { give: Side; ask: Side; third: string | null; turns: number | null; valid: number; till?: number; signed?: { turn: number; agreement: number } | null }
 export interface Agreement { id: number; letter: number; a: string; b: string; give: Side; ask: Side; third: string | null; start: number; end: number | null; broken: number | null }
+/** A vassal contract (server: lib/contracts.js): vassal title `tid` bound to the title `liege`. c = tribute in crowns, a = armies of the levy; next = amended terms and the turn they start. levied / designated = army names. */
+export interface Contract { tid: string; liege: string; vassal: string; lord: string; c: number; a: number; next: { c: number; a: number; from: number; on?: number } | null; levied: string[]; designated: string[] }
+/** next = the designated armies the coming opening hands to this seat: it may already write their orders. */
+export interface Contracts { contracts: Contract[]; next: string[] }
+export type ContractAct = { act: 'terms'; title: string; c: number; a: number } | { act: 'revoke' | 'renounce' | 'detach'; title: string } | { act: 'levy'; army: string; title?: string } | { act: 'unlevy' | 'release'; army: string };
 export interface Pledge { id: number; from: string; to: string; tid: string }
 /** What this deployment shows and allows (server: lib/profiles.js). */
-export type Feature = 'banner' | 'claim' | 'build' | 'disband' | 'lower' | 'pledge' | 'letters' | 'agreements' | 'agreementMoney' | 'raise';
+export type Feature = 'banner' | 'claim' | 'build' | 'disband' | 'lower' | 'pledge' | 'letters' | 'agreements' | 'agreementMoney' | 'raise' | 'contracts';
 export type PropLook = 'on' | 'grey' | 'hidden';
 export interface Profile {
   name: 'demo' | 'test' | 'game'; label: string | null; splash: 'demo' | 'test' | null; zoom: boolean; cinematic?: boolean; tips: boolean; restart: boolean; endButton?: boolean;
@@ -36,8 +41,8 @@ export interface GameState { turn: number; deadline: string | null; report: stri
 export interface Treasury {
   turn: number; held: number; chest: number; spent: { op: string; kind: string | null; army: string | null; cost: number }[];
   provinces: { name: string; land: number; income: number }[]; buildings: { name: string; kind: string; upkeep: number; building?: boolean }[];
-  last?: { turn: number; income: number; upkeep: number; paid: { other: string; out: boolean; due: number; paid: number }[] } | null;   // the last close
-  deals?: { id: number; other: string; out: boolean; amount: number }[];   // écus agreed with another realm, settled at the close
+  last?: { turn: number; income: number; upkeep: number; paid: { tribute?: boolean; other: string; out: boolean; due: number; paid: number }[] } | null;   // the last close
+  deals?: { id: number | string; tribute?: boolean; other: string; out: boolean; amount: number }[];   // écus agreed with another realm, settled at the close
   joining: { name: string; land: number; income: number }[];   // ground that joins a province when the turn runs
   income: number; upkeep: number; armies: number; raising: number; leaving: number; armyUpkeep: number; nextArmy: number;
 }
@@ -86,6 +91,8 @@ export const api = {
   pledges: (seat: string, token: string) => call<{ turn: number; pledges: Pledge[] }>('pledges' + qs({ seat, token })),
   pledgeAct: (seat: string, token: string, data: { act: 'pledge'; title: string; to: string } | { act: 'withdraw'; id: number } | { act: 'accept'; id: number; target: string }) =>
     post<{ ok: boolean; pledges: Pledge[] }>('act', { seat, token, ...data }, false),
+  contracts: (seat: string, token: string) => call<Contracts>('contracts' + qs({ seat, token })),
+  contractAct: (seat: string, token: string, data: ContractAct) => post<Contracts & { ok: boolean }>('act', { seat, token, ...data }, false),
   letters: (seat: string, token: string) => call<{ letters: Letter[] }>('letters' + qs({ seat, token })),
   sendLetter: (seat: string, token: string, to: string, title: string, text: string, offer?: Offer) => post<{ ok: boolean; letters: Letter[] }>('letters', { seat, token, to, title, text, offer }, false),
   improveLetter: (seat: string, token: string, text: string, toName: string, fromName: string, re?: number, forOffer?: boolean) => post<{ text: string }>('letters/improve', { seat, token, text, toName, fromName, re, forOffer }, false),

@@ -760,13 +760,13 @@ function enemyTouching(d){
   return null;
 }
 function ownGarrisonUnder(d){
-  for(var i=0;i<structures.length;i++){ var s=structures[i]; if(s.owner===d.owner && s.kind==='garrison' && insideBuilding(d,s)) return s; }
+  for(var i=0;i<structures.length;i++){ var s=structures[i]; if(s.owner===(d.levy||d.owner) && s.kind==='garrison' && insideBuilding(d,s)) return s; }
   return null;
 }
 function buildCheck(d,kind){
   function no(why){ return {ok:false, why:why}; }
   if(!d || !d.alive) return no(null);
-  var spec=BUILD[kind], P=LED.players[d.owner], st=null;
+  var spec=BUILD[kind], P=LED.players[d.levy||d.owner], st=null;   // a levied army builds for the liege who commands it: his land, his chest
   if(claimOf(d)) return no('This army is holding a claim. Withdraw it first.');
   if(buildOf(d)) return no('This army is already building.');
   if(d.flag || d.flagOrder!=null) return no('An army builds under its own banner. Lower its banner first.');
@@ -776,7 +776,7 @@ function buildCheck(d,kind){
     if(!st) return no('Stand inside one of your garrisons to raise walls on it.');
     if(builds.some(function(b){ return b.structId===st.id; })) return no('Walls are already going up on this garrison.');
   } else {
-    var own=colIdx(d.owner), cells=footprintCells(kind,d.x,d.y), pv={}, i;
+    var own=colIdx(d.levy||d.owner), cells=footprintCells(kind,d.x,d.y), pv={}, i;
     for(i=0;i<cells.length;i++){ if(land[cells[i]]!==own) return no('The whole footprint must lie on your own land.'); pv[prov[cells[i]]]=1; }
     if(Object.keys(pv).length>1) return no('The footprint would straddle two provinces. Move so it lies inside one.');
     for(i=0;i<structures.length;i++){ var dd=Math.hypot(structures[i].x-d.x, structures[i].y-d.y);
@@ -790,10 +790,10 @@ function buildCheck(d,kind){
 function issueBuild(d,kind){
   var ck=buildCheck(d,kind);
   if(!ck.ok){ buildMsg(ck.why||'Cannot build here.',true); return false; }
-  var spec=BUILD[kind], P=LED.players[d.owner];
+  var spec=BUILD[kind], P=LED.players[d.levy||d.owner];
   P.treasury=round1(P.treasury-spec.cost);                 // one-off costs are taken when the order is given
   d.goto=null; d.ax=0; d.ay=0; d.ord=0;
-  builds.push({id:buildSeq++, armyId:d.id, owner:d.owner, kind:kind, x:d.x, y:d.y, turns:0, need:spec.turns, cost:spec.cost, structId:ck.st?ck.st.id:null});
+  builds.push({id:buildSeq++, armyId:d.id, owner:d.levy||d.owner, kind:kind, x:d.x, y:d.y, turns:0, need:spec.turns, cost:spec.cost, structId:ck.st?ck.st.id:null});
   buildMsg(kind==='walls' ? 'Walls ordered. Hold still and out of contact for '+spec.turns+' turns.' : 'Building ordered. Hold still and out of contact for '+spec.turns+' turns.', false);
   markTerr(); draw();
   return true;
@@ -3502,7 +3502,7 @@ function dumpGame(){
   var rle=function(a){ var out=[], cur=a[0], n=0; for(var i=0;i<a.length;i++){ if(a[i]===cur) n++; else { out.push(cur,n); cur=a[i]; n=1; } } out.push(cur,n); return out; };
   return {turnNo:turnNo, nextId:nextId, structSeq:structSeq, claimSeq:claimSeq, buildSeq:buildSeq, foundSeq:foundSeq, destroys:destroys.slice(), founds:founds.map(function(f){ return {id:f.id,structId:f.structId,owner:f.owner,name:f.name,cells:Array.from(f.cells)}; }), raiseSeq:raiseSeq, raises:raises.map(function(r){ return {id:r.id,structId:r.structId,owner:r.owner,cost:r.cost}; }), builds:builds.map(function(b){ return {id:b.id,armyId:b.armyId,owner:b.owner,kind:b.kind,x:b.x,y:b.y,turns:b.turns,need:b.need,cost:b.cost,structId:b.structId}; }), land:rle(land), prov:rle(prov),
     structures:JSON.parse(JSON.stringify(structures)),
-    discs:discs.filter(function(a){return a.alive;}).map(function(a){ return {id:a.id,name:a.name,owner:a.owner,flag:a.flag,x:a.x,y:a.y,fx:a.fx,fy:a.fy,goto:a.goto||null,flagOrder:a.flagOrder||null,disband:!!a.disband,acq:a.acq||0,levy:a.levy||null,levyReq:a.levyReq||null}; }),
+    discs:discs.filter(function(a){return a.alive;}).map(function(a){ return {id:a.id,name:a.name,owner:a.owner,flag:a.flag,x:a.x,y:a.y,fx:a.fx,fy:a.fy,goto:a.goto||null,flagOrder:a.flagOrder||null,disband:!!a.disband,acq:a.acq||0,levy:a.levy||null,levyReq:a.levyReq||null,levyT:a.levyT||null,levyO:a.levyO||0}; }),
     claims:claims.map(function(cl){ return {id:cl.id, armyId:cl.armyId, forColor:cl.forColor, targetIdx:cl.targetIdx,
       cells:Array.from(cl.cells), turns:cl.turns, ax:cl.ax, ay:cl.ay, takes:cl.takes}; }),
     led:JSON.parse(JSON.stringify(LED)), reports:REPORTS};
@@ -3512,7 +3512,7 @@ function loadGame(o){
   var k=0, i, j; for(i=0;i<o.land.length;i+=2) for(j=0;j<o.land[i+1];j++) land[k++]=o.land[i];
   k=0; for(i=0;i<o.prov.length;i+=2) for(j=0;j<o.prov[i+1];j++) prov[k++]=o.prov[i];
   structures=JSON.parse(JSON.stringify(o.structures));
-  discs=o.discs.map(function(a){ return {id:a.id,name:a.name,owner:a.owner,flag:a.flag||null,x:a.x,y:a.y,fx:a.fx,fy:a.fy,ax:0,ay:0,ord:0,alive:true,goto:a.goto||null,flagOrder:a.flagOrder||null,disband:!!a.disband,acq:a.acq||0,levy:a.levy||null,levyReq:a.levyReq||null}; });
+  discs=o.discs.map(function(a){ return {id:a.id,name:a.name,owner:a.owner,flag:a.flag||null,x:a.x,y:a.y,fx:a.fx,fy:a.fy,ax:0,ay:0,ord:0,alive:true,goto:a.goto||null,flagOrder:a.flagOrder||null,disband:!!a.disband,acq:a.acq||0,levy:a.levy||null,levyReq:a.levyReq||null,levyT:a.levyT||null,levyO:a.levyO||0}; });
   discs.forEach(applyGoto);
   claims=o.claims.map(function(cl){ var c=new Set(cl.cells); cl.cells=c; cl.outline=cellOutline(c); return cl; });
   LED=JSON.parse(JSON.stringify(o.led)); REPORTS=(o.reports||[]).slice(); ensureNames();

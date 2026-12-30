@@ -22,6 +22,7 @@
   const num = (v: number) => String(Math.round(v * 10) / 10);
   const fill = (s: string, v: string | number) => s.replace('{0}', String(v));
   const due = $derived(a ? a.chest + a.income + a.joining.reduce((s, p) => s + p.income, 0) - a.upkeep + (a.deals ?? []).reduce((s, d) => s + (d.out ? -d.amount : d.amount), 0) : 0);   // all settled at the end of the turn
+  const tributes = $derived((a?.deals ?? []).filter((d) => d.tribute)), agreed = $derived((a?.deals ?? []).filter((d) => !d.tribute));
   const after = $derived(Math.max(0, due));
   const short = $derived(due < 0);
   const net = $derived(a ? after - a.held : 0);
@@ -49,7 +50,7 @@
     <h2>{t.lastTurn}</h2>
     <div class="line"><span>{t.lastIncome}</span><b class="plus">+{num(a.last.income)}</b></div>
     {#each a.last.paid as d}
-      <div class="line"><span>{d.out ? fill(t.paidTo, rn(d.other)) : fill(t.paidBy, rn(d.other))}{#if d.paid < d.due} <small>{fill(t.unpaid, num(d.due))}</small>{/if}</span><b class={d.out ? 'minus' : 'plus'}>{d.out ? '−' : '+'}{num(d.paid)}</b></div>
+      <div class="line"><span>{d.tribute ? fill(d.out ? t.tributeTo : t.tributeBy, rn(d.other)) : d.out ? fill(t.paidTo, rn(d.other)) : fill(t.paidBy, rn(d.other))}{#if d.paid < d.due} <small>{fill(t.unpaid, num(d.due))}</small>{/if}</span><b class={d.out ? 'minus' : 'plus'}>{d.out ? '−' : '+'}{num(d.paid)}</b></div>
     {/each}
     <div class="line"><span>{t.lastUpkeep}</span><b class="minus">−{num(a.last.upkeep)}</b></div>
   {/if}
@@ -74,9 +75,15 @@
     <div class="line"><span>{p.name} <small>+{Math.round(p.land)} d² {t.joining}</small></span><b class="plus">+{num(p.income)}</b></div>
   {/each}
 
-  {#if a.deals?.length}
+  {#if tributes.length}
+    <h3>{t.tribute}</h3>
+    {#each tributes as d}
+      <div class="line"><span>{fill(d.out ? t.tributeTo : t.tributeBy, rn(d.other))}</span><b class={d.out ? 'minus' : 'plus'}>{d.out ? '−' : '+'}{num(d.amount)}</b></div>
+    {/each}
+  {/if}
+  {#if agreed.length}
     <h3>{t.agreed}</h3>
-    {#each a.deals as d}
+    {#each agreed as d}
       <div class="line"><span>{d.out ? fill(t.paidTo, rn(d.other)) : fill(t.paidBy, rn(d.other))}</span><b class={d.out ? 'minus' : 'plus'}>{d.out ? '−' : '+'}{num(d.amount)}</b></div>
     {/each}
   {/if}

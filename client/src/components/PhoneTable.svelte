@@ -9,10 +9,11 @@
   import { guideCard, guideLocks, type GuideIn } from '../lib/guide';
   import LettersDoc, { type LetterView } from './LettersDoc.svelte';
   import OfferDoc from './OfferDoc.svelte';
+  import VassalBook from './VassalBook.svelte';
   import AgreementsDoc from './AgreementsDoc.svelte';
   import { acceptLines } from '../lib/offer';
   import { formalize } from '../lib/formal';
-  import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter, type Agreement, type Offer } from '../lib/api';
+  import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter, type Agreement, type Offer, type Contracts } from '../lib/api';
   import { MapView, hue, hueDeg, type Ask } from '../map/MapView';
   import { t as T, domain } from '../lib/i18n';
   import { realmName, nameReportLine } from '../lib/names';
@@ -113,6 +114,32 @@
   // Notices of acts done by another realm are not shown for now (9 Dec): they are only used to refresh the board.
   let notices = $state<Notice[]>([]);
   let pledges = $state<Pledge[]>([]);
+  // Vassal contracts (the Vassals book) and their levies (on the map). The book wears a chip when a liege has written new terms, or when a contract I was the liege of has ended.
+  let ct = $state<Contracts>({ contracts: [], next: [] });
+  let strip = $state<{ tid: string; place: string; n: number; of: number } | null>(null);
+  const bookKey = `allegiance.contracts.seen.${seat}`;
+  let bookSeen = $state<Record<string, string>>((() => { try { return JSON.parse(localStorage.getItem(bookKey) || '{}'); } catch { return {}; } })());
+  let ctReady = $state(false);
+  const sigOf = (c: Contracts['contracts'][number]) => (c.lord === seat ? 'L|' + (S?.state?.led?.titles?.[c.tid]?.name ?? '') : `V|${c.lord}|${c.next ? c.next.c + ',' + c.next.a : c.c + ',' + c.a}`);
+  const bookNews = $derived(ct.contracts.filter((c) => c.lord !== seat && sigOf(c) !== bookSeen[c.tid] && !(sigOf(c).endsWith('|0,0') && !bookSeen[c.tid])).length);
+  const endedNow = $derived(ctReady ? Object.keys(bookSeen).filter((k) => bookSeen[k].startsWith('L|') && !ct.contracts.some((c) => c.tid === k && c.lord === seat)).map((k) => bookSeen[k].slice(2)) : []);
+  let ended = $state<string[]>([]);                 // what the open book says has ended (kept until it is closed)
+  function keepBook() {
+    bookSeen = Object.fromEntries(ct.contracts.map((c) => [c.tid, sigOf(c)]));
+    try { localStorage.setItem(bookKey, JSON.stringify(bookSeen)); } catch { /* storage unavailable */ }
+  }
+  $effect(() => { if (sheet === 'book' && ctReady) { if (endedNow.length && !selfEnded) ended = endedNow; selfEnded = false; if (JSON.stringify(Object.fromEntries(ct.contracts.map((c) => [c.tid, sigOf(c)]))) !== JSON.stringify(bookSeen)) keepBook(); } else if (sheet !== 'book' && ended.length) ended = []; });
+  let selfEnded = false;                            // I dissolved it myself: no need to be told
+  // the liege's side is noted without opening the book, so that a renunciation is noticed later
+  $effect(() => { if (ctReady && ct.contracts.some((c) => c.lord === seat && !bookSeen[c.tid])) { bookSeen = { ...bookSeen, ...Object.fromEntries(ct.contracts.filter((c) => c.lord === seat).map((c) => [c.tid, sigOf(c)])) }; try { localStorage.setItem(bookKey, JSON.stringify(bookSeen)); } catch { /* storage unavailable */ } } });
+  function keepContracts(c: Contracts) { ct = c; ctReady = true; map?.setContracts(c); }
+  const loadContracts = async () => { if (!can('contracts') || map?.acting) return; try { const c = await api.contracts(seat, token); if (!map?.acting) keepContracts(c); } catch { /* offline: next time */ } };
+  function bookActed(c: Contracts, links: boolean) { if (links) selfEnded = true; keepContracts(c); if (links) void load(false); }
+  function bookLevy(tid: string) {
+    sheet = null; open = false;
+    if (!map?.startLevy(tid)) { status = fill(t.levy.noArmy, domain(S?.state.led.titles[tid]?.name ?? '')); setTimeout(() => (status = ''), 4000); }
+  }
+  const news = $derived(can('contracts') ? bookNews + (sheet === 'book' ? 0 : endedNow.length) : 0);
   function keepPledges(list: Pledge[]) { pledges = list; map?.setPledges(list); }
   const rn = (k: string | null | undefined) => realmName(S?.state, k);   // a realm by its name, never its letter
   const fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((acc, x, i) => acc.replaceAll(`{${i}}`, String(x)), s);
@@ -135,6 +162,10 @@
         ? { title: fill(L.askMine, rn(ask.banner), who), lines: [fill(L.nowMine, rn(ask.banner))], yes: L.doLower, no: L.cancel }
         : { title: fill(L.askTheirs, rn(ask.owner), who), lines: [fill(L.nowTheirs, rn(ask.owner))], yes: L.doLower, no: L.cancel };
     }
+    if (ask.kind === 'release') {
+      const L = t.levy, many = ask.names.length > 1;
+      return { title: fill(many ? L.askN : L.ask, ask.place, ask.names.length), lines: [fill(many ? L.nowN : L.now, ask.place), ...(ask.owed ? [fill(L.owed, ask.owed)] : [])], yes: L.doIt, no: L.cancel };
+    }
     const p = t.pledge;
     if (ask.kind === 'pledge') return { title: fill(p.askPledge, domain(ask.name), rn(ask.to)), yes: p.doPledge, no: p.cancel, lines: [fill(p.withIt, ask.provinces, rn(ask.to)),
       ...(ask.leaves ? [fill(p.willLeave, rn(ask.leaves))] : []), ...(ask.ownLiege ? [fill(p.leavesOwn, domain(ask.ownLiege))] : [])] };
@@ -146,12 +177,13 @@
   function confirmAsk() {
     if (!ask || sending) return;
     if (ask.kind === 'lower') { const a = ask; ask = null; map?.lower(a.names); return; }
+    if (ask.kind === 'release') { const a = ask; ask = null; void map?.release(a.names); return; }
     if (ask.kind === 'unclaim') { const a = ask; ask = null; void map?.unclaim(a.names); return; }   // closes at once; the act is shown before the server answers
     void sendPledgeAct(ask);
   }
   /** The card closes at once and the board shows the act straight away (chip, letter, cord); the server's answer then replaces
    *  the pledge list. If the server refuses, the list goes back as it was and the reason is shown. */
-  async function sendPledgeAct(a: Exclude<Ask, { kind: 'lower' }>) {
+  async function sendPledgeAct(a: Exclude<Ask, { kind: 'lower' | 'release' | 'unclaim' }>) {
     const before = pledges;
     sending = true; navigator.vibrate?.(30); dropAsk(); status = '';
     keepPledges(a.kind === 'pledge' ? [...before, { id: -1, from: seat, to: a.to, tid: a.title }] : before.filter((q) => q.id !== a.id));
@@ -159,7 +191,7 @@
       const r = await api.pledgeAct(seat, token, a.kind === 'pledge' ? { act: 'pledge', title: a.title, to: a.to }
         : a.kind === 'accept' ? { act: 'accept', id: a.id, target: a.target } : { act: 'withdraw', id: a.id });
       keepPledges(r.pledges);
-      if (a.kind === 'accept') await load(false);
+      if (a.kind === 'accept') await load(false); void loadContracts();
     } catch (e: any) { keepPledges(before); status = e instanceof NoAnswer ? t.table.noAnswer : e.message; setTimeout(() => (status = ''), 5000); }
     finally { sending = false; }
   }
@@ -170,7 +202,7 @@
     if (polling) return; polling = true;
     try {
       if (mail) api.letters(seat, token).then((m) => (letters = m.letters)).catch(() => { /* offline: next time */ });
-      loadAgreements();
+      loadAgreements(); void loadContracts();
       api.claimsOrdered(seat, token).then((r) => map?.setOtherClaims(r.claims)).catch(() => { /* offline: next time */ });
       const [r, pl] = await Promise.all([api.notices(seat, token), api.pledges(seat, token)]);
       if (!sending) keepPledges(pl.pledges);              // not while an act of mine is on its way (it would undo what the board shows)
@@ -278,7 +310,7 @@
     if (f && map) { open = false; sheet = null; map.flyTo(f.x / 34, f.y / 34, 34); }
   }
 
-  function badge(p: Prop): number { return p === 'scroll' ? (can('agreements') ? newAgr.length : orders.length) : p === 'pile' && mail ? unread.length : 0; }
+  function badge(p: Prop): number { return p === 'scroll' ? (can('agreements') ? newAgr.length : orders.length) : p === 'pile' && mail ? unread.length : p === 'book' ? news : 0; }
 
   function persist(list: Order[]) {
     orders = list;
@@ -295,6 +327,7 @@
     orders = mine.turn === st.turn ? mine.orders : [];
     map!.setState(st, keys, animate);
     map!.setOrders(orders);
+    await loadContracts();
   }
 
   onMount(async () => {
@@ -309,6 +342,8 @@
       onHint: showHint,
       onWrite: writeTo,
       onOffer: offerTo_,
+      onLevy: (x) => (strip = x),
+      onContracts: (c) => (ct = c),
       onSelect: (a) => (selCount = a.filter((n) => S?.state.discs.some((d: any) => d.name === n && d.owner === seat)).length),
     });
     if (new URLSearchParams(location.search).has('debug')) (window as any).__mv = map;   // test hook (?debug)
@@ -335,6 +370,7 @@
 
   function pick(p: Prop) {
     sheet = sheet === p ? null : p;
+    if (sheet === 'book' && can('contracts')) { open = false; map?.endLevy(); }
     if (sheet === 'pile' && mail && lv.mode !== 'write') lv = { mode: 'list', other: '' };
   }
 
@@ -424,6 +460,8 @@
     <LettersDoc {seat} {token} state={S?.state} {keys} {letters} turn={S?.turn ?? 1} onaccept={(l) => (accepting = l)} oncounter={counter} onpropose={can('agreements') ? propose : undefined} onresumeoffer={(to, re) => { const l = letters.find((x) => x.id === re); lv = { mode: 'list', other: '' }; offerTo_(to, l?.offer, re); }} bind:view={lv} onletters={(l) => { letters = l; if (script) void load(false); }} onpick={pickRecipient} onclose={() => (sheet = null)} />
   {:else if sheet === 'scroll' && can('agreements')}
     <AgreementsDoc {seat} state={S?.state} {keys} {agreements} turn={S?.turn ?? 1} onclose={() => (sheet = null)} />
+  {:else if sheet === 'book' && can('contracts')}
+    <VassalBook {seat} {token} game={S?.state} {keys} turn={S?.turn ?? 1} contracts={ct.contracts} {ended} onclose={() => (sheet = null)} onlevy={bookLevy} onmap={(k) => { sheet = null; open = false; map?.showTitle(k); }} onacted={bookActed} />
   {:else if sheet}
     <div class="sheet" role="dialog">
       <button class="x" aria-label={t.table.closeSheet} onclick={() => (sheet = null)}>×</button>
@@ -458,14 +496,23 @@
     </div>
   {/if}
 
-  {#if mail && !sheet && lv.mode === 'write' && !hint}
+  {#if strip && !sheet && !ask}
+    <!-- the levy of one contract, designated on the map: the count, the vassal's armies one by one, then back to the book -->
+    <div class="levy" role="group" aria-label={fill(t.levy.strip, strip.place)}>
+      <button class="step" aria-label={t.levy.prev} onclick={() => map?.stepLevy(-1)}><svg width="14" height="22" viewBox="0 0 14 22" aria-hidden="true"><path d="M11 2 3 11l8 9" /></svg></button>
+      <div><b>{fill(t.levy.strip, strip.place)}</b><span aria-live="polite">{fill(t.levy.count, strip.n, strip.of)}</span></div>
+      <button class="step" aria-label={t.levy.next} onclick={() => map?.stepLevy(1)}><svg width="14" height="22" viewBox="0 0 14 22" aria-hidden="true"><path d="M3 2l8 9-8 9" /></svg></button>
+      <button class="done" onclick={() => { map?.endLevy(); sheet = 'book'; }}>{t.levy.done}</button>
+    </div>
+  {/if}
+  {#if mail && !sheet && !strip && lv.mode === 'write' && !hint}
     <button class="resume" onclick={() => (sheet = 'pile')}>{t.letters.resume.replace('{0}', rn(lv.other))}</button>
   {/if}
 
   <div class="drawer" class:open class:away={zooming}>
     <button class="lip" aria-label={open ? t.table.closeDrawer : t.table.openDrawer} onclick={() => (open = !open)}>
       <span class="knob"></span>
-      {#if !open && can('agreements') && newAgr.length}<span class="cnt">{newAgr.length}</span>{/if}
+      {#if !open && ((can('agreements') && newAgr.length) || news)}<span class="cnt">{(can('agreements') ? newAgr.length : 0) + news}</span>{/if}
       {#if !open && mail && unread.length}<span class="cnt mailcnt">✉{unread.length}</span>{/if}
     </button>
     <div class="shelf">
@@ -502,6 +549,10 @@
   @keyframes pourBot { 0% { transform: scaleY(0.03); } 80%, 100% { transform: scaleY(1); } }
   @keyframes turnover { 0%, 82% { transform: rotate(0); } 100% { transform: rotate(180deg); } }
   @media (prefers-reduced-motion: reduce) { .hg, .hg .sandtop, .hg .sandbot { animation-duration: 12s; } }
+  .levy { position: absolute; left: 10px; right: 10px; max-width: 420px; margin: 0 auto; top: calc(10px + env(safe-area-inset-top)); z-index: 6; height: 56px; display: flex; align-items: center; color: #2E2112; background: #F4EAD0; border: 1.4px solid #2E2112; border-radius: 5px; box-shadow: 0 3px 8px rgba(20,12,4,.45); }
+  .levy div { flex: 1; text-align: center; } .levy b { display: block; font: 600 19px/1.1 var(--title); } .levy span { display: block; margin-top: 3px; font: 16px/1.1 var(--text); }
+  .levy button { cursor: pointer; } .step { width: 44px; height: 54px; flex: none; border: 0; padding: 0; background: none; } .step path { fill: none; stroke: #8E2A1C; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .levy .done { height: 44px; margin-right: 6px; padding: 0 12px; color: #2E2112; background: #F4E8C2; border: 1.3px solid #4A3A24; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; font: 600 17px var(--title); }
   .status { position: absolute; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); background: #4d0f07ee; color: #F4EAD0; padding: 6px 12px; border-radius: 3px; font-size: 14px; }
 
   .tip { position: absolute; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #F4EAD0f5; color: #4A1B0C; border: 1px solid #993C1D; border-radius: 3px; padding: 8px 8px 8px 12px; font: 16px var(--text); box-shadow: 0 3px 10px #000a; z-index: 5; }

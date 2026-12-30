@@ -247,3 +247,34 @@ export function drawDisbandMark(ctx: CanvasRenderingContext2D, x: number, y: num
   ctx.scale(0.8, 0.8); disband(ctx);
   ctx.restore();
 }
+
+// ---------- levies ----------
+/** The spearman with a pennon in the vassal's colour: the glyph shared by Levy, Release and the mark of a designated army. */
+function levyGlyph(ctx: CanvasRenderingContext2D, pennon: string) {
+  ctx.save(); ctx.translate(-3.6, 0.6); ctx.scale(0.92, 0.92); spearman(ctx);
+  ctx.beginPath(); ctx.moveTo(7.4, -8.6); ctx.lineTo(20, -8.6); ctx.lineTo(16.6, -4.6); ctx.lineTo(20, -0.6); ctx.lineTo(7.4, -0.6); ctx.closePath();
+  ctx.fillStyle = pennon; ctx.fill(); ctx.strokeStyle = '#141414'; ctx.lineWidth = 1.1; ctx.lineJoin = 'round'; ctx.stroke(); ctx.restore();
+}
+/** Levy: a round chip (an order), on an army of a vassal. Gold once the army is designated. */
+export function drawLevyChip(ctx: CanvasRenderingContext2D, x: number, y: number, look: ChipLook, pennon: string) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.beginPath(); ctx.arc(2, 3, CHIP_R, 0, 6.3); ctx.fill(); ctx.restore();
+  ctx.beginPath(); ctx.arc(0, 0, CHIP_R, 0, 6.3); ctx.fillStyle = look === 'on' ? GOLD : look === 'grey' ? '#CFC6B0' : PANEL; ctx.fill();
+  ctx.lineWidth = look === 'on' ? 2.4 : 1.6; ctx.strokeStyle = look === 'grey' ? 'rgba(46,33,18,.45)' : INK; ctx.stroke();
+  ctx.globalAlpha = look === 'grey' ? 0.42 : 1; levyGlyph(ctx, pennon); ctx.restore();
+}
+/** Release: a square chip (an act), the same glyph struck through in red. */
+export function drawReleaseChip(ctx: CanvasRenderingContext2D, x: number, y: number, pennon: string) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.fillStyle = 'rgba(20,12,4,.38)'; ctx.filter = 'blur(2px)'; ctx.translate(2, 3); sq(ctx); ctx.fill(); ctx.restore();
+  sq(ctx); ctx.fillStyle = PANEL; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
+  levyGlyph(ctx, pennon); ctx.lineCap = 'round';
+  for (const [w, c] of [[5.2, INK], [3, '#B5392B']] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(-12, 12); ctx.lineTo(12, -12); ctx.stroke(); }
+  ctx.restore();
+}
+/** Designated for a levy, not levied yet: seen by the liege and the vassal only. */
+export function drawLevyMark(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, pennon: string) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+  ctx.beginPath(); ctx.arc(0, 0, 11.5, 0, 6.3); ctx.fillStyle = PANEL; ctx.fill(); pendingEdge(ctx);
+  ctx.scale(0.68, 0.68); levyGlyph(ctx, pennon); ctx.restore();
+}

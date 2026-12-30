@@ -15,9 +15,9 @@ import { TileStore } from './tiles';
 import { unrle, landCounts, coastPath, realmWash, borderPaths, provinceLines } from './realms';
 import { layoutNames, drawNames, NAME_FONT, type Label } from './names';
 import { api } from '../lib/api';
-import type { GameState, Order, Avail, Pledge, RaiseState } from '../lib/api';
+import type { GameState, Order, Avail, Pledge, RaiseState, Contract, Contracts } from '../lib/api';
 import { can } from '../lib/profile';
-import { drawCancelChip, drawCancelRaiseChip, drawUnclaimChip, drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, drawOfferChip, drawRaiseChip, drawRaiseMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
+import { drawLevyChip, drawReleaseChip, drawLevyMark, drawCancelChip, drawCancelRaiseChip, drawUnclaimChip, drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, drawOfferChip, drawRaiseChip, drawRaiseMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
 declare const Pieces: any;                          // public/pieces.js (script classique)
@@ -38,7 +38,8 @@ function hslRgb(h: number, sat: number, l: number): number[] {
 }
 export const hue = (i: number, a = 1) => `hsla(${hueDeg(i).toFixed(1)},58%,47%,${a})`;
 
-interface Stack { pk: string; list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number; fi: number; up: number }
+/** owner = who commands these armies (the liege, for levied ones); ours = this player may order them; v = realm index of the vassal they are levied from (-1 = none). */
+interface Stack { ours: boolean; v: number; pk: string; list: any[]; owner: string; inb: any; mx: number; my: number; x: number; y: number; r: number; i: number; fi: number; up: number }
 type Mode = 'none' | 'pan' | 'pinch' | 'army' | 'cross' | 'chip';
 type Shape = { edge: Path2D; fill: Path2D; box: [number, number, number, number]; mid: [number, number] };   // box and mid (a cell near the middle) in d
 /** Contour (traits pointillés) et surface d'un ensemble de cellules de la grille (8 par d), dans le repère du monde en d. */
@@ -64,6 +65,7 @@ interface Hit { x: number; y: number; r: number; act: () => void }
 /** An act waiting for the player's written confirmation (shown by the page as a card). */
 export type Ask =
   | { kind: 'lower'; names: string[]; banner: string; owner: string; mine: boolean }
+  | { kind: 'release'; names: string[]; owner: string; place: string; owed: number }
   | { kind: 'unclaim'; names: string[]; turns: number; need: number }
   | { kind: 'pledge'; title: string; name: string; to: string; provinces: number; leaves: string | null; ownLiege: string | null }
   | { kind: 'accept'; id: number; target: string; targetName: string; from: string; name: string; provinces: number; leaves: string | null }
@@ -75,6 +77,8 @@ export interface MapOptions {
   maxScale?: number;                                // px CSS par d au plus près (téléphone: 40)
   maxTiles?: number;
   onOrders?: (orders: Order[]) => void;             // la liste d'ordres a changé (à enregistrer)
+  onLevy?: (strip: { tid: string; place: string; n: number; of: number } | null) => void;   // the levy of one contract is being designated on the map
+  onContracts?: (c: Contracts) => void;             // the server's answer to a levy, or to a release
   onSelect?: (armies: string[]) => void;
   onTip?: (ev: 'select' | 'move' | 'banner' | 'stack') => void;   // moments where a one-time tip may show
   onAsk?: (ask: Ask) => void;                       // an act awaits the written confirmation
@@ -111,7 +115,7 @@ export class MapView {
   private mode: Mode = 'none';
   private g0: any = null;
   private lp = 0;                                   // minuterie de l'appui long
-  private fan: { x: number; y: number; items: { name: string; label: string; mine: boolean; x: number; y: number; i: number; fi?: number }[] } | null = null;   // éventail de choix d'une pile
+  private fan: { x: number; y: number; items: { name: string; label: string; mine: boolean; x: number; y: number; i: number; fi?: number; v?: number }[] } | null = null;   // éventail de choix d'une pile
   private preview: { armies: string[]; x: number; y: number } | null = null;   // march being dragged (destination in d)
   private edgeRaf = 0;                              // edge scrolling while a march is dragged
   // claim: formes proposées par le serveur pour les claims du tour, et formes des claims en cours
@@ -140,6 +144,11 @@ export class MapView {
   private offering: string | null = null;
   private thirdPick: { exclude: string[]; done: (realm: string | null) => void } | null = null;   // an offer names a third realm: waiting for its castle
   private addressing = false;                        // a new letter: waiting for the recipient's castle
+  // levies (vassal contracts)
+  private ct: Contracts = { contracts: [], next: [] };
+  private levying: string | null = null;          // the contract (vassal title) whose levy is being designated
+  private levyNames: string[] | null = null;      // a pile that is not mine to order, tapped for its levy
+  acting = false;                                 // a levy or a release is on its way to the server
   private bsel: number | null = null;
   private choosing: 'pledge' | 'withdraw' | null = null;   // a knight chip was tapped on a castle with several titles: pick one
   private reading: Pledge | null = null;
@@ -187,7 +196,7 @@ export class MapView {
   setState(S: GameState, keys: string, animate = false) {
     const old = new Map<string, [number, number]>();
     if (animate && this.S) for (const d of this.S.state.discs) old.set(d.name, [d.x, d.y]);
-    this.standing.clear(); this.S = S; this.keys = keys; this.pop = null; this.picking = null; this.toast = null; this.lowerNames = null;
+    this.standing.clear(); this.S = S; this.keys = keys; this.pop = null; this.picking = null; this.toast = null; this.lowerNames = null; this.levyNames = null;
     if (animate) {
       let moved = 0;
       for (const d of S.state.discs) { const o = old.get(d.name); if (o) { d.px = o[0]; d.py = o[1]; if (o[0] !== d.x || o[1] !== d.y) moved++; } }
@@ -258,7 +267,7 @@ export class MapView {
 
   select(names: string | string[] | null) {
     this.endPledge();
-    this.sel = new Set(names == null ? [] : Array.isArray(names) ? names : [names]); if (this.sel.size === 1) this.opt.onTip?.('select'); this.pop = null; this.toast = null; this.picking = null; this.lowerNames = null;
+    this.sel = new Set(names == null ? [] : Array.isArray(names) ? names : [names]); if (this.sel.size === 1) this.opt.onTip?.('select'); this.pop = null; this.toast = null; this.picking = null; this.lowerNames = null; this.levyNames = null;
     this.opt.onSelect?.([...this.sel]); this.refreshAvail(); this.schedule();
   }
 
@@ -306,6 +315,8 @@ export class MapView {
   }
 
   // ---------- ordres ----------
+  /** May this player order this army now? His own unless it is levied, those he has levied, and those the next opening hands him. */
+  private isOurs(a: any): boolean { return !!a && ((a.levy || a.owner) === this.opt.seat || (!a.levy && this.ct.next.includes(a.name))); }
   private disc(name: string) { return this.S?.state.discs.find((d: any) => d.name === name); }
   /** Destination en vigueur pour une armée (en d), ou null si elle tient. Un ordre du tour l'emporte sur la marche en cours. */
   destination(name: string): [number, number] | null {
@@ -446,7 +457,7 @@ export class MapView {
     for (const q of this.orders) {
       if (q.op !== 'claim' || !q.army) continue;
       const c = this.claimShapes.get(this.claimKey(q.army, q.at)); if (!c) continue;
-      const a = this.disc(q.army), i = a ? this.keys.indexOf(this.shownKey(a)) : me;   // la couleur de la bannière portée, comme le moteur (forColor)
+      const a = this.disc(q.army), i = a ? this.keys.indexOf(this.ct.next.includes(a.name) ? this.opt.seat : this.shownKey(a)) : me;   // la couleur de la bannière portée, comme le moteur (forColor)
       this.paintShape(c.shape, i < 0 ? me : i, 0.22, 2.6, true, true);
     }
   }
@@ -463,7 +474,7 @@ export class MapView {
     for (const q of this.orders) {                                       // a claim ordered this turn: how long it will take once it starts
       if (q.op !== 'claim' || !q.army) continue;
       const c = this.claimShapes.get(this.claimKey(q.army, q.at)); if (!c?.need) continue;
-      const a = this.disc(q.army), i = a ? this.keys.indexOf(this.shownKey(a)) : me;
+      const a = this.disc(q.army), i = a ? this.keys.indexOf(this.ct.next.includes(a.name) ? this.opt.seat : this.shownKey(a)) : me;
       this.drawClaimLeft(c.shape, i < 0 ? me : i, 0, c.need);
     }
   }
@@ -581,7 +592,7 @@ export class MapView {
   }
   /** The claims of these armies that began in an earlier turn (the state holds them; an order of this turn is not one). */
   private standingClaims(names: string[]): any[] {
-    const mine = (this.S?.state.claims || []).filter((c: any) => names.some((n) => this.disc(n)?.id === c.armyId && this.disc(n)?.owner === this.opt.seat));
+    const mine = (this.S?.state.claims || []).filter((c: any) => names.some((n) => this.disc(n)?.id === c.armyId && (this.disc(n)?.levy || this.disc(n)?.owner) === this.opt.seat));
     return mine;
   }
   /** The Withdraw-claim chip was tapped: the page shows a confirmation card, then calls unclaim(). */
@@ -639,6 +650,153 @@ export class MapView {
       ctx.restore();
     }
   }
+
+  // ---------- levies: designated on the map, one contract at a time or by a tap on a vassal's army ----------
+  setContracts(c: Contracts) {
+    this.ct = c;
+    if (this.levying && !c.contracts.some((k) => k.tid === this.levying && k.lord === this.opt.seat)) this.endLevy(); else this.tellLevy();
+    if (this.levyNames && this.levyNames.some((n) => this.isOurs(this.disc(n)))) { const n = this.levyNames; this.select([n[0]]); }
+    else if (this.sel.size && [...this.sel].some((n) => !this.isOurs(this.disc(n)))) this.select(null);
+    this.schedule();
+  }
+  private place(tid: string): string { return String(this.titles()[tid]?.name || '').replace(/^\S+ of /, ''); }
+  private realmPlace(realm: string): string { const T = this.titles(), k = Object.keys(T).filter((t) => T[t].holder === realm).sort((a, b) => T[b].rank - T[a].rank)[0]; return k ? this.place(k) : realm; }
+  /** The armies of one player, under one command and colour, that share ground with this one: a pile is levied and released whole. */
+  private pileNames(name: string): string[] {
+    const d = this.disc(name); if (!d) return [name];
+    const live = this.S!.state.discs.filter((o: any) => o.owner === d.owner && (o.levy || null) === (d.levy || null) && this.shownKey(o) === this.shownKey(d)), g = [d];
+    for (let k = 0; k < g.length; k++) for (const o of live) if (!g.includes(o) && Math.hypot(o.x - g[k].x, o.y - g[k].y) < D - 0.5) g.push(o);
+    return g.map((o: any) => o.name);
+  }
+  private owed = (k: Contract) => (k.next ? k.next.a : k.a);                                      // armies owed under the last terms written
+  /** The contract under which these armies are, or could be, levied by me. */
+  private levyContract(names: string[]): Contract | null {
+    const mine = this.ct.contracts.filter((k) => k.lord === this.opt.seat && k.vassal !== k.lord), held = mine.find((k) => k.designated.includes(names[0]) || k.levied.includes(names[0]));
+    if (held) return held;
+    const a = this.disc(names[0]); if (!a || a.levy) return null;
+    const could = mine.filter((k) => k.vassal === a.owner && this.owed(k) > 0), room = (k: Contract) => this.owed(k) - k.levied.length - k.designated.length;
+    return (this.levying && could.find((k) => k.tid === this.levying)) || could.find((k) => room(k) >= names.length) || could.sort((x, y) => room(y) - room(x))[0] || null;
+  }
+  /** Can this pile be levied? on = designated already. */
+  private levyLook(names: string[]): { look: ChipLook; why: string | null } | null {
+    const k = this.levyContract(names), t = T().levy; if (!k || this.disc(names[0])?.levy) return null;
+    if (k.designated.includes(names[0])) return { look: 'on', why: null };
+    const room = this.owed(k) - k.levied.length - k.designated.length;
+    if (room <= 0) return { look: 'grey', why: t.full };
+    if (names.length > room) return { look: 'grey', why: t.pile.replace('{0}', String(names.length)).replace('{1}', String(room)) };
+    return { look: 'ok', why: null };
+  }
+  private armies(n: number): string { const t = T().levy; return n === 1 ? t.army : t.armies.replace('{0}', String(n)); }
+  /** What a tap says of a levied, designated or leviable pile; null when there is nothing to say. */
+  private levyCaption(names: string[]): string | null {
+    const a = this.disc(names[0]), t = T().levy, me = this.opt.seat; if (!a) return null;
+    const say = (s: string, ...v: string[]) => v.reduce((r, x, i) => r.replace(`{${i}}`, x), s), n = this.armies(names.length);
+    if (a.levy) return a.levy === me ? say(t.from, n, this.realmPlace(a.owner)) : a.owner === me ? say(t.yours, n, this.realmPlace(a.levy)) : say(t.by, n, this.realmPlace(a.owner), this.realmPlace(a.levy));
+    const by = this.ct.contracts.find((k) => k.designated.includes(a.name)); if (!by && a.owner === me) return null;
+    if (by && by.vassal === me) return say(t.named, n, this.realmPlace(by.lord));
+    const l = this.levyLook(names); if (!l) return null;
+    return l.why ?? say(l.look === 'on' ? t.ofDone : t.of, n, this.realmPlace(a.owner));
+  }
+  private levyStackAt(p: { x: number; y: number }): Stack | null {
+    let best: Stack | null = null, bd = 1e9;
+    for (const g of this.stacks) {
+      if (g.ours || (!g.list[0].levy && !this.levyContract([g.list[0].name]))) continue;
+      const d = Math.hypot(g.x - p.x, g.y - p.y); if (d < Math.max(HIT, g.r + 6) && d < bd) { best = g; bd = d; }
+    }
+    return best;
+  }
+  /** Under the pile, clear of its chips. */
+  private caption(text: string, g: Stack) { this.drawToast(text, g.x, g.y + g.r + (text.length > 36 ? 62 : 46)); }
+  private drawLevyRing(names: string[]) {
+    const g = this.stackOf(names); if (!g) return;
+    const ctx = this.ctx, l = this.levyLook(names), R = Math.max(g.r, 17) + CHIP_R + 14, a = (g.x < R + CHIP_R + 6 ? -55 : -125) * Math.PI / 180;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.levyRing(g, true);
+    if (l) {
+      const x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, g.x + R * Math.cos(a))), y = g.y - 5 + R * Math.sin(a);
+      drawLevyChip(ctx, x, y, l.look, this.keyColor(this.disc(names[0]).owner));
+      this.hits.push({ x, y, r: CHIP_R + 7, act: () => { if (l.look !== 'grey') void this.setLevy(names, l.look !== 'on'); else if (l.why) this.say(l.why); } });
+    }
+    if (this.toast && performance.now() > this.toast.until) this.toast = null;
+    const text = this.toast?.text ?? this.levyCaption(names); if (text) this.caption(text, g);
+  }
+  private levyRing(g: Stack, strong: boolean) {
+    const ctx = this.ctx; ctx.save(); ctx.beginPath(); ctx.arc(g.x, g.y + 1, g.r + (strong ? 6 : 5), 0, 6.2832);
+    ctx.strokeStyle = 'rgba(46,33,18,.75)'; ctx.lineWidth = strong ? 6.5 : 5; ctx.stroke(); ctx.strokeStyle = '#F2B92C'; ctx.lineWidth = strong ? 4 : 2.6; if (!strong) ctx.setLineDash([7, 4]); ctx.stroke(); ctx.restore();
+  }
+  /** The mark of every designated army (its liege and its vassal see it); while a levy is being designated, the armies that may still be taken are ringed in gold. */
+  private drawLevies() {
+    const ctx = this.ctx, k = Math.max(0.8, Math.min(1.5, this.view.s / 30)), seen = new Set<string>(); ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    for (const c of this.ct.contracts) for (const n of c.designated) {
+      const g = this.stackOf([n]); if (!g || seen.has(g.pk) || this.disc(n)?.levy) continue; seen.add(g.pk);
+      const busy = g.list.some((a: any) => this.orders.some((q) => q.army === a.name && (q.op === 'flag' || q.op === 'disband')));     // the banner and disband marks stand there
+      drawLevyMark(ctx, g.x + g.r * 0.8 + 8 + (busy ? 35 : 11) * k, g.y - g.r * 0.8 - 8 * k, k, this.keyColor(this.disc(n).owner));
+    }
+    if (!this.levying) return;
+    const c = this.ct.contracts.find((q) => q.tid === this.levying); if (!c || this.owed(c) <= c.levied.length + c.designated.length) return;
+    for (const g of this.stacks) { const a = g.list[0]; if (a.owner === c.vassal && !a.levy && !c.designated.includes(a.name) && !this.levyNames?.includes(a.name)) this.levyRing(g, false); }
+  }
+  /** Designate a pile, or take it back: shown at once, the server is told, and if it refuses the map goes back. */
+  private async setLevy(names: string[], on: boolean) {
+    const k = this.levyContract(names); if (!k || this.acting || !this.opt.token) return;
+    const was = this.ct, now: Contract = { ...k, designated: on ? [...k.designated, ...names] : k.designated.filter((n) => !names.includes(n)) };
+    this.acting = true; navigator.vibrate?.(20); this.toast = null;
+    this.setContracts({ contracts: was.contracts.map((c) => (c.tid === k.tid ? now : c)), next: on ? was.next : was.next.filter((n) => !names.includes(n)) });
+    try {
+      const r = await api.contractAct(this.opt.seat, this.opt.token, on ? { act: 'levy', army: names[0], title: k.tid } : { act: 'unlevy', army: names[0] });
+      if (!on) this.dropOrders(names);
+      this.setContracts(r); this.opt.onContracts?.(r);
+    } catch (e: any) { this.setContracts(was); this.levyNames = names; this.say(e?.message || String(e)); }
+    finally { this.acting = false; }
+  }
+  private dropOrders(names: string[]) { const kept = this.orders.filter((q) => !q.army || !names.includes(q.army)); if (kept.length !== this.orders.length) { this.orders = kept; this.changed(); } }
+  private askRelease(names: string[]) {
+    const a = this.disc(names[0]), k = this.levyContract(names); if (!a) return;
+    this.pop = null; this.toast = null; this.opt.onAsk?.({ kind: 'release', names, owner: a.owner, place: this.realmPlace(a.owner), owed: k ? this.owed(k) : 0 });
+  }
+  /** Release a levied pile now (after the written confirmation). */
+  async release(names: string[]) {
+    if (this.acting || !this.opt.token) return;
+    const ds = names.map((n) => this.disc(n)).filter(Boolean), was = ds.map((d: any) => d.levy), ct = this.ct;
+    this.acting = true; navigator.vibrate?.(30);
+    for (const d of ds) { d.levy = null; d.goto = null; }
+    this.setContracts({ ...ct, contracts: ct.contracts.map((c) => ({ ...c, levied: c.levied.filter((n) => !names.includes(n)) })) });
+    try {
+      const r = await api.contractAct(this.opt.seat, this.opt.token, { act: 'release', army: names[0] });
+      this.dropOrders(names); this.setContracts(r); this.opt.onContracts?.(r);
+    } catch (e: any) { ds.forEach((d: any, i: number) => (d.levy = was[i])); this.setContracts(ct); this.select([names[0]]); this.say(e?.message || String(e)); }
+    finally { this.acting = false; }
+  }
+  /** The piles of a vassal that may be, or are, designated under this contract, from west to east. */
+  private levyPiles(tid: string): string[][] {
+    const c = this.ct.contracts.find((k) => k.tid === tid); if (!c || !this.S) return [];
+    const seen = new Set<string>(), out: string[][] = [];
+    for (const d of [...this.S.state.discs].filter((a: any) => a.owner === c.vassal && !a.levy).sort((a: any, b: any) => a.x - b.x)) { if (seen.has(d.name)) continue; const g = this.pileNames(d.name); g.forEach((n) => seen.add(n)); out.push(g); }
+    return out;
+  }
+  /** "Designate the levy" in the Vassals book: the map shows the vassal's armies. False when there is none. */
+  startLevy(tid: string): boolean {
+    const piles = this.levyPiles(tid); if (!piles.length) return false;
+    this.select(null); this.levying = tid; this.tellLevy();
+    const xy = piles.map((g) => this.disc(g[0])).map((d: any) => [d.x / D, d.y / D]), xs = xy.map((q) => q[0]), ys = xy.map((q) => q[1]);
+    const w = Math.max(...xs) - Math.min(...xs) + 4, h = Math.max(...ys) - Math.min(...ys) + 7;
+    this.flyTo((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2 - 0.5, Math.max(14, Math.min(36, this.cw / w, this.ch / h)), 900);
+    return true;
+  }
+  /** The arrows of the strip: the next pile, centred and picked. */
+  stepLevy(dir: 1 | -1) {
+    if (!this.levying) return; const piles = this.levyPiles(this.levying); if (!piles.length) return;
+    const cur = this.levyNames?.[0] ?? [...this.sel][0], at = piles.findIndex((g) => g.includes(cur)), g = piles[at < 0 ? (dir > 0 ? 0 : piles.length - 1) : (at + dir + piles.length) % piles.length], d = this.disc(g[0]);
+    this.select(null); if (this.isOurs(d)) this.select([g[0]]); else this.levyNames = g;
+    this.flyTo(d.x / D, d.y / D, Math.max(this.view.s, 28), 600);
+  }
+  endLevy() { if (!this.levying) return; this.levying = null; this.levyNames = null; this.opt.onLevy?.(null); this.schedule(); }
+  private tellLevy() {
+    const c = this.levying && this.ct.contracts.find((k) => k.tid === this.levying); if (!c) return;
+    this.opt.onLevy?.({ tid: c.tid, place: this.place(c.tid), n: c.designated.length + c.levied.length, of: this.owed(c) });
+  }
+  /** The seat of a title, centred (the Vassals book: "See on map"). */
+  showTitle(tid: string) { const b = this.building(this.titles()[tid]?.seat); if (!b) return; this.select(null); this.bsel = b.id; this.flyTo(b.x / D, b.y / D, Math.max(this.view.s, 22), 900); }
 
   private hitAt(p: { x: number; y: number }): Hit | null {
     let best: Hit | null = null, bd = 1e9;
@@ -892,7 +1050,7 @@ export class MapView {
   private ownStackAt(p: { x: number; y: number }): Stack | null {
     let best: Stack | null = null, bd = 1e9;
     for (const g of this.stacks) {
-      if (g.owner !== this.opt.seat) continue;
+      if (!g.ours) continue;
       const d = Math.hypot(g.x - p.x, g.y - p.y);
       if (d < Math.max(HIT, g.r + 6) && d < bd) { best = g; bd = d; }
     }
@@ -903,7 +1061,7 @@ export class MapView {
     if (!this.S) return [];
     const hits: { n: string; d: number }[] = [];
     for (const a of this.S.state.discs) {
-      if (a.owner !== this.opt.seat || !this.sel.has(a.name)) continue;
+      if (!this.isOurs(a) || !this.sel.has(a.name)) continue;
       const t = this.destination(a.name); if (!t) continue;
       const d = Math.hypot(this.X(t[0]) - p.x, this.Y(t[1]) - p.y);
       if (d < HIT) hits.push({ n: a.name, d });
@@ -1041,7 +1199,7 @@ export class MapView {
     const all = pile.flatMap((q) => q.list.map((a: any) => ({ a, q }))).sort((x, y) => ids.get(x.a.name)!.id.localeCompare(ids.get(y.a.name)!.id, undefined, { numeric: true }));
     this.fan = { x: st.x, y: st.y, items: all.map(({ a, q }, k) => {
       const ang = dir * Math.PI / 2 + (k - (all.length - 1) / 2) * step;
-      return { name: a.name, label: ids.get(a.name)!.id, mine: q.owner === this.opt.seat, x: st.x + R * Math.cos(ang), y: st.y + R * Math.sin(ang), i: q.i, fi: q.fi };
+      return { name: a.name, label: ids.get(a.name)!.id, mine: q.ours, x: st.x + R * Math.cos(ang), y: st.y + R * Math.sin(ang), i: q.i, fi: q.fi, v: q.v };
     }) };
     const xs = this.fan.items.map((q) => q.x), ys = this.fan.items.map((q) => q.y);       // near an edge the whole fan slides in, so no piece is squeezed over another
     const dx = Math.max(0, 34 - Math.min(...xs)) - Math.max(0, Math.max(...xs) - (this.cw - 34)), dy = Math.max(0, 70 - Math.min(...ys)) - Math.max(0, Math.max(...ys) - (this.ch - 60));
@@ -1079,6 +1237,7 @@ export class MapView {
       return;
     }
     if (this.reading) { this.endPledge(); return; }
+    const had = this.levyNames; this.levyNames = null;
     // drag-move (9 Dec): a tap never orders a march; marching is only by dragging (see grabAt / drop)
     const st = this.ownStackAt(p), cross = this.crossAt(p);
     if (cross.length) {                                          // the cross of a selected army's march: tap = march cancelled
@@ -1087,6 +1246,13 @@ export class MapView {
     }
     const mine = (q: Stack) => q.list.some((a: any) => this.sel.has(a.name));
     const b = this.buildingAt(p);                                // a castle shows its titles (mine can then be offered); armies inside are selected too
+    const lv = !st && !(can('lower') && this.wearerAt(p)) ? this.levyStackAt(p) : null;      // an army that is not mine to order: a vassal's, for the levy, or a levied one
+    if (lv) {
+      const names = this.pileNames(lv.list[0].name), again = !!had && had.includes(names[0]);
+      if (this.sel.size) this.select(null);
+      this.levyNames = again ? null : names; this.lowerNames = null; this.toast = null; this.choosing = null;
+      this.bsel = again || this.levying || !b ? null : b.id; this.schedule(); return;
+    }
     if (b && !(b.owner !== this.opt.seat && can('lower') && this.wearerAt(p))) {
       if (st && st.inb === b) {
         if (mine(st)) { this.select(null); return; }
@@ -1139,6 +1305,7 @@ export class MapView {
     this.drawOrders('over');                         // arrow heads and destination crosses sit above the pieces, so a castle or a pile never hides them
     this.drawOrderMarks();
     this.drawRaiseMarks();
+    this.drawLevies();
     this.drawDrops();
     this.drawRing();
     this.drawAllegiance();
@@ -1205,6 +1372,7 @@ export class MapView {
   private drawRing() {
     this.hits = [];
     const foreign = !this.sel.size && !!this.lowerNames?.length, focus = foreign ? this.lowerNames! : [...this.sel];
+    if (!focus.length && this.levyNames && !this.fan && !this.preview) { this.drawLevyRing(this.levyNames); return; }
     if (this.fan || !focus.length || !this.S || this.preview) return;      // no ring while a march is dragged
     if (this.picking) { this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.ctx.fillStyle = 'rgba(20,12,4,.22)'; this.ctx.fillRect(0, 0, this.cw, this.ch); }
     const g = this.stacks.find((q) => q.list.some((a: any) => focus.includes(a.name))); if (!g) return;
@@ -1215,9 +1383,16 @@ export class MapView {
     const uc = can('claim') && focus.length === 1 && this.standingClaims(focus).length ? focus : [];
     const lw = can('lower') ? focus.filter((n) => this.lowerable(this.disc(n))) : [];
     CHIP_ORDER.forEach((id, k) => {
+      const lvd = !foreign && id === 'banner' ? this.disc(focus[0]) : null, nextUp = !!lvd && lvd.owner !== this.opt.seat && !lvd.levy;
       if (foreign && id !== 'banner') return;           // another realm's army flying my banner: only the Lower chip
-      if (!can(id) && !(id === 'banner' && lw.length)) return;   // not open in this deployment's profile: no chip (the others keep their places)
+      if (!can(id) && !(id === 'banner' && (lw.length || lvd?.levy || nextUp))) return;   // not open in this deployment's profile: no chip (the others keep their places)
       const ang = base[k] * Math.PI / 180, x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, cx + flip * R * Math.cos(ang))), y = Math.max(CHIP_R + 60, cy + R * Math.sin(ang));
+      if (lvd && (lvd.levy || nextUp)) {               // a levied army raises no banner: in that place, Release (an act); before the opening, the Levy order, gold
+        const pen = this.keyColor(lvd.owner), group = this.pileNames(lvd.name);
+        if (lvd.levy) drawReleaseChip(ctx, x, y, pen); else drawLevyChip(ctx, x, y, 'on', pen);
+        this.hits.push({ x, y, r: CHIP_R + 5, act: () => (lvd.levy ? this.askRelease(group) : void this.setLevy(group, false)) });
+        return;
+      }
       if (id === 'claim' && !foreign && uc.length) {     // a claim already under way: the Claim chip turns square (an act), tap = confirmation card
         drawUnclaimChip(ctx, x, y);
         this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.askUnclaim(uc) });
@@ -1239,6 +1414,7 @@ export class MapView {
       this.hits.push({ x, y, r: CHIP_R + 5, act: () => { for (const n of marching) this.cancelMove(n); this.pop = null; this.schedule(); } });
     }
     if (this.pop) this.drawPop(cx, cy - R - CHIP_R - 22);
+    if (!this.toast && !this.pop && !foreign) { const c = this.levyCaption(this.pileNames(focus[0])); if (c) this.drawToast(c, g.x, cy + 0.82 * R + CHIP_R + (c.length > 36 ? 56 : 40)); }   // below the chips
     if (this.toast) {
       if (performance.now() > this.toast.until) this.toast = null;
       else this.drawToast(this.toast.text, cx, Math.max(60, cy - R - CHIP_R - 14));
@@ -1314,8 +1490,8 @@ export class MapView {
     for (const a of this.S!.state.discs) {
       const mx = (a.px != null ? a.px + (a.x - a.px) * e : a.x) / D, my = (a.py != null ? a.py + (a.y - a.py) * e : a.y) / D;
       let inb = null; for (const b of st) if (Math.hypot(b.x / D - mx, b.y / D - my) < 0.7) { inb = b; break; }
-      const sh = this.shownKey(a), k = (inb ? 'c|' + inb.id + '|' + a.owner : a.owner + '|' + Math.round(mx * 10) + '|' + Math.round(my * 10)) + '|' + sh;
-      (g[k] ||= { pk: inb ? 'c|' + inb.id : Math.round(mx * 10) + '|' + Math.round(my * 10), list: [], owner: a.owner, inb, mx, my, x: 0, y: 0, r: 0, i: this.keys.indexOf(a.owner), fi: sh === a.owner ? -1 : this.keys.indexOf(sh), up: 0 }).list.push(a);
+      const sh = this.shownKey(a), cmd = a.levy || a.owner, ours = this.isOurs(a), k = (a.levy ? a.owner + '>' : '') + (ours ? '+' : '') + (inb ? 'c|' + inb.id + '|' + cmd : cmd + '|' + Math.round(mx * 10) + '|' + Math.round(my * 10)) + '|' + sh;
+      (g[k] ||= { pk: inb ? 'c|' + inb.id : Math.round(mx * 10) + '|' + Math.round(my * 10), list: [], owner: cmd, ours, v: a.levy ? this.keys.indexOf(a.owner) : -1, inb, mx, my, x: 0, y: 0, r: 0, i: this.keys.indexOf(cmd), fi: sh === cmd ? -1 : this.keys.indexOf(sh), up: 0 }).list.push(a);
     }
     const centred = new Set<number>();               // castles whose middle is taken: the owner's garrison first, else the first foreign stack
     const all = Object.values(g);
@@ -1356,8 +1532,8 @@ export class MapView {
       if (a.fx == null || a.fy == null) continue;
       const L0 = Math.hypot(a.x - a.fx, a.y - a.fy) / D; if (L0 < 0.15) continue;
       const x0 = this.X(a.fx / D), y0 = this.Y(a.fy / D) - lift, x1 = this.X(a.x / D), y1 = this.Y(a.y / D) - lift, L = Math.hypot(x1 - x0, y1 - y0);
-      const ux = (x1 - x0) / L, uy = (y1 - y0) / L, an = Math.atan2(uy, ux), c = hue(this.keys.indexOf(a.owner));
-      ctx.save(); ctx.globalAlpha = a.owner === this.opt.seat ? 0.75 : 0.6; ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineCap = 'round'; ctx.lineWidth = 2.6;
+      const ux = (x1 - x0) / L, uy = (y1 - y0) / L, an = Math.atan2(uy, ux), c = hue(this.keys.indexOf(a.levy || a.owner));
+      ctx.save(); ctx.globalAlpha = (a.levy || a.owner) === this.opt.seat ? 0.75 : 0.6; ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineCap = 'round'; ctx.lineWidth = 2.6;
       const rim = Math.max(14, 0.5 * s + 4), tx = x1 - ux * rim, ty = y1 - uy * rim;      // la pointe s'arrête au bord du pion, pour rester visible
       if (L > rim + 6) { ctx.setLineDash([7, 6]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(tx - ux * 6, ty - uy * 6); ctx.stroke(); ctx.setLineDash([]); }      // trait pointillé; départ: petit rond creux; arrivée: pointe
       ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x0, y0, 3.5, 0, 6.3); ctx.stroke();
@@ -1369,14 +1545,14 @@ export class MapView {
 
   private drawOrders(pass: 'under' | 'over') {
     if (!this.S) return;
-    const mine = this.S.state.discs.filter((a: any) => a.owner === this.opt.seat);
+    const mine = this.S.state.discs.filter((a: any) => this.isOurs(a));
     for (const a of mine) {
       const isPrev = !!this.preview && this.preview.armies.includes(a.name);
       const t = isPrev ? [this.preview!.x, this.preview!.y] : this.destination(a.name);
       if (!t) continue;
       const g = this.stacks.find((q) => q.list.indexOf(a) >= 0); if (!g) continue;
       if (isPrev && Math.hypot(this.X(t[0]) - g.x, this.Y(t[1]) - g.y) < Math.max(HIT, g.r + 6)) continue;   // dragged back home: no march
-      this.arrow(g.x, g.y, this.X(t[0]), this.Y(t[1]), this.keys.indexOf(a.owner), this.sel.has(a.name) || !!isPrev, pass);
+      this.arrow(g.x, g.y, this.X(t[0]), this.Y(t[1]), this.keys.indexOf(a.owner === this.opt.seat || a.levy ? a.levy || a.owner : this.opt.seat), this.sel.has(a.name) || !!isPrev, pass);
     }
   }
 
@@ -1414,7 +1590,7 @@ export class MapView {
     for (const it of f.items) { ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(it.x, it.y); ctx.stroke(); }
     ctx.setLineDash([]);
     for (const it of f.items) {
-      const sp = Pieces.get('unit', hueDeg(Math.max(0, it.i)), sd, it.fi != null && it.fi >= 0 ? hueDeg(it.fi) : undefined, it.fi != null && it.fi >= 0 ? it.fi : Math.max(0, it.i)), lift = (Pieces.UNIT_LIFT || 0) * 40;
+      const sp = Pieces.get('unit', hueDeg(Math.max(0, it.i)), sd, it.fi != null && it.fi >= 0 ? hueDeg(it.fi) : undefined, it.fi != null && it.fi >= 0 ? it.fi : Math.max(0, it.i), it.v != null && it.v >= 0 ? hueDeg(it.v) : undefined), lift = (Pieces.UNIT_LIFT || 0) * 40;
       ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.filter = 'blur(3px)'; ctx.beginPath(); ctx.ellipse(it.x + 4, it.y + 3, 22, 12, 0, 0, 6.3); ctx.fill(); ctx.restore();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (sp) ctx.drawImage(sp.cv, it.x * dpr - sp.ox * sp.f, it.y * dpr - sp.oy * sp.f, sp.cv.width * sp.f, sp.cv.height * sp.f);
@@ -1442,7 +1618,7 @@ export class MapView {
         ctx.beginPath(); ctx.ellipse((px + 4) * dpr, (py + 2) * dpr, 0.55 * sd, 0.3 * sd, 0, 0, 6.2832); ctx.fill(); ctx.restore();
         px -= 2; py -= 5;
       }
-      const sp = Pieces.get(it.k, hueDeg(Math.max(0, it.i)), sd, it.fi != null && it.fi >= 0 ? hueDeg(it.fi) : undefined, it.fi != null && it.fi >= 0 ? it.fi : Math.max(0, it.i));   // arms of the shown banner   // shield, helmet and pennon in the banner's colour
+      const sp = Pieces.get(it.k, hueDeg(Math.max(0, it.i)), sd, it.fi != null && it.fi >= 0 ? hueDeg(it.fi) : undefined, it.fi != null && it.fi >= 0 ? it.fi : Math.max(0, it.i), it.g && it.g.v >= 0 ? hueDeg(it.g.v) : undefined);   // arms of the shown banner   // shield, helmet and pennon in the banner's colour
       if (sp) ctx.drawImage(sp.cv, px * dpr - sp.ox * sp.f, py * dpr - sp.oy * sp.f, sp.cv.width * sp.f, sp.cv.height * sp.f);
       else {
         const lift = (it.k === 'castle' ? Pieces.CASTLE_LIFT : Pieces.UNIT_LIFT) * s, r = (it.k === 'castle' ? 0.75 : 0.5) * sd;
@@ -1459,7 +1635,7 @@ export class MapView {
     for (const g of this.stacks) {
       if (seen.has(g.pk)) continue; seen.add(g.pk);
       const pile = this.pileOf(g), total = pile.reduce((t, q) => t + q.list.length, 0); if (total < 2) continue;
-      const a = pile.find((q) => q.owner === this.opt.seat) ?? pile[0], picked = a.owner === this.opt.seat && this.sel.size === 1 ? this.pileIds(pile).get([...this.sel][0]) : undefined;
+      const a = pile.find((q) => q.ours) ?? pile[0], picked = a.ours && this.sel.size === 1 ? this.pileIds(pile).get([...this.sel][0]) : undefined;
       const label = picked ? picked.id : String(total), bx = a.x + a.r * 0.8, by = a.y - a.r * 0.8, w = label.length > 1 ? 11 : 8;
       ctx.beginPath(); ctx.ellipse(bx, by, w, 8, 0, 0, 6.3); ctx.fillStyle = picked ? '#E8C25A' : PANEL; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.stroke();
       ctx.fillStyle = INK; ctx.font = '600 11px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText(label, bx, by + 4);
