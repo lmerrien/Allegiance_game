@@ -143,7 +143,16 @@
   var TINCT = ['#F6EBCB', '#E8C25A', '#2E2112'];                       // crème, or, encre
   function armsOf(i) { i = i == null || i < 0 ? 0 : i; return { name: CHARGES[i % CHARGES.length].n, charge: CHARGES[i % CHARGES.length], tinct: TINCT[Math.floor(i / CHARGES.length) % TINCT.length] }; }
 
-  function figure(h, simple, fh, ai) {
+  // the pennon of a levied army: the plain colour of its vassal, flying from the spear
+  function pennon(P, L, H, zt) {
+    var top = [], bot = [], N = 14, w = function (u) { return 3.2 * Math.sin(u * 6.6) * u; };
+    for (var k = 0; k <= N; k++) { var u = k / N; top.push(P(40 + 2 + L * u, 26, zt + w(u) - H * .10 * u)); bot.push(P(40 + 2 + L * u, 26, zt - H + w(u) + H * .10 * u)); }
+    var nt = P(40 + 2 + L * .74, 26, zt - H / 2 + w(.74));
+    return 'M' + top.concat([nt], bot.reverse()).map(function (q) { return q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join('L') + 'Z';
+  }
+  function penDefs(v) { return '<linearGradient id="pn" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="' + hsl(v, .62, .60) + '"/><stop offset=".22" stop-color="' + hsl(v, .60, .52) + '"/><stop offset=".45" stop-color="' + hsl(v, .58, .40) + '"/><stop offset=".72" stop-color="' + hsl(v, .62, .58) + '"/><stop offset="1" stop-color="' + hsl(v, .58, .42) + '"/></linearGradient>'; }
+  var PL = 72, PH = 38, PZ = 113;
+  function figure(h, simple, fh, ai, pv) {
     var flagged = fh != null;      // coordonnées (x,y,z) relatives au centre du dessus du pion; z vers le haut
     var f1 = function (v) { return v.toFixed(1); }, F = FS;
     var S = function (x, y, z) { return [F * x, F * y - KV * F * z]; }, SH = function (x, y, z) { return [F * x + SX * F * z, F * y + SY * F * z]; };
@@ -158,10 +167,13 @@
     sh += '<path d="' + hull(SH(25, 0, 52), 7.5 * F, SH(38, 26, 52), 6 * F) + '"/>';                                  // bras
     var hs = SH(40, 26, 52); sh += '<circle cx="' + f1(hs[0]) + '" cy="' + f1(hs[1]) + '" r="' + f1(6.5 * F) + '"/>';   // main
     sh += '<path d="M' + KITE.map(function (q) { var t = SH(XC + q[0], YS + dep(q[0]), ZC + q[1]); return f1(t[0]) + ' ' + f1(t[1]); }).join('L') + 'Z"/>';
+    if (pv != null) sh += '<path d="' + pennon(SH, PL, PH, PZ) + '"/>';
     o += '<g clip-path="url(#tc)"><g opacity="0.34" filter="url(#bu)" fill="#14100A">' + sh + '</g></g>';      // une seule densité d'ombre (24b, 6 déc.)
     var x0 = S(40, 26, 0), x1 = S(40, 26, 118), w = F;
     var ln = function (dx, dy, wd, c) { return '<path d="M' + f1(x0[0] + dx) + ' ' + f1(x0[1] + dy) + 'L' + f1(x1[0] + dx) + ' ' + f1(x1[1]) + '" stroke="' + c + '" stroke-width="' + f1(wd * w) + '" stroke-linecap="round" fill="none"/>'; };
     o += ln(0, 0, 6, '#6A4220') + ln(-.5, 0, 3.6, '#B98550') + ln(-1.6, -1, 1.3, '#EBC48C');
+    if (pv != null) { var pd = pennon(S, PL, PH, PZ);
+      o += '<path d="' + pd + '" fill="url(#pn)" stroke="#F6EBCB" stroke-width="5" stroke-linejoin="round"/><path d="' + pd + '" fill="url(#pn)" stroke="#2E1B0C" stroke-opacity=".55" stroke-width="1" stroke-linejoin="round"/>'; }
     var hx = x1[0], hy = x1[1], hd = function (sg, c) {
       return '<path d="M' + f1(hx) + ' ' + f1(hy - 22.2) + 'L' + f1(hx + sg * 16.5) + ' ' + f1(hy - .6) + 'L' + f1(hx + sg * 5.1) + ' ' + f1(hy - 4.2) + 'L' + f1(hx + sg * 5.1) + ' ' + f1(hy + 1.5) + 'L' + f1(hx) + ' ' + f1(hy + 1.5) + 'Z" fill="' + c + '" stroke="#5E3A1A" stroke-opacity=".55" stroke-width=".8" stroke-linejoin="round"/>'; };
     o += hd(-1, '#EBC48C') + hd(1, '#B98550');
@@ -192,10 +204,10 @@
     return { sh: sh, body: o };
   }
 
-  function unitSVG(p, b, simple, h, fh, ai) {
+  function unitSVG(p, b, simple, h, fh, ai, pv) {
     var R = UNIT.R, wh = UNIT.T * K, ty = -wh;
-    var fg = figure(h, simple, fh, ai);
-    var s = '<defs>' + defsCommon(p, simple) + woodDefs(h, fh) + '<clipPath id="tc"><circle r="94"/></clipPath></defs>';
+    var fg = figure(h, simple, fh, ai, pv);
+    var s = '<defs>' + defsCommon(p, simple) + woodDefs(h, fh) + (pv == null ? '' : penDefs(pv)) + '<clipPath id="tc"><circle r="94"/></clipPath></defs>';
     // les ombres de la figure continuent sur la table au-delà du pion: tout point est décalé de la hauteur du pion (t·0,707; 17,1 − t·0,667)
     // un seul groupe (opacité .34, flou σ4): pion et figure s'unissent sans surdensité
     s += '<g opacity="0.34" filter="url(#bu)" fill="#14100A">' + capsule(R, UNIT.T) + '<g transform="translate(0 ' + ty.toFixed(2) + ')"><g transform="translate(' + (UNIT.T * SX).toFixed(2) + ' ' + (wh + UNIT.T * SY).toFixed(2) + ')">' + fg.sh + '</g></g></g>';
@@ -245,7 +257,7 @@
 
   // ---- versions petit format (≤ 12 px/d, zoom par défaut de la carte): formes plus grosses, contours francs, ombre raccourcie ----
   var SMALL_ZS = 0.55;                                  // l'ombre portée des figures n'est dessinée qu'à cette fraction de sa longueur
-  function unitSmallSVG(p, b, h, fh) {
+  function unitSmallSVG(p, b, h, fh, pv) {
     var fc = fh == null ? h : fh;
     var R = UNIT.R, wh = UNIT.T * K, F = FS, ZS = SMALL_ZS, f1 = function (v) { return v.toFixed(1); };
     var S = function (x, y, z) { return [F * x, F * y - KV * F * z]; }, SH = function (x, y, z) { return [F * x + SX * F * z * ZS, F * y + SY * F * z * ZS]; };
@@ -265,6 +277,8 @@
     o += '<path d="M' + f1(x0[0]) + ' ' + f1(x0[1]) + 'L' + f1(x1[0]) + ' ' + f1(x1[1]) + '" stroke="#2E1B0C" stroke-width="' + f1(11 * F) + '" stroke-linecap="round"/>';
     o += '<path d="M' + f1(x0[0]) + ' ' + f1(x0[1]) + 'L' + f1(x1[0]) + ' ' + f1(x1[1]) + '" stroke="#C8935A" stroke-width="' + f1(6.5 * F) + '" stroke-linecap="round"/>';
     o += '<path d="M' + f1(x1[0]) + ' ' + f1(x1[1] - 34) + 'L' + f1(x1[0] - 20) + ' ' + f1(x1[1] + 2) + 'L' + f1(x1[0] + 20) + ' ' + f1(x1[1] + 2) + 'Z" fill="#F0CD98"' + OUT + ' stroke-linejoin="round"/>';
+    if (pv != null) { var pd = pennon(S, 92, 58, 112);
+      o += '<path d="' + pd + '" fill="' + hsl(pv, .75, .55) + '" stroke="#2E1B0C" stroke-width="22" stroke-linejoin="round"/><path d="' + pd + '" fill="' + hsl(pv, .75, .55) + '" stroke="#F6EBCB" stroke-width="7" stroke-linejoin="round"/>'; }
     var c0 = S(0, 0, 0), c62 = S(0, 0, 62), g1 = S(25, 0, 52), g2 = S(38, 26, 52);
     o += '<path d="' + hull(c0, 34 * F, c62, 24 * F) + '" fill="url(#wbody)"' + OUT + '/>';
     o += '<path d="' + hull(g1, 8.5 * F, g2, 7 * F) + '" fill="url(#wbody)"' + OUT + '/>';
@@ -324,14 +338,14 @@
     },
     UNIT_D: 1, CASTLE_D: 1.5, UNIT_LIFT: UNIT.T * K / 200, CASTLE_LIFT: 155 * K / 200,   // hauteur du dessus au-dessus du sol, en d
     onReady: null,
-    get: function (kind, hue, sd, fh, ai) {
+    get: function (kind, hue, sd, fh, ai, pv) {   // pv = hue of the vassal whose army this is, when it is levied: a pennon on the spear
       if (kind === 'castle' || fh == null || Math.abs(fh - hue) < .05) fh = null;      // fh = teinte du pavillon porté, si différent du joueur
-      var b = bucketFor(sd), key = kind + '|' + Math.round(hue * 10) + '|' + b + (fh == null ? '' : '|f' + Math.round(fh * 10)) + (kind === 'castle' || ai == null ? '' : '|a' + ai), e = cache.get(key);
+      var b = bucketFor(sd), key = kind + '|' + Math.round(hue * 10) + '|' + b + (fh == null ? '' : '|f' + Math.round(fh * 10)) + (kind === 'castle' || ai == null ? '' : '|a' + ai) + (pv == null ? '' : '|p' + Math.round(pv * 10)), e = cache.get(key);
       if (e && e.cv) { e.t = Date.now(); return { cv: e.cv, ox: e.ox, oy: e.oy, f: sd / b }; }
       if (e) return null;                                   // déjà en préparation
       e = { cv: null, t: Date.now() }; cache.set(key, e);
       if (cache.size > MAXC) { var ks = Array.from(cache.keys()); for (var i = 0; i < ks.length / 2; i++) cache.delete(ks[i]); }
-      var simple = b <= SIMPLE_MAX, pl = palette(hue), sp = kind === 'castle' ? (simple ? castleSmallSVG(pl, b, hue, ai) : castleSVG(pl, b, false, hue, ai)) : (simple ? unitSmallSVG(pl, b, hue, fh) : unitSVG(pl, b, false, hue, fh, ai));
+      var simple = b <= SIMPLE_MAX, pl = palette(hue), sp = kind === 'castle' ? (simple ? castleSmallSVG(pl, b, hue, ai) : castleSVG(pl, b, false, hue, ai)) : (simple ? unitSmallSVG(pl, b, hue, fh, pv) : unitSVG(pl, b, false, hue, fh, ai, pv));
       var img = new Image();
       img.onload = function () { var cv = document.createElement('canvas'); cv.width = sp.w; cv.height = sp.h; cv.getContext('2d').drawImage(img, 0, 0, sp.w, sp.h); e.cv = cv; e.ox = sp.ox; e.oy = sp.oy; if (Pieces.onReady) Pieces.onReady(); };
       img.onerror = function () { cache.delete(key); };
