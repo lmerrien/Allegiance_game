@@ -1,31 +1,77 @@
 <script lang="ts">
-  // The Vassals book, open on its right page: an official register of one title at a time, its contract with its liege above and those with its
-  // vassals below (rules B §4). It never speaks to the reader. The left page (the tree of allegiances) and the index are not built yet.
-  // Levies are not chosen here: "Designate the levy" closes the book and shows the vassal's armies on the map (MapView.startLevy).
+  // The Vassals book: an official register, open on one title at a time (rules B §4). It never speaks to the reader. The left page shows the tree of
+  // allegiances around that title; the right page its contract with its liege and those with its vassals, or a player's titles, or the index.
+  // A swipe across turns from one page to the other. Levies are not chosen here: "Designate the levy" closes the book and shows the vassal's armies
+  // on the map (MapView.startLevy).
   import { api, NoAnswer, type Contract, type Contracts, type ContractAct } from '../lib/api';
   import { t as T } from '../lib/i18n';
   import { hue, hueDeg } from '../map/MapView';
+  import BookTree from './BookTree.svelte';
+  import BookIndex from './BookIndex.svelte';
+  import { mainOf as mainTitle, liegeOf, vassalsOf } from '../lib/book';
+  import { playerName } from '../lib/players';
 
-  let { seat, token, game, keys, turn, contracts, ended = [], onclose, onlevy, onmap, onacted }:
-    { seat: string; token: string; game: any; keys: string; turn: number; contracts: Contract[]; ended?: string[]; onclose: () => void; onlevy: (tid: string) => void; onmap: (tid: string) => void; onacted: (c: Contracts, links: boolean) => void } = $props();
+  let { seat, token, game, keys, turn, contracts, ended = [], onclose, onlevy, onmap, onacted, start = null, news = false }:
+    { seat: string; token: string; game: any; keys: string; turn: number; contracts: Contract[]; ended?: string[]; onclose: () => void; onlevy: (tid: string) => void; onmap: (tid: string) => void; onacted: (c: Contracts, links: boolean) => void; start?: string | null; news?: boolean } = $props();
   const t = T().book, fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((r, x, i) => r.replaceAll(`{${i}}`, String(x)), s);
 
   const titles = $derived((game?.led?.titles ?? {}) as Record<string, any>);
-  const mainOf = (who: string) => Object.keys(titles).filter((k) => titles[k].holder === who).sort((a, b) => titles[b].rank - titles[a].rank || +a - +b)[0] ?? null;
-  let trail = $state<string[]>([]);                              // titles opened one from the other; the last is on the page
-  const tid = $derived((trail.length && titles[trail[trail.length - 1]] ? trail[trail.length - 1] : mainOf(seat)) ?? '');
+  const mainOf = (who: string) => mainTitle(titles, who), name = (who: string) => playerName(keys, who);
+  // svelte-ignore state_referenced_locally
+  let focus = $state<string | null>(start);                        // null = the main title of this player
+  const home = $derived(mainOf(seat) ?? '');
+  const tid = $derived(focus && titles[focus] ? focus : home);
   const me = $derived(titles[tid]);
-  const liege = $derived(me?.parent != null && titles[me.parent] ? String(me.parent) : null);
-  const vassals = $derived(Object.keys(titles).filter((k) => String(titles[k].parent) === tid));
+  const liege = $derived(liegeOf(titles, tid));
+  const vassals = $derived(vassalsOf(titles, tid));
   const K = $derived(contracts.find((c) => c.tid === tid) ?? null);
   const iLiege = $derived(!!K && K.lord === seat), iVassal = $derived(!!K && K.vassal === seat);
   const seatName = $derived((game?.structures ?? []).find((b: any) => b.id === me?.seat)?.name ?? '');
   const provinces = $derived.by(() => { const out = [tid]; for (let i = 0; i < out.length; i++) for (const k in titles) if (String(titles[k].parent) === out[i] && !out.includes(k)) out.push(k); return out.filter((k) => titles[k]?.province != null).length; });
 
   let mode = $state<'' | 'edit' | 'leave' | 'dissolve'>(''), c = $state(0), a = $state(0), note = $state(''), fail = $state(''), busy = $state(false);
-  function open(k: string) { trail = [...trail, k]; mode = ''; note = ''; fail = ''; page?.scrollTo(0, 0); }
-  function back() { trail = trail.slice(0, -1); mode = ''; note = ''; fail = ''; }
-  let page: HTMLElement;
+  let page = $state<HTMLElement>();
+  // The two pages. Right page: the title (contracts), a player's titles, or the index.
+  // svelte-ignore state_referenced_locally
+  let side = $state<'left' | 'right'>(news ? 'right' : 'left'), leaf = $state<'title' | 'person' | 'index'>('title'), who = $state(''), q = $state('');
+  function choose(k: string) { if (k !== tid) { mode = ''; note = ''; fail = ''; } focus = k; page?.scrollTo(0, 0); }
+  const inTree = (k: string) => { choose(k); turnTo('left'); };                       // a title chosen on either page: the tree centres on it
+  const person = (p: string) => { who = p; leaf = 'person'; turnTo('right'); };
+  const holdings = $derived(Object.keys(titles).filter((k) => titles[k].holder === who).sort((a, b) => titles[b].rank - titles[a].rank || +a - +b));
+  const under = (k: string) => { const l = liegeOf(titles, k); return !l ? t.noUp : fill(t.under, titles[l].name) + (titles[l].holder === titles[k].holder ? '' : ', ' + name(titles[l].holder)); };
+  let drag = $state<number | null>(null), moved = false, frame = 0;
+  interface G { x: number; y: number; base: number; shift: number; axis: '' | 'x' | 'y'; tree: HTMLElement | null; from: number; lx: number; lt: number; v: number }
+  let g: G | null = null;
+  function turnTo(s: 'left' | 'right') { side = s; drag = null; (document.activeElement as HTMLElement | null)?.blur?.(); }
+  function down(e: PointerEvent) {
+    if (e.button) return; cancelAnimationFrame(frame); moved = false;
+    const w = (e.currentTarget as HTMLElement).clientWidth, shift = w * (315 / 390), tree = (e.target as HTMLElement).closest('[data-tree]') as HTMLElement | null;
+    g = { x: e.clientX, y: e.clientY, base: side === 'left' ? 0 : -shift, shift, axis: '', tree, from: tree?.scrollLeft ?? 0, lx: e.clientX, lt: e.timeStamp, v: 0 };
+  }
+  function move(e: PointerEvent) {
+    if (!g) return; const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (!g.axis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; if (g.axis === 'y') return;
+      moved = true; if (!(dx > 0 || g.tree?.dataset.more === 'r')) g.tree = null;           // at the end of the tree, the swipe turns the page
+      try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* already gone */ }
+    }
+    if (g.axis !== 'x') return;
+    const dt = e.timeStamp - g.lt; if (dt > 0) { g.v = 0.6 * ((e.clientX - g.lx) / dt) + 0.4 * g.v; g.lx = e.clientX; g.lt = e.timeStamp; }
+    if (g.tree) g.tree.scrollLeft = g.from - dx;
+    else drag = Math.max(-g.shift - 26, Math.min(26, g.base + dx));
+  }
+  function up(e: PointerEvent) {
+    const was = g; g = null; if (!was || was.axis !== 'x') return;
+    const dx = e.clientX - was.x, stop = e.type === 'pointercancel', el = was.tree;
+    if (el) {
+      if (stop || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      let v = Math.max(-24, Math.min(24, was.v * 16));
+      const roll = () => { if (Math.abs(v) < 0.4) return; el.scrollLeft -= v; v *= 0.94; frame = requestAnimationFrame(roll); }; roll(); return;
+    }
+    turnTo(!stop && dx < -50 ? 'right' : !stop && dx > 50 ? 'left' : side);
+  }
+  const eat = (e: Event) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } };   // a swipe is not a tap
   const art = (k: string | null) => (k && titles[k] ? 'the ' + titles[k].name : '');
   const Art = (k: string | null) => (k && titles[k] ? 'The ' + titles[k].name : '');
   const armies = (n: number) => (n === 1 ? t.army : fill(t.armies, n));
@@ -47,22 +93,40 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="veil" onclick={(e) => { if (e.target === e.currentTarget) onclose(); }}>
   <div class="book" role="dialog" aria-label={t.label}>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="spread" class:turned={side === 'right'} class:held={drag !== null} style={drag !== null ? `transform: translateX(${drag}px)` : ''} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onclickcapture={eat}>
     <img class="open" src="/img/book-open.webp" alt="" draggable="false" />
-    <div class="page">
+    <div class="page left" inert={side !== 'left'}>
       <div class="top">
-        {#if trail.length}<button class="link" onclick={back}>‹ {t.turnBack}</button>{:else}<span class="link dim">{t.label}</span>{/if}
-        <button class="x" aria-label={t.close} onclick={onclose}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 2L14 14M14 2L2 14" stroke="#2E2112" stroke-width="2.2" stroke-linecap="round" /></svg></button>
+        <button class="link" onclick={() => { leaf = 'index'; turnTo('right'); }}>{t.index}</button>
+        {#if tid !== home}<button class="mine" onclick={() => inTree(home)}>{#if home}<img src={arms(home)} alt="" width="18" />{/if}<i>{t.yourTree}</i></button>{/if}
+        {@render cross()}
       </div>
+      {#if me}<BookTree {titles} focus={tid} {seat} {name} {arms} onperson={person} ontitle={choose} />{/if}
+      <div class="two foot"><button onclick={() => onmap(tid)}>{t.seeMap}</button><button onclick={() => { leaf = 'title'; turnTo('right'); }}>{t.details} ›</button></div>
+    </div>
+    <div class="page right" inert={side !== 'right'}>
+      <div class="top">
+        <button class="link" onclick={() => turnTo('left')}>‹ {t.tree}</button>
+        {@render cross()}
+      </div>
+      {#if leaf === 'index'}<BookIndex {titles} {seat} {name} {arms} bind:q onperson={person} ontitle={inTree} />
+      {:else if leaf === 'person'}
+        <div class="player"><h2 class:own={who === seat}>{name(who)}</h2><i>{holdings.length === 1 ? t.oneTitle : fill(t.titles, holdings.length)}</i></div>
+        <div class="body">
+          {#each holdings as k}<button class="row tall" onclick={() => inTree(k)}><img src={arms(k)} alt="" width="36" /><span><b>{titles[k].name}{#if k === mainOf(who)}<em>{t.mainTitle}</em>{/if}</b><i>{under(k)}</i></span><span class="go">›</span></button>{/each}
+        </div>
+      {:else}
       <div class="body" bind:this={page}>
         {#if me}
-          <div class="head"><img src={arms(tid)} alt="" width="46" /><div><h2>{me.name}</h2>{#if tid === mainOf(me.holder)}<i>{t.mainTitle}</i>{/if}</div></div>
+          <div class="head"><img src={arms(tid)} alt="" width="46" /><div><h2>{me.name}</h2><button class="holder" onclick={() => person(me.holder)}>{t.heldBy} <b class:own={me.holder === seat}>{name(me.holder)}</b> ›</button>{#if tid === mainOf(me.holder)}<i>{t.mainTitle}</i>{/if}</div></div>
           {#if note}<p class="note" role="status"><i>{fill(t.entered, turn)}</i> {note}</p>{/if}
           {#if me.holder === seat}{#each ended as name}<p class="note">{fill('The contract with {0} has ended.', 'the ' + name)}</p>{/each}{/if}
 
           <h3>{t.up}</h3>
           {#if !liege}<p class="none">{t.noUp}</p>
           {:else}
-            <button class="row" onclick={() => open(liege)}><img src={arms(liege)} alt="" width="26" /><b>{titles[liege].name}</b><span class="go">›</span></button>
+            <button class="row" onclick={() => choose(liege)}><img src={arms(liege)} alt="" width="26" /><b>{titles[liege].name}</b><span class="go">›</span></button>
             {#if !K}<p>{t.sealedNote}</p>
             {:else if mode === 'edit'}
               <div class="set"><label for="bk-c">{t.tribute}</label><button aria-label="{t.less}: {t.tribute}" onclick={() => (c = whole(c - 1, 9999))}>−</button><input id="bk-c" type="number" inputmode="numeric" min="0" max="9999" bind:value={c} /><button aria-label="{t.more}: {t.tribute}" onclick={() => (c = whole(c + 1, 9999))}>+</button></div>
@@ -97,7 +161,7 @@
           {#if fail}<p class="fail" role="alert">{fail}</p>{/if}
 
           <h3>{t.down}</h3>
-          {#each vassals as v}<button class="row" onclick={() => open(v)}><img src={arms(v)} alt="" width="26" /><b>{titles[v].name}</b><i>{short(v)}</i><span class="go">›</span></button>
+          {#each vassals as v}<button class="row" onclick={() => choose(v)}><img src={arms(v)} alt="" width="26" /><b>{titles[v].name}</b><i>{short(v)}</i><span class="go">›</span></button>
           {:else}<p class="none">{t.noDown}</p>{/each}
           {#if me.holder === seat && !liege && !vassals.length}<p>{t.pledgeHint}</p>{/if}
 
@@ -106,20 +170,38 @@
           <div class="two"><button onclick={() => onmap(tid)}>{t.seeMap}</button></div>
         {/if}
       </div>
+      {/if}
     </div>
+    </div>
+    <button class="edge {side}" aria-label={t.turnPage} onclick={() => turnTo(side === 'left' ? 'right' : 'left')}></button>
   </div>
 </div>
 
+{#snippet cross()}
+  <button class="x" aria-label={t.close} onclick={onclose}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 2L14 14M14 2L2 14" stroke="#2E2112" stroke-width="2.2" stroke-linecap="round" /></svg></button>
+{/snippet}
+
 <style>
   .veil { position: absolute; inset: 0; background: #140c0455; z-index: 7; overflow: hidden; }
-  /* The picture is the whole spread; the phone shows its right page. --k follows the width of the screen; the height gives way on a short screen. */
-  .book { --k: min(calc(100vw / 390), 1.15px); --w: min(100vw, 448.5px); --h: min(calc(741 * var(--k)), calc(100dvh - 40px)); position: absolute; left: calc(50% - var(--w) / 2); top: max(6px, calc((100dvh - 60px - var(--h)) / 2)); width: var(--w); height: var(--h); overflow: hidden; }
-  .open { position: absolute; left: calc(var(--w) * -0.8179); top: 0; width: calc(var(--w) * 2.0538); height: 100%; max-width: none; pointer-events: none; }
-  .page { position: absolute; left: 17.4%; width: 72.8%; top: 10.8%; height: 77.5%; display: flex; flex-direction: column; color: #2E2112; font: 17px/1.25 var(--text); }
-  .top { display: flex; align-items: center; justify-content: space-between; border-bottom: 1.6px solid #4A3A24; min-height: 44px; flex: none; }
-  .link { background: none; border: 0; padding: 0; min-height: 44px; color: #2E2112; font: 600 17px var(--title); display: flex; align-items: center; } .dim { font: italic 16px var(--text); color: #5F4A29; }
-  .x { width: 44px; height: 44px; margin-right: -12px; background: none; border: 0; display: grid; place-items: center; }
-  .body { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 14px; mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); } .body::-webkit-scrollbar { display: none; }
+  /* The picture is the whole spread; the phone shows one page of it at a time. --k follows the width of the screen; the height gives way on a short screen. */
+  .book { --k: min(calc(100vw / 390), 1.15px); --w: min(100vw, 448.5px); --h: min(calc(741 * var(--k)), calc(100dvh - 40px)); position: absolute; left: calc(50% - var(--w) / 2); top: max(6px, calc((100dvh - 60px - var(--h)) / 2)); width: var(--w); height: var(--h); overflow: clip; }
+  .spread { position: absolute; left: 0; top: 0; width: var(--w); height: 100%; touch-action: pan-y; user-select: none; -webkit-user-select: none; transition: transform .38s cubic-bezier(.25, .75, .3, 1); }
+  .spread.turned { transform: translateX(calc(var(--w) * -0.8077)); } .spread.held { transition: none; }
+  @media (prefers-reduced-motion: reduce) { .spread { transition: none; } }
+  .open { position: absolute; left: calc(var(--w) * -0.0103); top: 0; width: calc(var(--w) * 2.0538); height: 100%; max-width: none; pointer-events: none; }
+  .page { position: absolute; width: 72.8%; top: 10.8%; height: 77.5%; display: flex; flex-direction: column; color: #2E2112; font: 17px/1.25 var(--text); }
+  .page.left { left: 9.74%; } .page.right { left: 98.2%; }
+  .edge { position: absolute; top: 12%; width: 8%; height: 74%; padding: 0; background: none; border: 0; } .edge.left { right: 0; } .edge.right { left: 0; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1.6px solid #4A3A24; min-height: 44px; flex: none; }
+  .link { background: none; border: 0; padding: 0; min-height: 44px; color: #2E2112; font: 600 17px var(--title); display: flex; align-items: center; }
+  .mine { margin-left: auto; display: flex; align-items: center; gap: 7px; min-height: 44px; background: none; border: 0; padding: 0; font: 16px var(--text); color: #8E2A1C; }
+  .x { width: 44px; height: 44px; margin: 0 -12px 0 auto; background: none; border: 0; display: grid; place-items: center; flex: none; } .mine + .x { margin-left: 0; }
+  .foot { flex: none; margin-top: 6px; }
+  .holder { display: block; min-height: 30px; padding: 0; background: none; border: 0; color: #2E2112; font: 16px var(--text); } .holder b { font-family: var(--title); } .own { color: #8E2A1C; }
+  .player { flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 16px 0 12px; border-bottom: 1.3px solid #4A3A24; } .player h2 { margin: 0; font: 700 30px/1 var(--title); } .player i { color: #5F4A29; font-size: 16px; }
+  .row.tall { min-height: 70px; gap: 13px; } .row.tall span:not(.go) { flex: 1; display: flex; flex-direction: column; gap: 4px; } .row.tall b { flex: none; }
+  .row.tall em { margin-left: 8px; font: italic 400 14px var(--text); color: #8E2A1C; } .row.tall i { font-size: 15px; }
+  .body { flex: 1; touch-action: pan-y; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 14px; mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); } .body::-webkit-scrollbar { display: none; }
   .head { display: flex; align-items: center; gap: 13px; padding-top: 12px; } .head h2 { margin: 0; font: 700 23px/1.05 var(--title); } .head i, .row i { color: #5F4A29; font-size: 16px; }
   h3 { margin: 15px 0 0; padding-bottom: 3px; border-bottom: 1.3px solid #4A3A24; font: italic 17px/1.2 var(--text); color: #8E2A1C; }
   p { margin: 8px 0 0; font-size: 16px; } .none { font-style: italic; color: #5F4A29; }
