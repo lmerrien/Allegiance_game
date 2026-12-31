@@ -10,6 +10,7 @@
   import LettersDoc, { type LetterView } from './LettersDoc.svelte';
   import OfferDoc from './OfferDoc.svelte';
   import VassalBook from './VassalBook.svelte';
+  import { playerName } from '../lib/players';
   import AgreementsDoc from './AgreementsDoc.svelte';
   import { acceptLines } from '../lib/offer';
   import { formalize } from '../lib/formal';
@@ -140,6 +141,8 @@
     if (!map?.startLevy(tid)) { status = fill(t.levy.noArmy, domain(S?.state.led.titles[tid]?.name ?? '')); setTimeout(() => (status = ''), 4000); }
   }
   const news = $derived(can('contracts') ? bookNews + (sheet === 'book' ? 0 : endedNow.length) : 0);
+  let backTo = $state<string | null>(null);        // the title shown on the map from the book: a card offers the way back to it
+  const bookArms = (who: string) => { const i = Math.max(0, keys.indexOf(who)); return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent((window as any).Pieces.armsSVG(i, hueDeg(i), 64)); };
   function keepPledges(list: Pledge[]) { pledges = list; map?.setPledges(list); }
   const rn = (k: string | null | undefined) => realmName(S?.state, k);   // a realm by its name, never its letter
   const fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((acc, x, i) => acc.replaceAll(`{${i}}`, String(x)), s);
@@ -369,7 +372,7 @@
   });
 
   function pick(p: Prop) {
-    sheet = sheet === p ? null : p;
+    sheet = sheet === p ? null : p; backTo = null;
     if (sheet === 'book' && can('contracts')) { open = false; map?.endLevy(); }
     if (sheet === 'pile' && mail && lv.mode !== 'write') lv = { mode: 'list', other: '' };
   }
@@ -461,7 +464,7 @@
   {:else if sheet === 'scroll' && can('agreements')}
     <AgreementsDoc {seat} state={S?.state} {keys} {agreements} turn={S?.turn ?? 1} onclose={() => (sheet = null)} />
   {:else if sheet === 'book' && can('contracts')}
-    <VassalBook {seat} {token} game={S?.state} {keys} turn={S?.turn ?? 1} contracts={ct.contracts} {ended} onclose={() => (sheet = null)} onlevy={bookLevy} onmap={(k) => { sheet = null; open = false; map?.showTitle(k); }} onacted={bookActed} />
+    <VassalBook {seat} {token} game={S?.state} {keys} turn={S?.turn ?? 1} contracts={ct.contracts} {ended} start={backTo} news={news > 0} onclose={() => { sheet = null; backTo = null; }} onlevy={bookLevy} onmap={(k) => { sheet = null; open = false; backTo = k; map?.showTitle(k); }} onacted={bookActed} />
   {:else if sheet}
     <div class="sheet" role="dialog">
       <button class="x" aria-label={t.table.closeSheet} onclick={() => (sheet = null)}>×</button>
@@ -505,7 +508,16 @@
       <button class="done" onclick={() => { map?.endLevy(); sheet = 'book'; }}>{t.levy.done}</button>
     </div>
   {/if}
-  {#if mail && !sheet && !strip && lv.mode === 'write' && !hint}
+  {#if backTo && !sheet && !strip && !ask && S?.state?.led?.titles?.[backTo]}
+    {@const d = S.state.led.titles[backTo]}
+    <!-- the seat of a title, shown from the Vassals book: the way back to the page left open -->
+    <div class="back">
+      <img src={bookArms(d.holder)} alt="" width="34" /><span><b>{playerName(keys, d.holder)}</b><i>{d.name}</i></span>
+      <button class="shut" aria-label={t.book.dismiss} onclick={() => (backTo = null)}>×</button>
+      <button class="go" onclick={() => (sheet = 'book')}>‹ {t.book.backToBook}</button>
+    </div>
+  {/if}
+  {#if mail && !sheet && !strip && !backTo && lv.mode === 'write' && !hint}
     <button class="resume" onclick={() => (sheet = 'pile')}>{t.letters.resume.replace('{0}', rn(lv.other))}</button>
   {/if}
 
@@ -531,6 +543,10 @@
 </div>
 
 <style>
+  .back { position: absolute; left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 6; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px 12px; padding: 12px 14px; background: #E9DBB2; border: 1.4px solid #4A3A24; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; box-shadow: 0 8px 12px #0000006b; }
+  .back span { display: flex; flex-direction: column; gap: 3px; } .back b { font: 700 21px/1 var(--title); } .back i { font: 16px/1 var(--text); font-style: normal; }
+  .back button { cursor: pointer; color: #2E2112; } .back .shut { width: 44px; height: 44px; background: none; border: 0; font: 26px var(--text); }
+  .back .go { grid-column: 1 / -1; min-height: 44px; background: #F4E8C2; border: 1.3px solid #4A3A24; border-radius: inherit; font: 600 17px var(--title); }
   .root { position: fixed; inset: 0; overflow: hidden; background: #2A1C10; color: #2E2112; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .wait { position: absolute; right: 10px; top: calc(8px + env(safe-area-inset-top)); z-index: 6; width: 54px; height: 54px; border-radius: 50%;

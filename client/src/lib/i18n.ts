@@ -187,7 +187,11 @@ export const en = {
   },
   // The Vassals book: an official register. It never speaks to the reader; brief, descriptive, formal.
   book: {
-    label: 'Register of allegiances', heldBy: 'held by', mainTitle: 'main title', close: 'Close the book', turnBack: 'Back',
+    label: 'Register of allegiances', heldBy: 'held by', mainTitle: 'main title', close: 'Close the book',
+    index: 'Index', tree: 'Tree', yourTree: 'Your tree', details: 'Details', turnPage: 'Turn the page', backToBook: 'Back to the book', dismiss: 'Close',
+    hisTitles: 'all titles held', upTo: 'Up to', downTo: 'Down to', earlier: 'Earlier vassals', later: 'More vassals', seeTree: 'see the tree',
+    find: 'Find a name or a title', clear: 'Clear the search', count: '{0} titles', found: '{0} found', liege: 'liege', none: 'none', nothing: 'No entry under that name.', goTo: 'Go to',
+    oneTitle: '1 title', titles: '{0} titles', under: 'under the {0}',
     up: 'Contract with the liege', down: 'Contracts with vassals', noUp: 'No liege.', noDown: 'No vassal.', sealed: 'sealed', noTerms: 'no terms', amended: 'amended',
     inForce: 'in force', fromTurn: 'from turn {0}', tribute: 'Tribute, in crowns', levy: 'Levy, in armies', short: '{0} cr. · {1} arm.',
     zero: 'No terms are written.', sealedNote: 'The terms are known to the two parties only.',
