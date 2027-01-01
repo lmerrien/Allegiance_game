@@ -2,10 +2,13 @@
 // The server keeps only the terms (lib/agreements.js); the title and the note are written here, and the player may rewrite the note.
 import type { Agreement, Offer, Pact, Side } from './api';
 import { t as T } from './i18n';
+import TABLE from '../../../lib/pacts.json';                         // every kind of pact, shared with the server (see lib/pacts.js)
 
-export const PACTS: Pact[] = ['nap', 'def', 'off', 'pass', 'neu'];
-export const MIRRORED: Pact[] = ['nap', 'def', 'off'];
-export const WITH_THIRD: Pact[] = ['off', 'neu'];
+export const PACTS = Object.keys(TABLE) as Pact[];
+export const MIRRORED = PACTS.filter((p) => TABLE[p].both);
+export const WITH_THIRD = PACTS.filter((p) => TABLE[p].third);
+/** 'against' or 'toward': how a pact is aimed at its third realm. */
+export const aim = (p: Pact) => (TABLE[p].third === 'against' ? 'against' : 'toward') as 'against' | 'toward';
 const fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((a, x, i) => a.replaceAll(`{${i}}`, String(x)), s);
 const join = (a: string[]) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
 
@@ -13,8 +16,7 @@ const join = (a: string[]) => (a.length < 2 ? a.join('') : a.slice(0, -1).join('
 function parts(side: Side, mine: boolean, third: string): string[] {
   const o = T().offer, out: string[] = [];
   for (const p of MIRRORED) if (side.pacts.includes(p)) out.push(fill(o.pactText[p], third));
-  if (side.pacts.includes('pass')) out.push(mine ? o.passGive : o.passAsk);
-  if (side.pacts.includes('neu')) out.push(fill(mine ? o.neuGive : o.neuAsk, third));
+  for (const p of PACTS) if (!MIRRORED.includes(p) && side.pacts.includes(p)) out.push(fill((mine ? o.giveText : o.askText)[p], third));
   if (side.ecu) out.push(`${side.ecu} écus`);
   if (side.ept) out.push(`${side.ept} écus each turn`);
   return out;
@@ -46,7 +48,7 @@ export function offerNote(offer: Offer, to: string, third: string, turn: number)
 /** What one side of an offer reads as, line by line (the terms box and the confirmation card). */
 export function sideLines(side: Side, third: string): string[] {
   const o = T().offer, out: string[] = [];
-  for (const p of PACTS) if (side.pacts.includes(p)) out.push(WITH_THIRD.includes(p) ? `${o.pacts[p]} ${p === 'off' ? o.against : o.toward} ${third}` : o.pacts[p]);
+  for (const p of PACTS) if (side.pacts.includes(p)) out.push(WITH_THIRD.includes(p) ? `${o.pacts[p]} ${o[aim(p)]} ${third}` : o.pacts[p]);
   if (side.ecu) out.push(`${side.ecu} écus, once`);
   if (side.ept) out.push(`${side.ept} écus each turn`);
   return out;
@@ -69,7 +71,7 @@ export interface Clause { what: string; who: string; diplomatic: boolean }
 export function viewAgreement(a: Agreement, me: string, turn: number, third: (k: string) => string) {
   const g = T().agree, o = T().offer, mine = a.a === me;
   const gives = mine ? a.give : a.ask, gets = mine ? a.ask : a.give;
-  const name = (p: Pact) => o.pacts[p] + (p === 'off' && a.third ? ' ' + fill(g.against, third(a.third)) : p === 'neu' && a.third ? ' ' + fill(g.toward, third(a.third)) : '');
+  const name = (p: Pact) => o.pacts[p] + (WITH_THIRD.includes(p) && a.third ? ' ' + fill(g[aim(p)], third(a.third)) : '');
   const clauses: Clause[] = [];
   for (const p of MIRRORED) if (gives.pacts.includes(p)) clauses.push({ what: name(p), who: g.both, diplomatic: true });
   for (const p of PACTS) if (!MIRRORED.includes(p)) {

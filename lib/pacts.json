@@ -1,0 +1,27 @@
+{
+  "nap": {
+    "words": "a non-aggression pact",
+    "meaning": "neither lord attacks the other, claims his land or threatens his castle",
+    "both": true, "third": null, "peace": true, "passage": false, "brokenBy": ["claim", "siege"]
+  },
+  "def": {
+    "words": "a defensive alliance",
+    "meaning": "neither lord attacks the other, each helps the other when he is attacked, and their armies may cross each other's land",
+    "both": true, "third": null, "peace": true, "passage": true, "brokenBy": ["claim"]
+  },
+  "off": {
+    "words": "an offensive alliance",
+    "meaning": "neither lord attacks the other, both march against the realm it names, and their armies may cross each other's land",
+    "both": true, "third": "against", "peace": true, "passage": true, "brokenBy": ["claim"]
+  },
+  "pass": {
+    "words": "right of passage",
+    "meaning": "the lord who grants it lets the other's armies cross his land",
+    "both": false, "third": null, "peace": false, "passage": true, "brokenBy": []
+  },
+  "neu": {
+    "words": "neutrality",
+    "meaning": "the lord who grants it stays out of any war between the other and the realm it names",
+    "both": false, "third": "toward", "peace": false, "passage": false, "brokenBy": []
+  }
+}
