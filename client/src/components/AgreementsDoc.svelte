@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RollShadow from './RollShadow.svelte';
   // The Agreements menu (profile feature `agreements`; design: "Allegiance — negotiation screen"). Nothing here that is not a scroll:
   // the scrolls lie directly on the map, which is dimmed. The first is the Roll of Pacts (the diplomatic pacts, by player, no payments);
   // then one closed scroll per negotiated agreement, newest first, showing the other player, the turn it began and the turn it ends,
@@ -57,7 +58,7 @@
   <h2 class="sr">{t.title}</h2>
   <div class="col" onclick={(e) => { if (e.target === e.currentTarget) onclose(); }}>
     <div class="doc" data-scroll="roll">
-      <button class="roll cyl" aria-expanded={open === 'roll'} onclick={() => toggle('roll')}>
+      <RollShadow size={62} /><button class="roll cyl" aria-expanded={open === 'roll'} onclick={() => toggle('roll')}>
         {@render ends()}
         <span class="txt"><span class="nm big">{t.roll}</span><span class="sub">{byPlayer.length ? t.rollSub : t.rollNone}</span></span>
         <span class="ribbon blue"></span>
@@ -76,13 +77,13 @@
               {/each}
             {:else}<p class="it">{t.rollNone}</p>{/each}
           </div></div>
-          <div class="roll foot">{@render ends()}</div></div></div>
+          <div class="roll foot"><RollShadow size={24} />{@render ends()}</div></div></div>
       {/if}
     </div>
 
     {#each views as v (v.id)}
       <div class="doc" data-scroll={v.id}>
-        <button class="roll cyl" class:past={v.past} aria-expanded={open === String(v.id)} aria-label={fill(t.with, rn(v.other), v.span)} onclick={() => toggle(String(v.id))}>
+        <RollShadow size={62} /><button class="roll cyl" class:past={v.past} aria-expanded={open === String(v.id)} aria-label={fill(t.with, rn(v.other), v.span)} onclick={() => toggle(String(v.id))}>
           {@render ends()}
           <span class="txt"><span class="who"><img src={arms(v.other)} alt="" /><span class="nm big">{rn(v.other)}</span></span><span class="sub">{v.span}</span></span>
           {#if v.past}
@@ -102,7 +103,7 @@
               <h3>{t.clauses}</h3>
               {#each v.clauses as c}<div class="clause"><span class="nm">{c.what}</span><span class="it">{c.who}</span></div>{/each}
             </div>
-            <div class="roll foot">{@render ends()}</div></div></div></div>
+            <div class="roll foot"><RollShadow size={24} />{@render ends()}</div></div></div></div>
         {/if}
       </div>
     {/each}
@@ -114,10 +115,12 @@
   .col { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding: calc(40px + env(safe-area-inset-top)) 10px 140px; max-width: 460px; margin: 0 auto; }
 
   /* On the computer's table: at the left side of the map, which stays in use. */
-  :global(.desk .docs) .veil { left: 32px; right: auto; width: 480px; max-width: calc(100% - 64px); background: none; pointer-events: none; }
-  :global(.desk .docs) .col { padding: 42px 10px 50px; } :global(.desk .docs) .doc { pointer-events: auto; }
+  :global(.desk .docs) .veil { left: 32px; right: auto; width: 530px; max-width: calc(100% - 64px); background: none; pointer-events: none; }
+  :global(.desk .docs) .col { padding: 42px 60px 50px 10px; max-width: none; margin: 0; } :global(.desk .docs) .doc { pointer-events: auto; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .doc { flex: none; margin: 0 6px; color: #2E2112; filter: drop-shadow(0 10px 9px rgba(0,0,0,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.35)); font: 16px/1.3 var(--text); }
+  /* The shadows of the rolls lie on the map, under all the scrolls. */
+  .col { isolation: isolate; }
+  .doc { position: relative; flex: none; margin: 0 6px; color: #2E2112; font: 16px/1.3 var(--text); }
   .roll { position: relative; display: block; box-sizing: border-box; border-top: 1.3px solid #4A3A24; border-bottom: 1.3px solid #4A3A24;
     background: linear-gradient(rgba(122,84,32,.42), rgba(255,250,232,.28) 30%, rgba(122,84,32,.06) 55%, rgba(74,48,16,.5)), url(/img/map-paper.jpg); background-size: 100% 100%, 520px 910px; }
   .cyl { width: 100%; height: 62px; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; z-index: 2; border-left: 0; border-right: 0; text-align: left; }
@@ -129,15 +132,16 @@
   .nm { font: 600 17px var(--title); } .nm.big { font-size: 23px; line-height: 1; } .sub { font-style: italic; font-size: 15px; white-space: nowrap; } .it { font-style: italic; font-size: 14px; }
   .ribbon { position: absolute; top: -1px; bottom: -1px; right: 50px; width: 12px; border-left: 1px solid #4A3A24; border-right: 1px solid #4A3A24; box-shadow: 0 0 4px rgba(0,0,0,.4); }
   .ribbon.red { background: #8E2A1C; } .ribbon.blue { background: #27456e; }
-  .seal { position: absolute; right: 33px; top: 7px; display: block; filter: drop-shadow(0 2px 2px rgba(0,0,0,.45)); }
+  .seal { position: absolute; right: 33px; top: 7px; display: block; filter: drop-shadow(1.6px -1.5px 1.5px rgba(20,12,4,.5)); }
   .cord { position: absolute; top: -1px; bottom: -1px; right: 54px; width: 6px; background: #6b4a2a; border-left: 1px solid #3a2a18; border-right: 1px solid #3a2a18; }
   .knot { position: absolute; right: 48px; top: 22px; width: 18px; height: 16px; border-radius: 50%; background: #7b5733; border: 1px solid #3a2a18; }
   .unroll { display: grid; grid-template-rows: 1fr; animation: unroll .55s cubic-bezier(.35,.7,.3,1); }
-  .clip { min-height: 0; overflow: hidden; padding: 0 8px 16px; }
+  .clip { min-height: 0; overflow: hidden; overflow: visible clip; padding: 0 8px 16px; }
   .sheet { position: relative; margin: -10px 12px 0; padding: 24px 18px 34px; }
-  .sheetbg { position: absolute; inset: 0; background: url(/img/map-paper.jpg); background-size: 520px 910px; border: 1.3px solid #4A3A24; box-shadow: inset 0 0 16px 4px rgba(138,106,52,.45); filter: url(#scroll-deckle); }
+  .sheetbg { position: absolute; inset: 0; background: url(/img/map-paper.jpg); background-size: 520px 910px; border: 1.3px solid #4A3A24; box-shadow: inset 0 0 16px 4px rgba(138,106,52,.45); filter: url(#scroll-deckle) var(--cast); }
   .in { position: relative; display: flex; flex-direction: column; gap: 9px; }
   .foot { position: absolute; left: -4px; right: -4px; bottom: -12px; height: 24px; margin: 0; }   /* the bottom rod straddles the sheet's lower edge; it must never lie over the text */
+  .foot::before { content: ''; position: absolute; left: 6px; right: 4px; top: -13px; height: 12px; background: linear-gradient(to top, rgba(20,12,4,.34), transparent); }
   .rule { display: block; flex: none; height: 6px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='6' preserveAspectRatio='none' viewBox='0 0 400 6'%3E%3Cpath d='M1 3.4C60 2 110 4.4 170 3S290 1.8 399 3.2' fill='none' stroke='%234A3A24' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
   h3 { margin: 0; font: 600 19px var(--title); } .who h3 { font-size: 21px; }
   .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

@@ -2,6 +2,7 @@
   // A document laid on the table: a sheet of the same paper as the map (same deckled edge, same ink),
   // rolled at the top and bottom, with an illuminated capital, unrolling from top to bottom and rolling back up when closed. Reusable by every menu.
   import type { Snippet } from 'svelte';
+  import RollShadow from './RollShadow.svelte';
   import { deckle } from '../lib/deckle';
   import { PAPER, PW, PH } from '../lib/paper';
 
@@ -72,7 +73,7 @@
       </div>
     </div>
     {#each ['top', 'bottom'] as side}
-      <span class="roll {side}" aria-hidden="true">
+      <span class="roll {side}" aria-hidden="true"><RollShadow size={24} />
         {#each ['l', 'r'] as end}
           <svg class="end {end}" viewBox="0 0 14 24" width="14" height="24">
             <ellipse cx="7" cy="12" rx="6" ry="11.2" />
@@ -95,10 +96,10 @@
   /* On the computer's table: at the left side of the map, which stays in use. */
   :global(.desk .docs) .wrap { left: 42px; right: auto; top: 36px; bottom: 36px; width: 440px; max-width: calc(100% - 84px); pointer-events: none; }
   .doc { position: relative; width: 100%; max-width: 440px; max-height: 100%; display: flex; flex-direction: column; pointer-events: auto;
-    filter: drop-shadow(0 10px 9px rgba(0,0,0,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.35)); color: #2E2112; --unroll: .55s cubic-bezier(.35,.7,.3,1); }
+    isolation: isolate; color: #2E2112; --unroll: .55s cubic-bezier(.35,.7,.3,1); }
   .doc.waiting { visibility: hidden; } .doc.waiting .unroll, .doc.waiting .bottom { animation: none; }
   .unroll { position: relative; display: flex; flex-direction: column; min-height: 0; animation: reveal var(--unroll) both; }
-  .unroll > svg { position: absolute; left: 0; top: 0; }
+  .unroll > svg { position: absolute; left: 0; top: 0; filter: var(--cast); }
   .body { position: relative; display: flex; flex-direction: column; min-height: 0; padding: 34px 28px 32px; }
   header { display: flex; gap: 9px; align-items: flex-start; padding-right: 30px; }
   /* The capital is painted on the same paper: a wash of colour that lets the fibres show. */
@@ -122,6 +123,7 @@
   .end ellipse { fill: #DCCB9E; stroke: #4A3A24; stroke-width: 1.3; }
   .end path { fill: none; stroke: #4A3A24; stroke-width: .9; stroke-linecap: round; opacity: .9; }
   .top { top: 0; }
+  .bottom::before { content: ''; position: absolute; left: 12px; right: 9px; top: -13px; height: 12px; background: linear-gradient(to top, rgba(20,12,4,.34), transparent); }   /* its shadow on the sheet above it */
   .bottom { bottom: 0; animation: travel var(--unroll) both; }
   @keyframes reveal { from { clip-path: inset(0 -8px calc(100% - 24px) -8px); } to { clip-path: inset(0 -8px 0 -8px); } }
   @keyframes travel { from { bottom: calc(100% - 36px); } to { bottom: 0; } }

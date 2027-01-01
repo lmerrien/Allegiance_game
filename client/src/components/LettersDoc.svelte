@@ -230,7 +230,7 @@
   /* On the computer's table: at the left side of the map, which stays in use. */
   :global(.desk .docs) .doc { left: 42px; right: auto; top: 38px; width: 460px; max-width: calc(100% - 84px); margin: 0; }
   :global(.desk .docs) .body { max-height: calc(100dvh - 130px); }
-  .paper { position: absolute; left: 0; top: 0; pointer-events: none; filter: drop-shadow(0 10px 9px rgba(0,0,0,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
+  .paper { position: absolute; left: 0; top: 0; pointer-events: none; filter: var(--cast); }
   .body { position: relative; display: flex; flex-direction: column; max-height: calc(100dvh - 190px); padding: 18px 22px 20px; font: 16px/1.35 var(--text); }
   h3 { margin: 0 30px 8px 0; font: 600 21px var(--title); color: #4d0f07; }
   .x { position: absolute; right: 10px; top: 8px; background: none; border: 0; font-size: 26px; line-height: 1; color: #4d0f07; z-index: 1; }
@@ -278,7 +278,7 @@
   .yes:disabled { opacity: .55; }
   .no { color: #2E2112; background: #F4E8C233; border: 1.3px solid #4A3A24; }
   .sealed { position: absolute; inset: 0; display: grid; place-items: center; z-index: 11; pointer-events: none; }
-  .env { filter: drop-shadow(0 6px 6px rgba(0,0,0,.45)); animation: leave 1.1s ease-in forwards; }
+  .env { filter: drop-shadow(6px -5.5px 5px rgba(20,12,4,.45)); animation: leave 1.1s ease-in forwards; }
   @keyframes leave { 0% { opacity: 0; transform: scale(1.3); } 20% { opacity: 1; transform: none; } 55% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-40vh) scale(.25); } }
   @keyframes lay { from { opacity: 0; transform: translateY(-6px) scale(1.015); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .doc, .env { animation: none; } }
