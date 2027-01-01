@@ -1,6 +1,6 @@
 # Allegiance: how to play
 
-Player rulebook, 23 Dec 2026
+Player rulebook, 1 Jan 2027
 
 ## The world and the turn
 
@@ -8,7 +8,7 @@ Allegiance is a game of land, armies and loyalty, played on a single shared map 
 
 Each player has a colour and a blazon, a personal coat of arms. Distances are counted in **army widths**: the width of one army piece on the map.
 
-The game advances in turns, usually one a day. During a turn you give **orders** to your pieces. Orders stay secret, and you can change them until the turn runs. Then everyone’s orders play out at the same moment, and you watch the result as a replay. Nobody goes first.
+The game advances in turns, usually one a day. During a turn you give **orders** to your pieces. Orders stay secret, with a few exceptions that this book points out. You can change your orders until the turn runs. Then everyone’s orders play out at the same moment, and you watch the result as a replay. Nobody goes first.
 
 A few things are not orders but **acts**. An act happens the moment you make it, and the player concerned is told at once. This book says so when something is an act.
 
@@ -16,9 +16,9 @@ A few things are not orders but **acts**. An act happens the moment you make it,
 
 An **army** is a round piece that shows your colour and blazon.
 
-**An army can have only one order at a time.** Giving it a new order replaces the old one. An army with no order stays where it is.
+**An army can have only one order at a time.** To give it a different one, cancel the first. An army with no order stays where it is.
 
-The simplest order is to move. Draw the army a direction and a distance, up to three army widths. It goes exactly as far as your arrow, and the move is done in that turn.
+The simplest order is to move. Draw the army a direction and a distance. It covers up to three army widths a turn and goes exactly as far as your arrow. A longer march carries on turn after turn until the army arrives or you cancel it.
 
 Some other orders take several turns. The army stays put until the order is done, and you may cancel it. While it lasts, the army does not count in a fight, and any contact with an enemy army ends the order at once.
 
@@ -60,6 +60,7 @@ How long it takes depends on the ground:
 | Open ground | 1 |
 | Enemy ground | 2 |
 
+- **Everyone sees a claim as soon as it is ordered.**
 - **No enemy army may be inside the area when you start.**
 - **Two rival claims over the same ground both fail.**
 - **A claim made under another realm’s banner counts for that realm.**
@@ -86,14 +87,14 @@ A castle helps whoever is defending it. It normally sides with its owner, but ar
 
 A castle buys time, but it does not win on its own. A relief army arriving behind the attackers can crush them against the wall.
 
-## Land titles, provinces and marches
+## Provinces and marches
 
-A **land title** is your ownership of a stretch of land. It is tied to one building, called its **seat**. On a castle the holder is a **Baron**, and on a garrison a **Mayor**. The land under the title is its **province**. Each title takes the medieval English name of its building.
+A **province** is a stretch of land held from one building, called its **seat**. If the seat is a castle, its holder is a **Baron**; if it is a garrison, a **Mayor**. Each province takes the name of its seat, an old region of England or France.
 
-- **Founding a title** is an order on a building of yours that has none. You draw the border of the new province around it.
-- **A land title never moves.** If someone takes its seat, they take the title, the whole province and every building in it.
-- **A title is frozen** while an army of another colour stands anywhere in its province. It cannot be destroyed until that army leaves.
-- **You may destroy a title that is not frozen.** The building stays.
+- **Founding a province** is an order on a building of yours that is not yet a seat. You draw a line across your land, and the side with the building becomes the new province.
+- **A province’s seat never moves.** If someone takes it, they take the whole province and every building in it.
+- **A province is frozen** while an army of another colour stands anywhere in it. It cannot be destroyed until that army leaves.
+- **You may destroy a province that is not frozen.** The building stays.
 
 Owned ground that belongs to no province is a **march**. It usually comes from a claim that does not touch your provinces, or from ground cut off from its seat. You keep it only while an army of your colour or a building of yours is in it. It joins your province as soon as the two touch.
 
@@ -111,7 +112,7 @@ Only provinces earn money; marches earn nothing. A typical starting province ear
 | Garrison | 40 | 4 |
 | Castle | 80 | 16 |
 | Walls on a garrison | 40 | rises from 4 to 16 |
-| Land title | free | nothing |
+| Province | free | nothing |
 
 **Each extra army costs much more than the one before.** The 1st costs 1 a turn, the 2nd 4, the 3rd 9, the 4th 16. Four armies therefore cost 30 a turn, and six cost 91.
 
@@ -123,37 +124,67 @@ You can also **disband** an army by order. It leaves at the start of the turn an
 
 You may send écus to any player at any time, as an act.
 
-## Higher titles
+## Titles
 
-Above the Barons and Mayors are titles that hold no ground directly. Instead, other titles report to them. A title that reports to yours is your **vassal**, and you are its **liege**.
+A **title** is a rank above provinces. It holds no ground of its own: provinces and other titles report to it. What reports to yours is your **vassal**, and you are its **liege**. A province can be a vassal or a liege too. A newly founded province has no liege.
 
-| Title | To found it, you need at least |
+| Title | Provinces needed to found it |
 | --- | --- |
-| Count | 3 titles of any rank reporting to it |
-| Duke | 3 titles of Count rank or higher |
-| King | 3 titles of Duke rank or higher |
-| Emperor | 3 titles of King rank or higher |
+| Count | 3 |
+| Duke | 9 |
+| King | 27 |
+| Emperor | 81 |
 
-- **Founding a higher title is an act.** You name it, choose its seat among the buildings below it, and pay its price.
+Provinces held through your vassals count.
+
+- **Founding a title is an act.** You choose its seat among the provinces below it, and its name, and pay its price. No two titles share a place name.
 - **It earns 10% of the income of the land below it.** A title earns on a province only if it outranks every title between them.
-- **It costs a yearly court, paid every turn.** The price and upkeep by rank are not yet set.
-- **It stays if it shrinks.** The member requirement is checked only when it is founded.
-- **Its seat can be moved** for the same price as founding it, unless the title is frozen.
+- **It costs a court, paid every turn.** The price and upkeep by rank are not yet set.
+- **It stays if it shrinks.** The number of provinces is checked only when it is founded.
+- **Its seat can be moved** for the same price as founding it, unless an enemy army stands in the province of its seat.
 
 ## Allegiance
 
-A title can report to another player’s title. This is the heart of the game.
+A province or title of yours can report to another player’s. This is the heart of the game. A vassal can report to a liege of any rank, and your different holdings may serve different lieges.
 
-**The pledge.** You offer your allegiance by sending a pledge naming your titles. Your future liege may use it whenever he likes, and you may withdraw it until then. A vassal can report to a liege of any rank.
+**The pledge.** You offer your allegiance by sending a pledge. It is an act, and you may withdraw it until it is accepted. Once your future liege accepts it, the link is made at once, and nothing is owed yet.
 
-**What a liege can do.** He may release a direct vassal title, move it under another of his titles, or offer it to another player. He has no direct power over your own vassals.
+**What a liege can do.** He may release a direct vassal, move it under another of his titles, or offer it to another player. He has no direct power over your own vassals.
 
-**What a vassal keeps.** You keep your colour, armies, money and lands, and may wage your own wars. You may **renounce** your liege at any time, for free. Your own vassals stay with you.
+**What a vassal keeps.** You keep your colour, armies, money and lands, and may wage your own wars. You may **renounce** your liege at any time, for free. It is an act, and your own vassals stay with you.
 
-**Tribute.** A liege may ask a direct vassal for écus each turn, for armies, or both. A new or higher demand takes effect only after one full turn of notice. A lower one applies at once.
+## The vassal contract
 
-**The levy.** Armies taken as tribute are the levy. The liege picks them, takes a pile whole or not at all, and gives their orders. They show his colour, but you still pay for them. He can only take armies standing inside his provinces or those of players below him. If you renounce, he keeps them for good.
+Every link between liege and vassal carries a **contract**. The liege writes what the vassal owes: **tribute**, a number of écus each turn, and a **levy**, a number of armies.
 
-**Capture.** Taking a building takes every title seated there. A captured title leaves its old liege but keeps its vassals, who now answer to you.
+- **Writing the terms is an order your vassal sees at once.**
+- **There is one full turn of notice.** Terms written on turn 5 apply when turn 6 runs. Raising or lowering them works the same way.
+- **Until then, the liege can withdraw them and the vassal can renounce.** Renouncing is how a vassal refuses.
+- **Tribute is taken right after income, before armies are paid**, up to what the vassal has. What is missing is not carried over.
+- **Only the two players know the terms.** Everyone can see who reports to whom.
 
-**Gifts.** Giving a title, vassal or province always needs the other player to accept.
+## The levy
+
+The contract says how many armies are owed. The liege chooses which, by tapping the vassal’s armies on the map.
+
+- **Designating an army is an order.** The vassal sees it at once. The army changes hands when the turn runs, or when the terms apply if that is later.
+- **The liege commands it.** It shows his colour and follows his orders. Its earlier orders end and any banner comes down. A small pennon in the vassal’s colour shows everyone whose army it is.
+- **A pile is taken whole or not at all.**
+- **The vassal still pays for it** and bears its losses. Neither player can disband it. If it is destroyed, the liege may choose another.
+- **What it builds belongs to the liege**, on his land and with his money.
+- **Releasing it is an act.** It returns at once, unless it shares ground with an army of another colour. The number stays owed.
+- **If the vassal renounces, the liege keeps the levy** for good, and pays for it from then on. If the liege releases the vassal, the armies go home.
+
+## Capture and gifts
+
+**Capture.** Taking a building takes everything seated there. Contracts stay with the captured province or title, both with its liege and with its vassals. The new holder may renounce his liege. No tribute is paid to or by it on the turn it is taken. Armies stay with their owners.
+
+**Gifts.** Giving a province, title or vassal always needs the other player to accept.
+
+## The Vassals book
+
+The Vassals book is the register of allegiances and their contracts.
+
+- **The left page shows the tree:** a liege, the chosen title and two levels of vassals. Tap a title to centre on it, or a name to see all that player holds. You can look at anyone’s tree.
+- **The right page shows the chosen title’s contracts** that you are allowed to see. From it you write or withdraw terms, choose a levy, release a vassal or renounce.
+- **An index with a search** lists every title, and you can show any seat on the map.
