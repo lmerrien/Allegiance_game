@@ -9,7 +9,7 @@
   import { deckle } from '../lib/deckle';
   import { PAPER } from '../lib/paper';
   import { hueDeg } from '../map/MapView';
-  import { PACTS, MIRRORED, WITH_THIRD, offerTitle } from '../lib/offer';
+  import { PACTS, MIRRORED, WITH_THIRD, aim, offerTitle } from '../lib/offer';
   import { offerKey, readDraft, writeDraft, removeDraft } from '../lib/drafts';
   import { formalize } from '../lib/formal';
   import DraftChoice from './DraftChoice.svelte';
@@ -167,7 +167,7 @@
         {/if}
       {/if}
       {#if needThird}
-        <div class="third"><span>{chosen(give).includes('off') || chosen(ask).includes('off') ? t.against : t.toward}</span>
+        <div class="third"><span>{[...chosen(give), ...chosen(ask)].some((p) => aim(p) === 'against' && WITH_THIRD.includes(p)) ? t.against : t.toward}</span>
           <button class="pick" class:set={!!third} onclick={pickThird}>{#if third}<img src={arms(third)} alt="" />{rn(third)}{:else}{t.pickOnMap}{/if}</button></div>
       {/if}
       <div class="step"><span>{t.lasts}</span>
