@@ -1,7 +1,7 @@
 <script lang="ts">
   // Point d'entrée du client.
-  // Étape actuelle de la refonte: l'écran-titre est en Svelte; la table reste l'ancienne page (table.html),
-  // en attendant que la carte, les pièces et le tiroir (version téléphone) soient portés ici.
+  // The title screen, then the game table, the same component on the phone and on the computer (`desk`). The old page (table.html) is only left for
+  // a visitor without a seat.
   import { onMount } from 'svelte';
   import Splash from './components/Splash.svelte';
   import PhoneTable from './components/PhoneTable.svelte';
@@ -12,7 +12,7 @@
   import { loadProfile, profile } from './lib/profile';
 
   let ready = $state(false);
-  let phone = $state<{ seat: string; token: string; intro: boolean } | null>(null);
+  let phone = $state<{ seat: string; token: string; intro: boolean; desk: boolean } | null>(null);   // the game table; desk = the computer's layout
 
   // Opening cinematic (profile `cinematic`, phone only): plays over the phone table while it loads; the table's own zoom to the
   // player's castle waits for it (`hold`). Not on a reload (the address no longer says `intro`), not with ?cine=0, not with reduced motion.
@@ -40,8 +40,7 @@
     // Lien de joueur d'une vraie partie (?seat=…&token=…): directement à la table.
     if (q.get('seat') && q.get('token')) {
       const layout = prof.layout ?? (q.get('layout') as Layout | null) ?? currentLayout();   // a profile may fix the layout (guided demo: phone)
-      if (layout === 'phone') { phone = { seat: q.get('seat')!, token: q.get('token')!, intro: !!q.get('intro') }; return; }
-      return toTable(location.search);
+      phone = { seat: q.get('seat')!, token: q.get('token')!, intro: !!q.get('intro'), desk: layout !== 'phone' }; return;
     }
     let demo = false;
     try { demo = (await api.demo.info()).demo; } catch { /* serveur injoignable: on montre quand même l'écran-titre */ demo = true; }
@@ -53,17 +52,14 @@
   });
 
   function enter(seat: string, token: string, layout: Layout) {
-    if (layout === 'phone') {                         // la table du téléphone vit dans cette page; l'adresse permet de recharger
-      history.replaceState(null, '', '?' + new URLSearchParams({ seat, token, layout }).toString());
-      if (wantsCine()) startCine();
-      ready = false; phone = { seat, token, intro: true }; return;
-    }
-    toTable('?' + new URLSearchParams({ seat, token, intro: '1', layout }).toString());
+    history.replaceState(null, '', '?' + new URLSearchParams({ seat, token, layout }).toString());   // the address allows a reload
+    if (layout === 'phone' && wantsCine()) startCine();                                              // the video is filmed for a tall screen
+    ready = false; phone = { seat, token, intro: true, desk: layout !== 'phone' };
   }
 </script>
 
 {#if phone}
-  <PhoneTable seat={phone.seat} token={phone.token} intro={phone.intro} {hold} onReady={tableUp} />
+  <PhoneTable seat={phone.seat} token={phone.token} intro={phone.intro} desk={phone.desk} {hold} onReady={tableUp} />
   {#if cine && tableReady}<IntroVideo ready={tableReady} onDone={() => { cine = false; release(); }} />{/if}
 {:else if ready}
   <Splash onEnter={enter} />

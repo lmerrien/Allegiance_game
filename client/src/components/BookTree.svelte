@@ -4,9 +4,9 @@
   import { t as T } from '../lib/i18n';
   import { liegeOf, vassalsOf, type Titles } from '../lib/book';
 
-  let { titles, focus, seat, name, arms, onperson, ontitle }:
-    { titles: Titles; focus: string; seat: string; name: (who: string) => string; arms: (tid: string) => string; onperson: (who: string) => void; ontitle: (tid: string) => void } = $props();
-  const t = T().book, CW = 128, STEP = 130;
+  let { titles, focus, seat, name, arms, onperson, ontitle, close = false }:
+    { close?: boolean; titles: Titles; focus: string; seat: string; name: (who: string) => string; arms: (tid: string) => string; onperson: (who: string) => void; ontitle: (tid: string) => void } = $props();
+  const t = T().book, CW = 128, STEP = $derived(close ? 128 : 130);
 
   let view = $state(312), el = $state<HTMLElement>(), more = $state({ l: false, r: false });
   interface Node { k: string; x: number; y: number; main: boolean; below: boolean }

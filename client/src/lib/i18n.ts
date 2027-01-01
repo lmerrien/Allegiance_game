@@ -129,6 +129,13 @@ export const en = {
   orders: {
     move: 'March', claim: 'Claim', banner: 'Banner', build: 'Build', disband: 'Disband', raise: 'Raise an army',
   },
+  // what the mouse is told when it rests on a chip, an army or a castle (computer only)
+  hover: {
+    army: 'Army of {0}', armies: '{1} armies of {0}', under: 'flying the banner of {0}', held: 'held by {0}', ordered: 'Ordered. Click to cancel.',
+    kinds: { castle: 'Castle of {0}', capital: 'Castle of {0}', garrison: 'Garrison of {0}' },
+    march: 'Cancel the march', unclaim: 'Withdraw the claim', lower: 'Lower the banner', release: 'Release the levy', levy: 'Levy', unlevy: 'Cancel the levy',
+    raise: 'Raise an army', unraise: 'Cancel the raising', write: 'Write a letter', offer: 'Propose an agreement', pledge: 'Pledge allegiance', unpledge: 'Withdraw the pledge',
+  },
   ring: {
     banner: 'Banner', claim: 'Claim', build: 'Build', disband: 'Disband',
     active: 'ordered; tap again to cancel',

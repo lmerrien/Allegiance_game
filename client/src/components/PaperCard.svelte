@@ -54,6 +54,7 @@
 
 <style>
   .veil { position: absolute; inset: 0; background: #140c0466; display: grid; place-items: center; padding: 20px; z-index: 10; }
+  :global(.desk .docs) .veil { background: none; }
   .card { position: relative; width: 100%; max-width: 340px; color: #2E2112;
     
     animation: lay .2s cubic-bezier(.3,.7,.3,1) both; }

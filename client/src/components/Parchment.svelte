@@ -91,6 +91,9 @@
   /* The room between the turn tag and the drawer; the sheet is as tall as its text, up to that. */
   .wrap { position: absolute; left: 8px; right: 8px; top: calc(60px + env(safe-area-inset-top)); bottom: calc(112px + env(safe-area-inset-bottom));
     display: flex; flex-direction: column; justify-content: flex-start; align-items: center; pointer-events: none; z-index: 4; }
+
+  /* On the computer's table: at the left side of the map, which stays in use. */
+  :global(.desk .docs) .wrap { left: 42px; right: auto; top: 36px; bottom: 36px; width: 440px; max-width: calc(100% - 84px); pointer-events: none; }
   .doc { position: relative; width: 100%; max-width: 440px; max-height: 100%; display: flex; flex-direction: column; pointer-events: auto;
     filter: drop-shadow(0 10px 9px rgba(0,0,0,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.35)); color: #2E2112; --unroll: .55s cubic-bezier(.35,.7,.3,1); }
   .doc.waiting { visibility: hidden; } .doc.waiting .unroll, .doc.waiting .bottom { animation: none; }

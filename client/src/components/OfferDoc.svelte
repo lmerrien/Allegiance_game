@@ -87,6 +87,8 @@
     if (!dirty) { removeDraft(dkey); return; }
     writeDraft(dkey, { give: { ...give }, ask: { ...ask }, gCash: { ...gCash }, aCash: { ...aCash }, turns, noEnd, valid, third, custom, title: titleOf(), text: note });
   });
+  /** Escape on the computer: as the ×, or back to the sheet when it asks what to do with the words. */
+  export function escape() { if (leaving) leaving = false; else leave(); }
   function leave() { if (dirty && !sent) leaving = true; else onclose(); }
   function drop() { removeDraft(dkey); onclose(); }
   // The third realm is chosen by tapping its castle: the sheet steps aside while the map waits for the tap, then comes back.
@@ -196,6 +198,9 @@
   .doc { position: absolute; left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); max-width: 460px; margin: 0 auto; z-index: 6; color: #2E2112;
     animation: lay .2s cubic-bezier(.3,.7,.3,1) both; }
   .doc.away { display: none; }
+  /* On the computer's table: at the left side of the map, which stays in use. */
+  :global(.desk .docs) .doc { left: 42px; right: auto; top: 38px; width: 460px; max-width: calc(100% - 84px); margin: 0; }
+  :global(.desk .docs) .body { max-height: calc(100dvh - 130px); }
   .paper { position: absolute; left: 0; top: 0; pointer-events: none; filter: drop-shadow(0 10px 9px rgba(0,0,0,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
   .body { position: relative; display: flex; flex-direction: column; max-height: calc(100dvh - 24px - env(safe-area-inset-top)); padding: 16px 20px 18px; font: 16px/1.3 var(--text); }
   h3 { margin: 0 30px 4px 0; font: 600 25px/1.05 var(--title); color: #2E2112; }

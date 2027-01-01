@@ -112,6 +112,10 @@
 <style>
   .veil { position: absolute; inset: 0; z-index: 6; background: rgba(28,19,10,.42); overflow-y: auto; scrollbar-width: none; animation: fade .2s ease both; }
   .col { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding: calc(40px + env(safe-area-inset-top)) 10px 140px; max-width: 460px; margin: 0 auto; }
+
+  /* On the computer's table: at the left side of the map, which stays in use. */
+  :global(.desk .docs) .veil { left: 32px; right: auto; width: 480px; max-width: calc(100% - 64px); background: none; pointer-events: none; }
+  :global(.desk .docs) .col { padding: 42px 10px 50px; } :global(.desk .docs) .doc { pointer-events: auto; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .doc { flex: none; margin: 0 6px; color: #2E2112; filter: drop-shadow(0 10px 9px rgba(0,0,0,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.35)); font: 16px/1.3 var(--text); }
   .roll { position: relative; display: block; box-sizing: border-box; border-top: 1.3px solid #4A3A24; border-bottom: 1.3px solid #4A3A24;
