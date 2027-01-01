@@ -2,5 +2,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2A1C10; }
 /* The two faces of every menu and text box (9 Dec): Grenze Gotisch for titles, buttons and labels; IM Fell DW Pica for text.
    Illuminated capitals stay Lombardic (Uncial Antiqua), as in gothic manuscripts: a blackletter T or A is hard to read alone. */
 :root { --title: 'Grenze Gotisch', 'IM Fell DW Pica', Georgia, serif; --text: 'IM Fell DW Pica', Georgia, serif; --initial: 'Uncial Antiqua', 'IM Fell DW Pica', serif; }
+/* The shadow of a sheet of paper lying on the map: short, and to the north-east like those of the props and the pieces (light from the south-west). */
+:root { --cast: drop-shadow(5px -4.6px 4px rgba(20,12,4,.42)) drop-shadow(1px -.9px 1px rgba(20,12,4,.4)); }
 body { font-family: var(--text); color: #1E2229; -webkit-tap-highlight-color: transparent; }
 button { -webkit-user-select: none; user-select: none; }

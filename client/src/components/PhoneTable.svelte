@@ -581,7 +581,7 @@
   .desk .docs > :global(*) { pointer-events: auto; }
   .desk .docs > .hover { pointer-events: none; }
   .hover { position: absolute; z-index: 5; width: max-content; max-width: 230px; transform: translateY(-50%); padding: 7px 12px 8px; background: #F4EAD0; color: #2E2112; border: 1.3px solid #4A3A24;
-    border-radius: 5px 7px 4px 8px; box-shadow: 0 4px 10px #0007; font: 16px/1.25 var(--text); }
+    border-radius: 5px 7px 4px 8px; box-shadow: 4px -3.7px 6px #140c0470; font: 16px/1.25 var(--text); }
   .hover b { display: block; font: 600 18px/1.2 var(--title); } .hover span { display: block; }
   .hover.slow { animation: hoverin .12s .3s both; } @keyframes hoverin { from { opacity: 0; } }
   .back { position: absolute; left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 6; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px 12px; padding: 12px 14px; background: #E9DBB2; border: 1.4px solid #4A3A24; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; box-shadow: 0 8px 12px #0000006b; }
@@ -651,6 +651,8 @@
   .desk .lip { display: none; }
   .desk .shelf { flex-direction: column; justify-content: space-between; align-items: center; height: 100%; box-sizing: border-box; padding: 34px 0; }
   .desk .prop { width: 100%; height: auto; cursor: pointer; } .desk .prop:disabled { cursor: default; }
+  .desk .prop img { filter: none; }   /* their shadow is painted with them */
+  .desk .prop:disabled img { filter: grayscale(1) brightness(.8); }
   .desk .prop .pimg > img:first-child { height: min(var(--tall), 11.5vh); max-height: none; max-width: none; }
   .desk .pimg { width: max-content; max-width: none; }
   .desk .prop .l { font-size: 19px; margin-top: 8px; } .desk .prop.on .l { color: #F3D98A; }
@@ -658,7 +660,7 @@
   .desk .b { right: 22%; min-width: 22px; height: 22px; font-size: 13px; border-radius: 11px; }
 
   .sheet { position: absolute; left: 12px; right: 12px; bottom: calc(112px + env(safe-area-inset-bottom)); max-height: 55%; overflow: auto; padding: 16px 18px 18px;
-    background: url(/img/parchment.jpg) center/cover, #F4EAD0; border: 1px solid #6B4A20; border-radius: 4px; box-shadow: 0 6px 22px #000b; }
+    background: url(/img/parchment.jpg) center/cover, #F4EAD0; border: 1px solid #6B4A20; border-radius: 4px; box-shadow: 5px -4.6px 8px #140c0480; }
   .sheet h2 { margin: 0 0 10px; font: 600 22px var(--title); color: #4d0f07; }
   .sheet ul { margin: 0; padding-left: 18px; } .sheet li { margin: 4px 0; display: flex; justify-content: space-between; gap: 8px; font-size: 15px; }
   .row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dotted #6B4A2088; font-size: 16px; }
