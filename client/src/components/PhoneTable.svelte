@@ -1,8 +1,11 @@
 <script lang="ts">
-  // La table du téléphone: la carte occupe tout l'écran; cinq objets rangés dans un tiroir de bois.
-  // Les ordres se donnent sur la carte (tirer une armée); le tiroir ne sert qu'aux documents.
+  // The game table, on the phone and on the computer: one logic, two layouts.
+  // Phone: the map fills the screen; five objects wait in a wooden drawer. Computer (`desk`): the map is a sheet laid on the wooden table (DeskFrame),
+  // the five objects stand in a column at its right, and a document opens at its left while the map stays in use.
+  // Orders are given on the map (drag an army); the objects only open documents.
   import { onMount, onDestroy } from 'svelte';
   import Parchment from './Parchment.svelte';
+  import DeskFrame from './DeskFrame.svelte';
   import TreasuryDoc from './TreasuryDoc.svelte';
   import PaperCard from './PaperCard.svelte';
   import Guide from './Guide.svelte';
@@ -15,14 +18,14 @@
   import { acceptLines } from '../lib/offer';
   import { formalize } from '../lib/formal';
   import { api, NoAnswer, type GameState, type Notice, type Order, type Pledge, type Letter, type Agreement, type Offer, type Contracts } from '../lib/api';
-  import { MapView, hue, hueDeg, type Ask } from '../map/MapView';
+  import { MapView, hue, hueDeg, type Ask, type Hover } from '../map/MapView';
   import { t as T, domain } from '../lib/i18n';
   import { realmName, nameReportLine } from '../lib/names';
   import { tipSeen, tipMark, resetTips } from '../lib/tips';
   import { profile, can } from '../lib/profile';
   const t = T();
 
-  let { seat, token, intro = false, hold = null, onReady }: { seat: string; token: string; intro?: boolean; hold?: Promise<void> | null; onReady?: (map: MapView) => void } = $props();   // hold: the opening cinematic; the zoom to the castle waits for it
+  let { seat, token, intro = false, hold = null, desk = false, onReady }: { seat: string; token: string; intro?: boolean; desk?: boolean; hold?: Promise<void> | null; onReady?: (map: MapView) => void } = $props();   // hold: the opening cinematic; the zoom to the castle waits for it
 
   type Prop = 'book' | 'scroll' | 'pile' | 'clock' | 'chest';
   // The profile (lib/profiles.js on the server) says which props the drawer shows: on, greyed out (not built yet, not tappable) or hidden.
@@ -30,6 +33,7 @@
   const PROPS: { id: Prop; img: string; label: string }[] = (['book', 'scroll', 'pile', 'clock', 'chest'] as Prop[])
     .filter((id) => prof.props?.[id] !== 'hidden')
     .map((id) => ({ id, img: id === 'pile' && can('letters') ? 'letters' : id, label: id === 'pile' && can('letters') ? t.letters.title : id === 'scroll' && can('agreements') ? t.agree.title : t.table.props[id] }));
+  const TALL: Record<Prop, number> = { book: 92, scroll: 74, pile: 92, clock: 98, chest: 84 };   // their heights on the computer's table
   const GREY = PROPS.map((p) => p.id).filter((id) => prof.props?.[id] === 'grey');
   // Dispatches (profile feature `letters`): what is open in the sheet is kept when the sheet is lowered to look at the map.
   const mail = can('letters') && !GREY.includes('pile');
@@ -86,6 +90,26 @@
   const sealArms = (k: string) => { const i = Math.max(0, keys.indexOf(k)); return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent((window as any).Pieces.armsSVG(i, hueDeg(i), 64)); };
   let zooming = $state(intro && (prof.zoom !== false || !!hold));   // the opening zoom: the drawer, handle included, stays out of sight until it is over
   const zoomIn = intro && (prof.zoom !== false || !!hold);   // the test profile skips the opening zoom
+
+  // The computer's layout: the sheet of the map, and the column of objects at its right.
+  let winW = $state(innerWidth), winH = $state(innerHeight);
+  const MARGIN = 18, column = $derived(winW < 1100 ? 120 : 150);
+  const sheetBox = $derived({ x: MARGIN, y: MARGIN, w: Math.max(320, winW - MARGIN - column), h: Math.max(320, winH - 2 * MARGIN) });
+  let hover = $state<Hover | null>(null);
+  const docOpen = $derived((!!sheet && sheet !== 'book') || !!offerTo);
+  const hoverAt = $derived.by(() => {                // beside the thing, toward the inside of the map
+    if (!hover) return ''; const h = hover, left = h.left ?? h.x > sheetBox.w / 2, y = Math.max(40, Math.min(sheetBox.h - 60, h.y));
+    if (left && docOpen && h.x - h.r - 250 < 510) return `left: ${Math.max(516, h.x - 40)}px; top: ${Math.min(sheetBox.h - 60, h.below ?? h.y + h.r + 50)}px`;   // never over the document at the left: below the ring
+    return `${left ? `right: ${sheetBox.w - h.x + h.r + 10}px` : `left: ${h.x + h.r + 10}px`}; top: ${y}px`;
+  });
+  let lettersDoc = $state<{ escape: () => void }>(), offerDoc = $state<{ escape: () => void }>();
+  // Escape closes what is in front: a confirmation card, the book and the agreements listen for themselves; then the letter or the offer (which ask
+  // about unfinished words), any other document, and last what is selected on the map.
+  function onKey(e: KeyboardEvent) {
+    if (!desk || e.key !== 'Escape' || e.defaultPrevented || card || acceptCard) return;
+    if (sheet === 'book' && can('contracts') || sheet === 'scroll' && can('agreements')) return;
+    if (sheet === 'pile' && mail) lettersDoc?.escape(); else if (sheet) sheet = null; else if (offerTo && !hint) offerDoc?.escape(); else if (backTo) backTo = null; else map?.escape();
+  }
 
   let canvas: HTMLCanvasElement;
   let map: MapView | null = null;
@@ -337,10 +361,11 @@
     const meta = await api.meta();
     keys = meta.realms || '';
     map = new MapView(canvas, {
-      seat, token, maxScale: 40, maxTiles: 90,
+      seat, token, maxScale: desk ? 80 : 40, maxTiles: desk ? 240 : 90,
+      onHover: desk ? (h) => (hover = h) : undefined,
       onOrders: persist,
       onTip,
-      onTouchMap: () => { if (open) open = false; sheet = null; },
+      onTouchMap: () => { if (desk) return; if (open) open = false; sheet = null; },   // the computer keeps the document open beside the map
       onAsk: (a) => (ask = a),
       onHint: showHint,
       onWrite: writeTo,
@@ -402,7 +427,7 @@
   }
   async function restart() {
     if (busy) return; busy = true;
-    try { resetTips(); const s = await api.demo.reset(seat); location.replace('/?' + new URLSearchParams({ seat: s.seat, token: s.token, layout: 'phone', intro: '1' })); }
+    try { resetTips(); const s = await api.demo.reset(seat); location.replace('/?' + new URLSearchParams({ seat: s.seat, token: s.token, layout: desk ? 'table' : 'phone', intro: '1' })); }
     catch (e: any) { status = e instanceof NoAnswer ? t.table.noAnswer : e.message; busy = false; }
   }
   // Replay of the last turn's march (hourglass sheet): close the sheet and drawer so the map is clear, then let the armies slide again.
@@ -411,8 +436,12 @@
   function cancelOrder(o: Order) { if (o.army) map?.cancelMove(o.army); orders = map!.orders; }
 </script>
 
-<div class="root">
-  <canvas bind:this={canvas}></canvas>
+<svelte:window bind:innerWidth={winW} bind:innerHeight={winH} onkeydown={onKey} />
+{#snippet sea()}<canvas bind:this={canvas}></canvas>{/snippet}
+<div class="root" class:desk style:--col="{column}px">
+  {#if desk}<DeskFrame {...sheetBox}>{@render sea()}</DeskFrame>{:else}{@render sea()}{/if}
+  <div class="docs" style={desk ? `left: ${sheetBox.x}px; top: ${sheetBox.y}px; width: ${sheetBox.w}px; height: ${sheetBox.h}px` : ''}>
+  {#if hover && !ask}<div class="hover" class:slow={!hover.chip} role="tooltip" style={hoverAt}><b>{hover.title}</b>{#if hover.text}<span>{hover.text}</span>{/if}</div>{/if}
 
   {#if gcard && !ask && sheet !== 'pile'}<Guide card={gcard} onnext={guideNext} onshow={guideShow} lowered={endBtn} />{/if}
   {#if tip && !sheet}
@@ -430,7 +459,7 @@
     </PaperCard>
   {/if}
   {#if offerTo && !sheet}
-    <OfferDoc {seat} {token} state={S?.state} {keys} to={offerTo} turn={S?.turn ?? 1} base={offerBase} re={offerRe} onletters={(l) => (letters = l)} onpickthird={pickThird} onclose={offerClosed} />
+    <OfferDoc bind:this={offerDoc} {seat} {token} state={S?.state} {keys} to={offerTo} turn={S?.turn ?? 1} base={offerBase} re={offerRe} onletters={(l) => (letters = l)} onpickthird={pickThird} onclose={offerClosed} />
   {/if}
   {#if card}
     <PaperCard title={card.title} lines={card.lines} yes={card.yes} no={card.no} onyes={confirmAsk} onno={() => (ask = null)} />
@@ -460,11 +489,11 @@
       <TreasuryDoc {seat} {token} {orders} turn={S?.turn} game={S?.state} onready={() => (chestReady = true)} />
     </Parchment>
   {:else if sheet === 'pile' && mail}
-    <LettersDoc {seat} {token} state={S?.state} {keys} {letters} turn={S?.turn ?? 1} onaccept={(l) => (accepting = l)} oncounter={counter} onpropose={can('agreements') ? propose : undefined} onresumeoffer={(to, re) => { const l = letters.find((x) => x.id === re); lv = { mode: 'list', other: '' }; offerTo_(to, l?.offer, re); }} bind:view={lv} onletters={(l) => { letters = l; if (script) void load(false); }} onpick={pickRecipient} onclose={() => (sheet = null)} />
+    <LettersDoc bind:this={lettersDoc} {seat} {token} state={S?.state} {keys} {letters} turn={S?.turn ?? 1} onaccept={(l) => (accepting = l)} oncounter={counter} onpropose={can('agreements') ? propose : undefined} onresumeoffer={(to, re) => { const l = letters.find((x) => x.id === re); lv = { mode: 'list', other: '' }; offerTo_(to, l?.offer, re); }} bind:view={lv} onletters={(l) => { letters = l; if (script) void load(false); }} onpick={pickRecipient} onclose={() => (sheet = null)} />
   {:else if sheet === 'scroll' && can('agreements')}
     <AgreementsDoc {seat} state={S?.state} {keys} {agreements} turn={S?.turn ?? 1} onclose={() => (sheet = null)} />
   {:else if sheet === 'book' && can('contracts')}
-    <VassalBook {seat} {token} game={S?.state} {keys} turn={S?.turn ?? 1} contracts={ct.contracts} {ended} start={backTo} news={news > 0} onclose={() => { sheet = null; backTo = null; }} onlevy={bookLevy} onmap={(k) => { sheet = null; open = false; backTo = k; map?.showTitle(k); }} onacted={bookActed} />
+    <VassalBook flat={desk && sheetBox.w >= 600} fit={Math.min(1, (sheetBox.w - 16) / 871, (sheetBox.h - 20) / 560)} {seat} {token} game={S?.state} {keys} turn={S?.turn ?? 1} contracts={ct.contracts} {ended} start={backTo} news={news > 0} onclose={() => { sheet = null; backTo = null; }} onlevy={bookLevy} onmap={(k) => { sheet = null; open = false; backTo = k; map?.showTitle(k); }} onacted={bookActed} />
   {:else if sheet}
     <div class="sheet" role="dialog">
       <button class="x" aria-label={t.table.closeSheet} onclick={() => (sheet = null)}>×</button>
@@ -521,6 +550,8 @@
     <button class="resume" onclick={() => (sheet = 'pile')}>{t.letters.resume.replace('{0}', rn(lv.other))}</button>
   {/if}
 
+  </div>
+
   <div class="drawer" class:open class:away={zooming}>
     <button class="lip" aria-label={open ? t.table.closeDrawer : t.table.openDrawer} onclick={() => (open = !open)}>
       <span class="knob"></span>
@@ -529,7 +560,7 @@
     </button>
     <div class="shelf">
       {#each PROPS as p}
-        <button class="prop" class:on={sheet === p.id} class:beckon={gcard?.beckon === p.id && sheet !== p.id} disabled={UNBUILT.has(p.id)} onclick={() => pick(p.id)}>
+        <button class="prop" style:--tall="{TALL[p.id]}px" class:on={sheet === p.id} class:beckon={gcard?.beckon === p.id && sheet !== p.id} disabled={UNBUILT.has(p.id)} onclick={() => pick(p.id)}>
           <span class="pimg">
             <img src={`/img/props/${p.img}.png`} alt="" draggable="false" />
             {#if p.id === 'pile' && mail && unread.length}<img class="sealArms" src={sealArms(unread[unread.length - 1].from)} alt="" />{/if}
@@ -543,6 +574,16 @@
 </div>
 
 <style>
+  /* The documents and the messages are laid on the screen on the phone, on the map's sheet on the computer. */
+  .docs { display: contents; }
+  .root.desk { background: url(/img/table-wood.jpg) center/cover, #4A3220; }
+  .desk .docs { display: block; position: absolute; pointer-events: none; z-index: 2; }
+  .desk .docs > :global(*) { pointer-events: auto; }
+  .desk .docs > .hover { pointer-events: none; }
+  .hover { position: absolute; z-index: 5; width: max-content; max-width: 230px; transform: translateY(-50%); padding: 7px 12px 8px; background: #F4EAD0; color: #2E2112; border: 1.3px solid #4A3A24;
+    border-radius: 5px 7px 4px 8px; box-shadow: 0 4px 10px #0007; font: 16px/1.25 var(--text); }
+  .hover b { display: block; font: 600 18px/1.2 var(--title); } .hover span { display: block; }
+  .hover.slow { animation: hoverin .12s .3s both; } @keyframes hoverin { from { opacity: 0; } }
   .back { position: absolute; left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 6; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px 12px; padding: 12px 14px; background: #E9DBB2; border: 1.4px solid #4A3A24; border-radius: 5px 7px 4px 8px / 7px 4px 8px 5px; box-shadow: 0 8px 12px #0000006b; }
   .back span { display: flex; flex-direction: column; gap: 3px; } .back b { font: 700 21px/1 var(--title); } .back i { font: 16px/1 var(--text); font-style: normal; }
   .back button { cursor: pointer; color: #2E2112; } .back .shut { width: 44px; height: 44px; background: none; border: 0; font: 26px var(--text); }
@@ -599,6 +640,22 @@
   .prop:disabled .l { opacity: .45; }
   .prop .l { font: 600 13px var(--title); letter-spacing: .2px; margin-top: 4px; text-shadow: 0 1px 2px #000; white-space: nowrap; }
   .b { position: absolute; right: 8%; top: 2px; min-width: 18px; height: 18px; border-radius: 9px; background: #8E1A0E; color: #fff; font: 700 11px sans-serif; display: grid; place-items: center; border: 1px solid #F4EAD0; }
+
+  /* ---------- the computer's table ---------- */
+  .desk .sheet { left: 42px; right: auto; top: 40px; bottom: auto; width: 360px; max-height: calc(100% - 90px); }
+  .desk .back { left: 60px; right: auto; bottom: 30px; width: 340px; }
+  .desk .levy { top: 30px; } .desk .status, .desk .resume { top: 30px; }
+  .desk .tip, .desk .hint { max-width: 480px; margin: 0 auto; bottom: 34px; }
+  .desk .endbtn, .desk .wait { right: 66px; top: 26px; }
+  .desk .drawer { left: auto; top: 0; width: var(--col); transform: none; transition: none; background: none; border: 0; box-shadow: none; padding: 0; z-index: 3; }
+  .desk .lip { display: none; }
+  .desk .shelf { flex-direction: column; justify-content: space-between; align-items: center; height: 100%; box-sizing: border-box; padding: 34px 0; }
+  .desk .prop { width: 100%; height: auto; cursor: pointer; } .desk .prop:disabled { cursor: default; }
+  .desk .prop .pimg > img:first-child { height: min(var(--tall), 11.5vh); max-height: none; max-width: none; }
+  .desk .pimg { width: max-content; max-width: none; }
+  .desk .prop .l { font-size: 19px; margin-top: 8px; } .desk .prop.on .l { color: #F3D98A; }
+  .desk .prop:not(:disabled):hover img:not(.sealArms) { transform: translateY(-4px); } .desk .prop:focus-visible { outline: 2px solid #F3D98A; outline-offset: 4px; }
+  .desk .b { right: 22%; min-width: 22px; height: 22px; font-size: 13px; border-radius: 11px; }
 
   .sheet { position: absolute; left: 12px; right: 12px; bottom: calc(112px + env(safe-area-inset-bottom)); max-height: 55%; overflow: auto; padding: 16px 18px 18px;
     background: url(/img/parchment.jpg) center/cover, #F4EAD0; border: 1px solid #6B4A20; border-radius: 4px; box-shadow: 0 6px 22px #000b; }

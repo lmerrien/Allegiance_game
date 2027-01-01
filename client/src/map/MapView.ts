@@ -17,6 +17,7 @@ import { layoutNames, drawNames, NAME_FONT, type Label } from './names';
 import { api } from '../lib/api';
 import type { GameState, Order, Avail, Pledge, RaiseState, Contract, Contracts } from '../lib/api';
 import { can } from '../lib/profile';
+import { realmName } from '../lib/names';
 import { drawLevyChip, drawReleaseChip, drawLevyMark, drawCancelChip, drawCancelRaiseChip, drawUnclaimChip, drawLowerChip, drawPledgeChip, drawUnpledgeChip, onKnightLoad, drawLetter, drawBannerMark, drawDisbandMark, drawWriteChip, drawOfferChip, drawRaiseChip, drawRaiseMark, hangingBanner, drawChip, CHIP_ORDER, CHIP_R, type ChipId, type ChipLook } from './ring';
 import { t as T } from '../lib/i18n';
 
@@ -61,7 +62,9 @@ function cellShape(cells: number[], gw: number): Shape {
   }
   return { edge, fill, box: [x0 * k, y0 * k, x1 * k, y1 * k], mid };
 }
-interface Hit { x: number; y: number; r: number; act: () => void }
+interface Hit { x: number; y: number; r: number; act: () => void; name?: string; why?: string | null }   // name, why: what a mouse hovering over the chip is told
+/** What the mouse is over: a chip (with the reason when it is grey), an army or a castle. x, y = the thing's centre on the canvas, r = its radius. */
+export interface Hover { x: number; y: number; r: number; title: string; text: string; chip: boolean; left?: boolean; below?: number }
 /** An act waiting for the player's written confirmation (shown by the page as a card). */
 export type Ask =
   | { kind: 'lower'; names: string[]; banner: string; owner: string; mine: boolean }
@@ -80,6 +83,7 @@ export interface MapOptions {
   onLevy?: (strip: { tid: string; place: string; n: number; of: number } | null) => void;   // the levy of one contract is being designated on the map
   onContracts?: (c: Contracts) => void;             // the server's answer to a levy, or to a release
   onSelect?: (armies: string[]) => void;
+  onHover?: (h: Hover | null) => void;              // mouse only: what it is over
   onTip?: (ev: 'select' | 'move' | 'banner' | 'stack') => void;   // moments where a one-time tip may show
   onAsk?: (ask: Ask) => void;                       // an act awaits the written confirmation
   onTouchMap?: () => void;                          // premier geste sur la carte (pour ranger le tiroir)
@@ -168,6 +172,7 @@ export class MapView {
     canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerdown', this.down);
     canvas.addEventListener('pointermove', this.move);
+    canvas.addEventListener('pointerleave', this.leave);
     canvas.addEventListener('pointerup', this.up);
     canvas.addEventListener('pointercancel', this.cancel);
     canvas.addEventListener('contextmenu', this.ctxMenu);
@@ -183,7 +188,7 @@ export class MapView {
     cancelAnimationFrame(this.raf); cancelAnimationFrame(this.introRaf); cancelAnimationFrame(this.animRaf); cancelAnimationFrame(this.edgeRaf);
     const c = this.canvas;
     c.removeEventListener('pointerdown', this.down); c.removeEventListener('pointermove', this.move);
-    c.removeEventListener('pointerup', this.up); c.removeEventListener('pointercancel', this.cancel); c.removeEventListener('contextmenu', this.ctxMenu);
+    c.removeEventListener('pointerleave', this.leave); c.removeEventListener('pointerup', this.up); c.removeEventListener('pointercancel', this.cancel); c.removeEventListener('contextmenu', this.ctxMenu);
     c.removeEventListener('wheel', this.wheel);
   }
 
@@ -715,7 +720,7 @@ export class MapView {
     if (l) {
       const x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, g.x + R * Math.cos(a))), y = g.y - 5 + R * Math.sin(a);
       drawLevyChip(ctx, x, y, l.look, this.keyColor(this.disc(names[0]).owner));
-      this.hits.push({ x, y, r: CHIP_R + 7, act: () => { if (l.look !== 'grey') void this.setLevy(names, l.look !== 'on'); else if (l.why) this.say(l.why); } });
+      this.hits.push({ x, y, r: CHIP_R + 7, act: () => { if (l.look !== 'grey') void this.setLevy(names, l.look !== 'on'); else if (l.why) this.say(l.why); }, name: l.look === 'on' ? T().hover.unlevy : T().hover.levy, why: l.why });
     }
     if (this.toast && performance.now() > this.toast.until) this.toast = null;
     const text = this.toast?.text ?? this.levyCaption(names); if (text) this.caption(text, g);
@@ -950,7 +955,7 @@ export class MapView {
       const R = Math.max(54, 0.75 * s + CHIP_R + 12), ang = (bx < 84 ? 112 : 22) * Math.PI / 180;
       const x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, bx + R * Math.cos(ang))), y = Math.max(CHIP_R + 60, Math.min(this.ch - CHIP_R - 4, by + R * Math.sin(ang)));
       if (this.raiseOrder(bsel.id)) drawCancelRaiseChip(ctx, x, y); else drawRaiseChip(ctx, x, y, this.raiseLook(bsel).look);   // an army is ordered here: the chip turns square and takes the order back
-      this.hits.push({ x, y, r: CHIP_R + 7, act: () => this.tapRaise(bsel) });
+      this.hits.push({ x, y, r: CHIP_R + 7, act: () => this.tapRaise(bsel), name: this.raiseOrder(bsel.id) ? T().hover.unraise : T().hover.raise, why: this.raiseOrder(bsel.id) ? null : this.raiseLook(bsel).why });
       if (this.toast && !this.sel.size) {                                           // the ring draws the toast when an army is selected; otherwise it is drawn here
         if (performance.now() > this.toast.until) this.toast = null; else this.drawToast(this.toast.text, bx, Math.max(60, by - Math.max(22, 0.9 * s) - 60));
       }
@@ -958,11 +963,11 @@ export class MapView {
     if (bsel.owner !== me && !this.offering && !this.reading && !(this.sel.size && this.ringOpen) && can('letters')) {   // another player's castle: the envelope chip
       const side = bx + 46 > this.cw - CHIP_R - 4 ? -46 : 46, wx = bx + side, wy = by - 4, to = bsel.owner;   // beside the castle, under the title shields
       drawWriteChip(ctx, wx, wy);
-      this.hits.push({ x: wx, y: wy, r: CHIP_R + 7, act: () => { this.select(null); this.bsel = null; this.schedule(); this.opt.onWrite?.(to, true); } });
+      this.hits.push({ x: wx, y: wy, r: CHIP_R + 7, act: () => { this.select(null); this.bsel = null; this.schedule(); this.opt.onWrite?.(to, true); }, name: T().hover.write });
       if (can('agreements')) {                         // the scroll chip, just below the envelope: an offer to sign
         const oy = wy + 2 * CHIP_R + 8 > this.ch - 70 ? wy - 2 * CHIP_R - 8 : wy + 2 * CHIP_R + 8;   // above it when the drawer's handle would hide it
         drawOfferChip(ctx, wx, oy);
-        this.hits.push({ x: wx, y: oy, r: CHIP_R + 7, act: () => { this.select(null); this.bsel = null; this.schedule(); this.opt.onOffer?.(to); } });
+        this.hits.push({ x: wx, y: oy, r: CHIP_R + 7, act: () => { this.select(null); this.bsel = null; this.schedule(); this.opt.onOffer?.(to); }, name: T().hover.offer });
       }
     }
     if (!can('pledge')) { if (tids.length) this.drawTitles(tids, bx, above); return; }   // pledging closed in this profile: the titles, nothing to tap
@@ -974,12 +979,12 @@ export class MapView {
       if (free.length || !tids.length) {
         const [x, y] = at(both ? -1.15 : -0.8);
         drawPledgeChip(ctx, x, y, tids.length ? 'ok' : 'grey');
-        this.hits.push({ x, y, r: CHIP_R + 7, act: () => this.tapKnight(free, 'pledge') });
+        this.hits.push({ x, y, r: CHIP_R + 7, act: () => this.tapKnight(free, 'pledge'), name: T().hover.pledge });
       }
       if (sworn.length) {
         const [x, y] = at(both ? -0.45 : -0.8);
         drawUnpledgeChip(ctx, x, y);
-        this.hits.push({ x, y, r: CHIP_R + 7, act: () => this.tapKnight(sworn, 'withdraw') });
+        this.hits.push({ x, y, r: CHIP_R + 7, act: () => this.tapKnight(sworn, 'withdraw'), name: T().hover.unpledge });
       }
       const list = this.choosing === 'pledge' ? free : this.choosing === 'withdraw' ? sworn : [];
       if (list.length > 1) this.drawTitles(list, bx, above, (tid) => { const how = this.choosing; this.choosing = null; how === 'withdraw' ? this.tapLetter(open(tid)!) : this.offer(tid); });
@@ -1069,8 +1074,40 @@ export class MapView {
     return hits.sort((u, v) => u.d - v.d).map((h) => h.n);
   }
 
+  // ---------- the mouse, when no button is held: names, and why a chip is grey ----------
+  private hovered = '';
+  private tell(h: Hover | null) { const k = h ? [h.title, h.text, Math.round(h.x), Math.round(h.y)].join('|') : ''; if (k === this.hovered) return; this.hovered = k; this.opt.onHover?.(h); }
+  private leave = () => this.tell(null);
+  private hover(p: { x: number; y: number }) {
+    const t = T().hover, hit = this.hitAt(p), c = this.canvas.style;
+    if (hit) {                                        // the note stands on the outer side of the ring, so it hides neither the army nor the other chips
+      const ring = this.sel.size ? this.stackOf([...this.sel]) : null, at = this.sel.size ? ring?.x : this.S!.state.structures.find((b: any) => b.id === this.bsel)?.x, mid = this.sel.size || at == null ? at : this.X(at / D);
+      c.cursor = 'pointer'; this.tell(hit.name ? { x: hit.x, y: hit.y, r: hit.r, title: hit.name, text: hit.why ?? '', chip: true, left: mid == null ? undefined : hit.x < mid && hit.x > 260 || hit.x > this.cw - 260, below: Math.max(hit.y, ring?.y ?? 0) + 108 } : null); return;
+    }
+    const own = this.grabAt(p), b = this.buildingAt(p);
+    let g: Stack | null = null, d0 = 1e9;
+    for (const q of this.stacks) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < q.r + 3 && d < d0) { g = q; d0 = d; } }
+    c.cursor = own ? 'grab' : g || b ? 'pointer' : '';
+    if (g) {
+      const a = g.list[0], n = g.list.length, flag = this.shownKey(a), lev = this.levyCaption(g.list.map((q: any) => q.name));
+      const text = lev ?? (flag !== (a.levy || a.owner) ? t.under.replace('{0}', realmName(this.S!.state, flag)) : '');
+      this.tell({ x: g.x, y: g.y, r: g.r, title: (n > 1 ? t.armies.replace('{1}', String(n)) : t.army).replace('{0}', realmName(this.S!.state, a.levy || a.owner)), text, chip: false }); return;
+    }
+    if (b) {
+      const kind = (t.kinds as Record<string, string>)[b.kind] ?? '', who = realmName(this.S!.state, b.owner), place = b.name || who;
+      this.tell({ x: this.X(b.x / D), y: this.Y(b.y / D), r: 0.75 * this.view.s, title: kind.replace('{0}', place), text: place === who ? '' : t.held.replace('{0}', who), chip: false }); return;
+    }
+    this.tell(null);
+  }
+  /** Escape: gives up whatever is under way on the map, and lets the armies go. */
+  escape() {
+    const third = this.thirdPick; if (third) { this.thirdPick = null; this.opt.onHint?.(null); third.done(null); return; }
+    if (this.levying) this.endLevy();
+    this.fan = null; this.preview = null; this.select(null);
+  }
+
   private down = (e: PointerEvent) => {
-    if (!this.S) return;
+    if (!this.S) return; this.tell(null);
     cancelAnimationFrame(this.introRaf);
     this.canvas.setPointerCapture(e.pointerId);
     const p = this.local(e); this.pts.set(e.pointerId, p);
@@ -1127,7 +1164,7 @@ export class MapView {
     this.edgeRaf = requestAnimationFrame(step);
   }
   private move = (e: PointerEvent) => {
-    if (!this.pts.has(e.pointerId)) return;
+    if (!this.pts.has(e.pointerId)) { if (e.pointerType === 'mouse' && this.opt.onHover && this.S) this.hover(this.local(e)); return; }
     const p = this.local(e); this.pts.set(e.pointerId, p);
     const g = this.g0; if (!g) return;
     if (this.mode === 'chip') { if (Math.hypot(p.x - g.p.x, p.y - g.p.y) > 10) g.moved = true; return; }
@@ -1280,7 +1317,7 @@ export class MapView {
     if (!this.pts.size) { cancelAnimationFrame(this.edgeRaf); this.mode = 'none'; this.g0 = null; this.preview = null; this.schedule(); }
   };
   private wheel = (e: WheelEvent) => {
-    e.preventDefault(); cancelAnimationFrame(this.introRaf);
+    e.preventDefault(); cancelAnimationFrame(this.introRaf); this.tell(null);
     const p = this.local(e), w = this.toWorld(p.x, p.y), f = e.deltaY < 0 ? 1.2 : 1 / 1.2;
     this.view.s *= f; this.clamp(); this.view.x = w[0] - p.x / this.view.s; this.view.y = w[1] - p.y / this.view.s; this.clamp(); this.schedule();
   };
@@ -1390,28 +1427,28 @@ export class MapView {
       if (lvd && (lvd.levy || nextUp)) {               // a levied army raises no banner: in that place, Release (an act); before the opening, the Levy order, gold
         const pen = this.keyColor(lvd.owner), group = this.pileNames(lvd.name);
         if (lvd.levy) drawReleaseChip(ctx, x, y, pen); else drawLevyChip(ctx, x, y, 'on', pen);
-        this.hits.push({ x, y, r: CHIP_R + 5, act: () => (lvd.levy ? this.askRelease(group) : void this.setLevy(group, false)) });
+        this.hits.push({ x, y, r: CHIP_R + 5, act: () => (lvd.levy ? this.askRelease(group) : void this.setLevy(group, false)), name: lvd.levy ? T().hover.release : T().hover.unlevy });
         return;
       }
       if (id === 'claim' && !foreign && uc.length) {     // a claim already under way: the Claim chip turns square (an act), tap = confirmation card
         drawUnclaimChip(ctx, x, y);
-        this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.askUnclaim(uc) });
+        this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.askUnclaim(uc), name: T().hover.unclaim });
         return;
       }
       if (id === 'banner' && lw.length) {               // the army flies a banner it may lower: the Banner chip turns square (an act), tap = confirmation card
         drawLowerChip(ctx, x, y, this.keyColor(this.disc(lw[0]).flag));
-        this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.askLower(lw) });
+        this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.askLower(lw), name: T().hover.lower });
         return;
       }
       const cs = this.chipState(id, names), crest = id === 'banner' ? this.keyColor(this.pendingBanner(names[0])) : '';
       drawChip(ctx, x, y, id, cs.look, crest);
-      this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.tapChip(id, names) });
+      this.hits.push({ x, y, r: CHIP_R + 5, act: () => this.tapChip(id, names), name: T().ring[id], why: cs.look === 'on' ? T().hover.ordered : cs.why });
     });
     const marching = foreign ? [] : focus.filter((n) => { const a = this.disc(n), t = a && this.destination(n); return !!t && Math.hypot(t[0] - a.x / D, t[1] - a.y / D) > 0.3; });   // this turn's order or a march carried on from earlier turns
     if (marching.length) {                              // a march stands (ordered now or carried on): a chip to take it back (the order's own cross does the same)
       const ang = (edge ? 115 : -35) * Math.PI / 180, x = Math.max(CHIP_R + 4, Math.min(this.cw - CHIP_R - 4, cx + R * Math.cos(ang))), y = Math.max(CHIP_R + 60, cy + R * Math.sin(ang));
       drawCancelChip(ctx, x, y);
-      this.hits.push({ x, y, r: CHIP_R + 5, act: () => { for (const n of marching) this.cancelMove(n); this.pop = null; this.schedule(); } });
+      this.hits.push({ x, y, r: CHIP_R + 5, act: () => { for (const n of marching) this.cancelMove(n); this.pop = null; this.schedule(); }, name: T().hover.march });
     }
     if (this.pop) this.drawPop(cx, cy - R - CHIP_R - 22);
     if (!this.toast && !this.pop && !foreign) { const c = this.levyCaption(this.pileNames(focus[0])); if (c) this.drawToast(c, g.x, cy + 0.82 * R + CHIP_R + (c.length > 36 ? 56 : 40)); }   // below the chips

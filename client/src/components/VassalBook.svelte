@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Vassals book: an official register, open on one title at a time (rules B §4). It never speaks to the reader. The left page shows the tree of
   // allegiances around that title; the right page its contract with its liege and those with its vassals, or a player's titles, or the index.
-  // A swipe across turns from one page to the other. Levies are not chosen here: "Designate the levy" closes the book and shows the vassal's armies
+  // A swipe across turns from one page to the other; `flat` (computer): both pages show at once, nothing turns, and the map around stays in use. Levies are not chosen here: "Designate the levy" closes the book and shows the vassal's armies
   // on the map (MapView.startLevy).
   import { api, NoAnswer, type Contract, type Contracts, type ContractAct } from '../lib/api';
   import { t as T } from '../lib/i18n';
@@ -11,8 +11,8 @@
   import { mainOf as mainTitle, liegeOf, vassalsOf } from '../lib/book';
   import { playerName } from '../lib/players';
 
-  let { seat, token, game, keys, turn, contracts, ended = [], onclose, onlevy, onmap, onacted, start = null, news = false }:
-    { seat: string; token: string; game: any; keys: string; turn: number; contracts: Contract[]; ended?: string[]; onclose: () => void; onlevy: (tid: string) => void; onmap: (tid: string) => void; onacted: (c: Contracts, links: boolean) => void; start?: string | null; news?: boolean } = $props();
+  let { seat, token, game, keys, turn, contracts, ended = [], onclose, onlevy, onmap, onacted, start = null, news = false, flat = false, fit = 1 }:
+    { seat: string; token: string; game: any; keys: string; turn: number; contracts: Contract[]; ended?: string[]; onclose: () => void; onlevy: (tid: string) => void; onmap: (tid: string) => void; onacted: (c: Contracts, links: boolean) => void; start?: string | null; news?: boolean; flat?: boolean; fit?: number } = $props();
   const t = T().book, fill = (s: string, ...v: (string | number)[]) => v.reduce<string>((r, x, i) => r.replaceAll(`{${i}}`, String(x)), s);
 
   const titles = $derived((game?.led?.titles ?? {}) as Record<string, any>);
@@ -34,7 +34,7 @@
   // The two pages. Right page: the title (contracts), a player's titles, or the index.
   // svelte-ignore state_referenced_locally
   let side = $state<'left' | 'right'>(news ? 'right' : 'left'), leaf = $state<'title' | 'person' | 'index'>('title'), who = $state(''), q = $state('');
-  function choose(k: string) { if (k !== tid) { mode = ''; note = ''; fail = ''; } focus = k; page?.scrollTo(0, 0); }
+  function choose(k: string) { if (k !== tid) { mode = ''; note = ''; fail = ''; } focus = k; if (flat) leaf = 'title'; page?.scrollTo(0, 0); }
   const inTree = (k: string) => { choose(k); turnTo('left'); };                       // a title chosen on either page: the tree centres on it
   const person = (p: string) => { who = p; leaf = 'person'; turnTo('right'); };
   const holdings = $derived(Object.keys(titles).filter((k) => titles[k].holder === who).sort((a, b) => titles[b].rank - titles[a].rank || +a - +b));
@@ -59,7 +59,7 @@
     if (g.axis !== 'x') return;
     const dt = e.timeStamp - g.lt; if (dt > 0) { g.v = 0.6 * ((e.clientX - g.lx) / dt) + 0.4 * g.v; g.lx = e.clientX; g.lt = e.timeStamp; }
     if (g.tree) g.tree.scrollLeft = g.from - dx;
-    else drag = Math.max(-g.shift - 26, Math.min(26, g.base + dx));
+    else if (!flat) drag = Math.max(-g.shift - 26, Math.min(26, g.base + dx));
   }
   function up(e: PointerEvent) {
     const was = g; g = null; if (!was || was.axis !== 'x') return;
@@ -69,7 +69,7 @@
       let v = Math.max(-24, Math.min(24, was.v * 16));
       const roll = () => { if (Math.abs(v) < 0.4) return; el.scrollLeft -= v; v *= 0.94; frame = requestAnimationFrame(roll); }; roll(); return;
     }
-    turnTo(!stop && dx < -50 ? 'right' : !stop && dx > 50 ? 'left' : side);
+    if (!flat) turnTo(!stop && dx < -50 ? 'right' : !stop && dx > 50 ? 'left' : side);
   }
   const eat = (e: Event) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } };   // a swipe is not a tap
   const art = (k: string | null) => (k && titles[k] ? 'the ' + titles[k].name : '');
@@ -91,23 +91,24 @@
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') onclose(); }} />
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="veil" onclick={(e) => { if (e.target === e.currentTarget) onclose(); }}>
-  <div class="book" role="dialog" aria-label={t.label}>
+<div class="veil" class:flat onclick={(e) => { if (e.target === e.currentTarget) onclose(); }}>
+  <div class="book" style={flat ? `scale: ${fit}` : ''} role="dialog" aria-label={t.label}>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="spread" class:turned={side === 'right'} class:held={drag !== null} style={drag !== null ? `transform: translateX(${drag}px)` : ''} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onclickcapture={eat}>
-    <img class="open" src="/img/book-open.webp" alt="" draggable="false" />
-    <div class="page left" inert={side !== 'left'}>
+    <img class="open" src={flat ? '/img/book-wide.webp' : '/img/book-open.webp'} alt="" draggable="false" />
+    <div class="page left" inert={!flat && side !== 'left'}>
       <div class="top">
         <button class="link" onclick={() => { leaf = 'index'; turnTo('right'); }}>{t.index}</button>
         {#if tid !== home}<button class="mine" onclick={() => inTree(home)}>{#if home}<img src={arms(home)} alt="" width="18" />{/if}<i>{t.yourTree}</i></button>{/if}
-        {@render cross()}
+        {#if !flat}{@render cross()}{/if}
       </div>
-      {#if me}<BookTree {titles} focus={tid} {seat} {name} {arms} onperson={person} ontitle={choose} />{/if}
-      <div class="two foot"><button onclick={() => onmap(tid)}>{t.seeMap}</button><button onclick={() => { leaf = 'title'; turnTo('right'); }}>{t.details} ›</button></div>
+      {#if me}<BookTree close={flat} {titles} focus={tid} {seat} {name} {arms} onperson={person} ontitle={choose} />{/if}
+      {#if !flat}<div class="two foot"><button onclick={() => onmap(tid)}>{t.seeMap}</button><button onclick={() => { leaf = 'title'; turnTo('right'); }}>{t.details} ›</button></div>{/if}
     </div>
-    <div class="page right" inert={side !== 'right'}>
+    <div class="page right" inert={!flat && side !== 'right'}>
       <div class="top">
-        <button class="link" onclick={() => turnTo('left')}>‹ {t.tree}</button>
+        {#if !flat}<button class="link" onclick={() => turnTo('left')}>‹ {t.tree}</button>
+        {:else if leaf !== 'title' && me}<button class="link" onclick={() => (leaf = 'title')}>‹ {me.name}</button>{/if}
         {@render cross()}
       </div>
       {#if leaf === 'index'}<BookIndex {titles} {seat} {name} {arms} bind:q onperson={person} ontitle={inTree} />
@@ -173,7 +174,7 @@
       {/if}
     </div>
     </div>
-    <button class="edge {side}" aria-label={t.turnPage} onclick={() => turnTo(side === 'left' ? 'right' : 'left')}></button>
+    {#if !flat}<button class="edge {side}" aria-label={t.turnPage} onclick={() => turnTo(side === 'left' ? 'right' : 'left')}></button>{/if}
   </div>
 </div>
 
@@ -191,6 +192,14 @@
   .open { position: absolute; left: calc(var(--w) * -0.0103); top: 0; width: calc(var(--w) * 2.0538); height: 100%; max-width: none; pointer-events: none; }
   .page { position: absolute; width: 72.8%; top: 10.8%; height: 77.5%; display: flex; flex-direction: column; color: #2E2112; font: 17px/1.25 var(--text); }
   .page.left { left: 9.74%; } .page.right { left: 98.2%; }
+  /* The computer: the whole spread, 964 x 655 with its shadow (the book itself spans 8-878 across and 52-610 down), centred on the map. */
+  :global(.desk .docs) .flat { background: none; pointer-events: none; }
+  .flat .book { --w: 964px; left: calc(50% - 442px); top: calc(50% - 331px); width: 964px; height: 655px; overflow: visible; transform-origin: 46% 50%; }
+  .flat .spread, .flat .spread.turned { transform: none; transition: none; }
+  .flat .spread::before { content: ''; position: absolute; left: 8px; top: 54px; width: 870px; height: 554px; pointer-events: auto; }
+  .flat .open { left: 0; width: 100%; }
+  .flat .page { pointer-events: auto; top: 66px; height: 496px; } .flat .page.left { left: 46px; width: 360px; } .flat .page.right { left: 488px; width: 350px; }
+  .flat h3 { margin-top: 11px; } .flat .head { padding-top: 9px; } .flat .right .row { min-height: 45px; } .flat .part { padding: 5px 0; } .flat .body { padding-bottom: 8px; mask-image: linear-gradient(to bottom, #000 calc(100% - 8px), transparent); }
   .edge { position: absolute; top: 12%; width: 8%; height: 74%; padding: 0; background: none; border: 0; } .edge.left { right: 0; } .edge.right { left: 0; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1.6px solid #4A3A24; min-height: 44px; flex: none; }
   .link { background: none; border: 0; padding: 0; min-height: 44px; color: #2E2112; font: 600 17px var(--title); display: flex; align-items: center; }
